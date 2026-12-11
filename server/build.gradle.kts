@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+plugins {
+    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.detekt)
+    alias(libs.plugins.ktlint)
+    application
+}
+
+group = "app.shootbox"
+version = "0.1.0"
+
+repositories {
+    mavenCentral()
+}
+
+kotlin {
+    jvmToolchain(21)
+}
+
+application {
+    mainClass.set("app.shootbox.MainKt")
+    // Memory budget: app + DB under 512 MB.
+    applicationDefaultJvmArgs = listOf("-Xms64m", "-Xmx256m", "-XX:+UseSerialGC", "-XX:MaxMetaspaceSize=128m")
+}
+
+dependencies {
+    implementation(libs.ktor.server.core)
+    implementation(libs.ktor.server.netty)
+    implementation(libs.ktor.server.content.negotiation)
+    implementation(libs.ktor.server.status.pages)
+    implementation(libs.ktor.serialization.json)
+    implementation(libs.logback)
+
+    testImplementation(kotlin("test-junit5"))
+    testImplementation(libs.kotest.assertions)
+    testImplementation(libs.ktor.server.test.host)
+    testImplementation(libs.json.schema.validator)
+    testImplementation(libs.jackson.yaml)
+}
+
+tasks.test {
+    useJUnitPlatform()
+    // API contract tests read the spec from the repository.
+    systemProperty(
+        "openapi.path",
+        rootProject.projectDir.parentFile
+            .resolve("api/openapi.yaml")
+            .absolutePath,
+    )
+    systemProperty("project.root", rootProject.projectDir.absolutePath)
+    testLogging {
+        events("passed", "skipped", "failed")
+        showStandardStreams = false
+    }
+}
+
+detekt {
+    buildUponDefaultConfig = true
+    config.setFrom(file("config/detekt.yml"))
+}

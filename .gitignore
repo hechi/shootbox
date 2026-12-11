@@ -1,0 +1,19 @@
+# build
+build/
+.gradle/
+node_modules/
+.next/
+out/
+dist/
+*.class
+# local data
+*.db
+*.sqlite
+data/
+.env
+.env.*
+# ide
+.idea/
+.vscode/
+*.iml
+.DS_Store

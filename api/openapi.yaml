@@ -1,0 +1,2448 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+openapi: 3.1.0
+info:
+  title: ShootBox API
+  version: 0.1.0
+  summary: Proofing and delivery API for photographers.
+  description: |
+    Source of truth for the ShootBox API. Change this file before changing a handler.
+
+    Authentication:
+    - Web UI: session cookie `sb_session`.
+    - CLI and plugins: API key as `Authorization: Bearer sbk_...`.
+    - Clients with a link: `X-Share-Session` header, obtained from `POST /share/{token}/session`.
+
+    Review state (stars, color label, flag, like) is set per actor and asset with PUT. Setting the same value twice is a no-op.
+    Integrations pull deltas with `GET /shoots/{shootId}/reviews?since=` and push with `POST /shoots/{shootId}/reviews:apply`.
+
+    Realtime: `GET /shoots/{shootId}/events` is Server-Sent Events. The WebSocket channel at `/ws/shoots/{shootId}` carries the same `Event` objects as JSON text frames.
+  license:
+    name: AGPL-3.0-only
+    identifier: AGPL-3.0-only
+  contact:
+    name: ShootBox contributors
+    url: https://github.com/shootbox/shootbox
+servers:
+  - url: http://localhost:8080/v1
+    description: Local development
+security:
+  - sessionCookie: []
+  - apiKey: []
+tags:
+  - name: System
+    description: Health and metrics.
+  - name: Auth
+    description: Sign-in, current user and API keys.
+  - name: Shoots
+    description: Shoots and their settings.
+  - name: Assets
+    description: Photos and clips, uploads and renditions.
+  - name: Revisions
+    description: Per-asset versions, approval and changelog.
+  - name: Review
+    description: Stars, color labels, flags and likes.
+  - name: Comments
+    description: Comments and region annotations.
+  - name: Shares
+    description: Share links, guest sessions and members.
+  - name: Events
+    description: Live events, activity feed and audit log.
+  - name: Delivery
+    description: Signed downloads and delivery sets.
+  - name: Integrations
+    description: Pull and push for editors, webhooks and mapping.
+  - name: Settings
+    description: Branding and themes.
+  - name: Privacy
+    description: Export and erase personal data.
+
+paths:
+  /health:
+    get:
+      tags: [System]
+      operationId: getHealth
+      summary: Liveness
+      security: []
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: Service is up.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+  /health/ready:
+    get:
+      tags: [System]
+      operationId: getReady
+      summary: Readiness (database, storage)
+      security: []
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: Ready.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+        "503":
+          $ref: "#/components/responses/Error"
+  /metrics:
+    get:
+      tags: [System]
+      operationId: getMetrics
+      summary: Prometheus metrics
+      security: []
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: Metrics in Prometheus text format.
+          content:
+            text/plain:
+              schema:
+                type: string
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      operationId: login
+      summary: Sign in with email and password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Signed in. Sets the `sb_session` cookie.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+  /auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logout
+      summary: Sign out
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "204":
+          description: Signed out.
+  /me:
+    get:
+      tags: [Auth]
+      operationId: getMe
+      summary: Current user
+      responses:
+        "200":
+          description: The signed-in user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api-keys:
+    get:
+      tags: [Auth]
+      operationId: listApiKeys
+      summary: List API keys of the current user
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: API keys. The secret is never returned again.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ApiKey"
+    post:
+      tags: [Auth]
+      operationId: createApiKey
+      summary: Create an API key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApiKeyCreate"
+      responses:
+        "201":
+          description: Created. The secret is shown once.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiKeyCreated"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api-keys/{apiKeyId}:
+    delete:
+      tags: [Auth]
+      operationId: revokeApiKey
+      summary: Revoke an API key
+      parameters:
+        - $ref: "#/components/parameters/ApiKeyId"
+      responses:
+        "204":
+          description: Revoked.
+        "404":
+          $ref: "#/components/responses/Error"
+
+  /shoots:
+    get:
+      tags: [Shoots]
+      operationId: listShoots
+      summary: List shoots
+      parameters:
+        - name: q
+          in: query
+          description: Search in name, client and tags.
+          schema:
+            type: string
+            maxLength: 200
+        - name: mode
+          in: query
+          schema:
+            $ref: "#/components/schemas/ShootMode"
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/ShootStatus"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: A page of shoots.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShootPage"
+    post:
+      tags: [Shoots]
+      operationId: createShoot
+      summary: Create a shoot
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShootCreate"
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Shoot"
+        "422":
+          $ref: "#/components/responses/Error"
+  /shoots/{shootId}:
+    parameters:
+      - $ref: "#/components/parameters/ShootId"
+    get:
+      tags: [Shoots]
+      operationId: getShoot
+      summary: Get a shoot
+      responses:
+        "200":
+          description: The shoot.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Shoot"
+        "404":
+          $ref: "#/components/responses/Error"
+    patch:
+      tags: [Shoots]
+      operationId: updateShoot
+      summary: Update a shoot
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShootUpdate"
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Shoot"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [Shoots]
+      operationId: archiveShoot
+      summary: Archive a shoot
+      description: Archives the shoot. Originals are kept. Use `?purge=true` to delete files permanently.
+      parameters:
+        - name: purge
+          in: query
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "204":
+          description: Archived or purged.
+        "404":
+          $ref: "#/components/responses/Error"
+  /shoots/{shootId}/members:
+    parameters:
+      - $ref: "#/components/parameters/ShootId"
+    get:
+      tags: [Shares]
+      operationId: listShootMembers
+      summary: People with access to a shoot
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: Members.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Member"
+    post:
+      tags: [Shares]
+      operationId: inviteMember
+      summary: Invite a collaborator or client by email
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MemberInvite"
+      responses:
+        "201":
+          description: Invited.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Member"
+        "422":
+          $ref: "#/components/responses/Error"
+  /shoots/{shootId}/members/{memberId}:
+    parameters:
+      - $ref: "#/components/parameters/ShootId"
+      - name: memberId
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/Id"
+    patch:
+      tags: [Shares]
+      operationId: updateMember
+      summary: Change the role of a member
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role:
+                  $ref: "#/components/schemas/ShareRole"
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Member"
+    delete:
+      tags: [Shares]
+      operationId: removeMember
+      summary: Remove a member
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "204":
+          description: Removed.
+
+  /shoots/{shootId}/assets:
+    parameters:
+      - $ref: "#/components/parameters/ShootId"
+    get:
+      tags: [Assets]
+      operationId: listAssets
+      summary: List assets with review filters
+      parameters:
+        - name: minStars
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 5
+        - name: label
+          in: query
+          schema:
+            $ref: "#/components/schemas/ColorLabel"
+        - name: flag
+          in: query
+          schema:
+            $ref: "#/components/schemas/Flag"
+        - name: liked
+          in: query
+          schema:
+            type: boolean
+        - name: hasComments
+          in: query
+          schema:
+            type: boolean
+        - name: kind
+          in: query
+          schema:
+            $ref: "#/components/schemas/AssetKind"
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [name, date, likes, stars]
+            default: name
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: A page of assets with review summaries.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssetPage"
+    post:
+      tags: [Assets]
+      operationId: initiateUpload
+      summary: Start a resumable upload
+      description: |
+        Creates the asset in state `uploading`. Send the bytes with `PUT /uploads/{uploadId}/parts/{partNumber}`, then call `POST /uploads/{uploadId}/complete`.
+        The file type is checked by content, not by extension. JPG and MP4 are proofing formats. RAW is accepted as an original for archive and delivery.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UploadInit"
+      responses:
+        "201":
+          description: Upload created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Upload"
+        "415":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /uploads/{uploadId}:
+    parameters:
+      - $ref: "#/components/parameters/UploadId"
+    get:
+      tags: [Assets]
+      operationId: getUpload
+      summary: Upload status (for resuming)
+      responses:
+        "200":
+          description: Status and received parts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Upload"
+        "404":
+          $ref: "#/components/responses/Error"
+  /uploads/{uploadId}/parts/{partNumber}:
+    parameters:
+      - $ref: "#/components/parameters/UploadId"
+      - name: partNumber
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 10000
+    put:
+      tags: [Assets]
+      operationId: uploadPart
+      summary: Upload one part
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: Part stored.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [partNumber, size, sha256]
+                properties:
+                  partNumber:
+                    type: integer
+                  size:
+                    type: integer
+                    format: int64
+                  sha256:
+                    type: string
+        "413":
+          $ref: "#/components/responses/Error"
+  /uploads/{uploadId}/complete:
+    post:
+      tags: [Assets]
+      operationId: completeUpload
+      summary: Finish an upload and start rendition jobs
+      parameters:
+        - $ref: "#/components/parameters/UploadId"
+      responses:
+        "202":
+          description: Accepted. Renditions are generated in the background.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Asset"
+        "409":
+          $ref: "#/components/responses/Error"
+        "415":
+          $ref: "#/components/responses/Error"
+  /assets/{assetId}:
+    parameters:
+      - $ref: "#/components/parameters/AssetId"
+    get:
+      tags: [Assets]
+      operationId: getAsset
+      summary: Get an asset
+      responses:
+        "200":
+          description: The asset.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Asset"
+        "404":
+          $ref: "#/components/responses/Error"
+    delete:
+      tags: [Assets]
+      operationId: deleteAsset
+      summary: Remove an asset from the shoot
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "204":
+          description: Removed.
+  /assets/{assetId}/renditions:
+    get:
+      tags: [Assets]
+      operationId: listRenditions
+      summary: Renditions of an asset
+      parameters:
+        - $ref: "#/components/parameters/AssetId"
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: Thumbnails, previews and video posters or transcodes.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Rendition"
+  /assets/{assetId}/download:
+    get:
+      tags: [Delivery]
+      operationId: downloadAsset
+      summary: Signed download of the original or a revision
+      parameters:
+        - $ref: "#/components/parameters/AssetId"
+        - name: revision
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "302":
+          description: Redirect to a short-lived signed URL.
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri
+        "403":
+          $ref: "#/components/responses/Error"
+
+  /assets/{assetId}/revisions:
+    parameters:
+      - $ref: "#/components/parameters/AssetId"
+    get:
+      tags: [Revisions]
+      operationId: listRevisions
+      summary: Revision history
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: Revisions, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Revision"
+    post:
+      tags: [Revisions]
+      operationId: createRevision
+      summary: Upload a new revision
+      description: The original (revision 1) is never modified. A new revision is a new file with a changelog note.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RevisionCreate"
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "201":
+          description: Revision created. Continue with the upload flow using the returned upload.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revision, upload]
+                properties:
+                  revision:
+                    $ref: "#/components/schemas/Revision"
+                  upload:
+                    $ref: "#/components/schemas/Upload"
+  /assets/{assetId}/revisions/{revisionNumber}/approve:
+    post:
+      tags: [Revisions]
+      operationId: approveRevision
+      summary: Mark a revision as approved
+      parameters:
+        - $ref: "#/components/parameters/AssetId"
+        - name: revisionNumber
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: Approved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Revision"
+  /assets/{assetId}/changelog:
+    get:
+      tags: [Revisions]
+      operationId: getChangelog
+      summary: Human-readable changelog
+      parameters:
+        - $ref: "#/components/parameters/AssetId"
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: What changed, when and by whom.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ChangelogEntry"
+
+  /assets/{assetId}/rating:
+    put:
+      tags: [Review]
+      operationId: setRating
+      summary: Set the star rating (0 clears it)
+      parameters:
+        - $ref: "#/components/parameters/AssetId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [stars]
+              properties:
+                stars:
+                  type: integer
+                  minimum: 0
+                  maximum: 5
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          $ref: "#/components/responses/ReviewState"
+  /assets/{assetId}/label:
+    put:
+      tags: [Review]
+      operationId: setLabel
+      summary: Set the color label (null clears it)
+      parameters:
+        - $ref: "#/components/parameters/AssetId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [label]
+              properties:
+                label:
+                  oneOf:
+                    - $ref: "#/components/schemas/ColorLabel"
+                    - type: "null"
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          $ref: "#/components/responses/ReviewState"
+  /assets/{assetId}/flag:
+    put:
+      tags: [Review]
+      operationId: setFlag
+      summary: Set the flag (null clears it)
+      parameters:
+        - $ref: "#/components/parameters/AssetId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [flag]
+              properties:
+                flag:
+                  oneOf:
+                    - $ref: "#/components/schemas/Flag"
+                    - type: "null"
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          $ref: "#/components/responses/ReviewState"
+  /assets/{assetId}/like:
+    put:
+      tags: [Review]
+      operationId: setLike
+      summary: Like or unlike
+      parameters:
+        - $ref: "#/components/parameters/AssetId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [liked]
+              properties:
+                liked:
+                  type: boolean
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          $ref: "#/components/responses/ReviewState"
+  /shoots/{shootId}/reviews:
+    get:
+      tags: [Integrations]
+      operationId: pullReviews
+      summary: Pull review changes since a cursor
+      description: Returns the effective review state of changed assets. Use `nextCursor` as `since` on the next call.
+      parameters:
+        - $ref: "#/components/parameters/ShootId"
+        - name: since
+          in: query
+          description: Opaque cursor from a previous call. Omit for a full pull.
+          schema:
+            type: string
+        - name: minStars
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 5
+        - name: label
+          in: query
+          schema:
+            $ref: "#/components/schemas/ColorLabel"
+        - name: flag
+          in: query
+          schema:
+            $ref: "#/components/schemas/Flag"
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: Changed review states.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewDelta"
+  /shoots/{shootId}/reviews:apply:
+    post:
+      tags: [Integrations]
+      operationId: applyReviews
+      summary: Push review changes from an editor with conflict detection
+      description: |
+        Each change carries the `baseVersion` the editor last saw. If the server version is newer, the change is returned as a conflict and not applied, unless `resolution` is `prefer-local`.
+      parameters:
+        - $ref: "#/components/parameters/ShootId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewApplyRequest"
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: Result per change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewApplyResult"
+
+  /assets/{assetId}/comments:
+    parameters:
+      - $ref: "#/components/parameters/AssetId"
+    get:
+      tags: [Comments]
+      operationId: listComments
+      summary: Comments on an asset
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: Comments, oldest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Comment"
+    post:
+      tags: [Comments]
+      operationId: createComment
+      summary: Add a comment
+      description: For clips, set `timecode` to attach the comment to a point or range on the timeline.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CommentCreate"
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Comment"
+        "422":
+          $ref: "#/components/responses/Error"
+  /comments/{commentId}:
+    parameters:
+      - name: commentId
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/Id"
+    patch:
+      tags: [Comments]
+      operationId: updateComment
+      summary: Edit a comment or mark it resolved
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                body:
+                  type: string
+                  maxLength: 4000
+                resolved:
+                  type: boolean
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Comment"
+    delete:
+      tags: [Comments]
+      operationId: deleteComment
+      summary: Delete a comment
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "204":
+          description: Deleted.
+  /assets/{assetId}/annotations:
+    parameters:
+      - $ref: "#/components/parameters/AssetId"
+    get:
+      tags: [Comments]
+      operationId: listAnnotations
+      summary: Region annotations on an asset
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: Annotations.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Annotation"
+    post:
+      tags: [Comments]
+      operationId: createAnnotation
+      summary: Add a region annotation (retouch note or drawing)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnnotationCreate"
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Annotation"
+
+  /shoots/{shootId}/shares:
+    parameters:
+      - $ref: "#/components/parameters/ShootId"
+    get:
+      tags: [Shares]
+      operationId: listShareLinks
+      summary: Share links of a shoot
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: Links.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ShareLink"
+    post:
+      tags: [Shares]
+      operationId: createShareLink
+      summary: Create a share link for clients or collaborators
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShareLinkCreate"
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "201":
+          description: Created. The URL contains the scoped token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShareLink"
+  /shares/{shareId}:
+    parameters:
+      - name: shareId
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/Id"
+    patch:
+      tags: [Shares]
+      operationId: updateShareLink
+      summary: Change permissions, password, expiry or revoke
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShareLinkUpdate"
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShareLink"
+    delete:
+      tags: [Shares]
+      operationId: deleteShareLink
+      summary: Revoke a share link
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "204":
+          description: Revoked.
+  /share/{token}:
+    get:
+      tags: [Shares]
+      operationId: getSharePublic
+      summary: Public info for a link (branding, mode, whether a password is needed)
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/ShareToken"
+      responses:
+        "200":
+          description: Public link info. No asset data.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SharePublic"
+        "404":
+          $ref: "#/components/responses/Error"
+        "410":
+          $ref: "#/components/responses/Error"
+  /share/{token}/session:
+    post:
+      tags: [Shares]
+      operationId: openShareSession
+      summary: Start a guest session with a display name and optional password
+      description: Rate limited. Wrong passwords are throttled per link and per address.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/ShareToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShareSessionRequest"
+      responses:
+        "200":
+          description: Session. Send `sessionToken` as `X-Share-Session`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShareSession"
+        "401":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+  /share/{token}/claim:
+    post:
+      tags: [Shares]
+      operationId: claimGuestSession
+      summary: Attach a guest session to an account
+      description: Moves the guest's picks and comments to the signed-in user.
+      parameters:
+        - $ref: "#/components/parameters/ShareToken"
+      security:
+        - sessionCookie: []
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: Claimed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+
+  /shoots/{shootId}/events:
+    get:
+      tags: [Events]
+      operationId: streamEvents
+      summary: Live events as Server-Sent Events
+      parameters:
+        - $ref: "#/components/parameters/ShootId"
+        - name: Last-Event-ID
+          in: header
+          schema:
+            type: string
+      security:
+        - sessionCookie: []
+        - apiKey: []
+        - shareSession: []
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: Stream of `Event` objects, one per SSE message.
+          content:
+            text/event-stream:
+              schema:
+                $ref: "#/components/schemas/Event"
+  /shoots/{shootId}/activity:
+    get:
+      tags: [Events]
+      operationId: listActivity
+      summary: Activity feed
+      parameters:
+        - $ref: "#/components/parameters/ShootId"
+        - name: actor
+          in: query
+          schema:
+            type: string
+            enum: [me, team, clients]
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: A page of events.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventPage"
+  /shoots/{shootId}/audit:
+    get:
+      tags: [Events]
+      operationId: listAuditLog
+      summary: Audit log of state-changing actions
+      parameters:
+        - $ref: "#/components/parameters/ShootId"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: A page of audit entries.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventPage"
+
+  /shoots/{shootId}/deliveries:
+    parameters:
+      - $ref: "#/components/parameters/ShootId"
+    post:
+      tags: [Delivery]
+      operationId: createDelivery
+      summary: Build a delivery set (ZIP) from approved revisions or a selection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeliveryCreate"
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "202":
+          description: Accepted. Poll the delivery.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Delivery"
+  /deliveries/{deliveryId}:
+    get:
+      tags: [Delivery]
+      operationId: getDelivery
+      summary: Delivery status and signed download URL
+      parameters:
+        - name: deliveryId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Id"
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: The delivery.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Delivery"
+
+  /webhooks:
+    get:
+      tags: [Integrations]
+      operationId: listWebhooks
+      summary: List webhooks
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: Webhooks.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Webhook"
+    post:
+      tags: [Integrations]
+      operationId: createWebhook
+      summary: Create a webhook
+      description: Deliveries are signed with HMAC-SHA256 in the `X-ShootBox-Signature` header.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebhookCreate"
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "201":
+          description: Created. The signing secret is shown once.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Webhook"
+  /webhooks/{webhookId}:
+    delete:
+      tags: [Integrations]
+      operationId: deleteWebhook
+      summary: Delete a webhook
+      parameters:
+        - name: webhookId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Id"
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "204":
+          description: Deleted.
+  /integrations/darktable/mapping:
+    get:
+      tags: [Integrations]
+      operationId: getDarktableMapping
+      summary: Color label and rating mapping used for Darktable sync
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: Mapping.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LabelMapping"
+    put:
+      tags: [Integrations]
+      operationId: setDarktableMapping
+      summary: Change the mapping
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LabelMapping"
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: Saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LabelMapping"
+
+  /org/branding:
+    get:
+      tags: [Settings]
+      operationId: getBranding
+      summary: Branding and theme settings
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: Settings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Branding"
+    put:
+      tags: [Settings]
+      operationId: setBranding
+      summary: Update branding and theme settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Branding"
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: Saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Branding"
+
+  /me/export:
+    post:
+      tags: [Privacy]
+      operationId: exportMyData
+      summary: Export all data stored about the current user or guest
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "202":
+          description: Export is being prepared. Poll the returned delivery.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Delivery"
+  /me/erase:
+    post:
+      tags: [Privacy]
+      operationId: eraseMyData
+      summary: Delete or anonymize all data about the current user or guest
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "204":
+          description: Erased.
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: sb_session
+    apiKey:
+      type: http
+      scheme: bearer
+      description: API key with the prefix `sbk_`.
+    shareSession:
+      type: apiKey
+      in: header
+      name: X-Share-Session
+
+  parameters:
+    ShootId:
+      name: shootId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Id"
+    AssetId:
+      name: assetId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Id"
+    UploadId:
+      name: uploadId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Id"
+    ApiKeyId:
+      name: apiKeyId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Id"
+    ShareToken:
+      name: token
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 16
+        maxLength: 128
+    Cursor:
+      name: cursor
+      in: query
+      description: Opaque cursor from `nextCursor`.
+      schema:
+        type: string
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+        default: 50
+
+  responses:
+    Error:
+      description: Error. The `code` is a stable key that clients translate.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    ReviewState:
+      description: The review state after the change.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ReviewState"
+
+  schemas:
+    Id:
+      type: string
+      format: uuid
+    Timestamp:
+      type: string
+      format: date-time
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+        code:
+          type: string
+          description: Message key for i18n, for example `share.password_required`.
+          examples: [share.password_required]
+        detail:
+          type: string
+        errors:
+          type: array
+          items:
+            type: object
+            required: [field, code]
+            properties:
+              field:
+                type: string
+              code:
+                type: string
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [up, degraded, down]
+        version:
+          type: string
+        checks:
+          type: object
+          additionalProperties:
+            type: string
+            enum: [up, down]
+
+    ColorLabel:
+      type: string
+      enum: [red, yellow, green, blue, purple]
+    Flag:
+      type: string
+      enum: [yes, maybe, "no"]
+    AssetKind:
+      type: string
+      enum: [photo, video]
+    ShootMode:
+      type: string
+      enum: [collaboration, presentation]
+    ShootStatus:
+      type: string
+      enum: [draft, collaborating, presenting, delivered, archived]
+    ShareRole:
+      type: string
+      enum: [collaborator, client]
+    Role:
+      type: string
+      enum: [owner, admin, collaborator, client]
+    Theme:
+      type: string
+      enum: [dark, light, light-gray, maritime]
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+          minLength: 1
+          maxLength: 256
+        totp:
+          type: string
+          pattern: "^[0-9]{6}$"
+    User:
+      type: object
+      required: [id, email, displayName, role]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        email:
+          type: string
+          format: email
+        displayName:
+          type: string
+        role:
+          $ref: "#/components/schemas/Role"
+        locale:
+          type: string
+          examples: [en]
+    ApiKey:
+      type: object
+      required: [id, name, scopes, createdAt]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        name:
+          type: string
+        prefix:
+          type: string
+          description: First characters of the key, for recognition.
+        scopes:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiScope"
+        createdAt:
+          $ref: "#/components/schemas/Timestamp"
+        lastUsedAt:
+          oneOf:
+            - $ref: "#/components/schemas/Timestamp"
+            - type: "null"
+    ApiScope:
+      type: string
+      enum: [read, write, labels]
+    ApiKeyCreate:
+      type: object
+      required: [name, scopes]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        scopes:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/ApiScope"
+        shootIds:
+          type: array
+          description: Limit the key to these shoots. Empty means all shoots of the user.
+          items:
+            $ref: "#/components/schemas/Id"
+    ApiKeyCreated:
+      allOf:
+        - $ref: "#/components/schemas/ApiKey"
+        - type: object
+          required: [secret]
+          properties:
+            secret:
+              type: string
+              description: Shown once.
+
+    Shoot:
+      type: object
+      required: [id, name, mode, status, assetCount, enabledTools, createdAt]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        name:
+          type: string
+        clientName:
+          type: string
+        mode:
+          $ref: "#/components/schemas/ShootMode"
+        status:
+          $ref: "#/components/schemas/ShootStatus"
+        coverAssetId:
+          oneOf:
+            - $ref: "#/components/schemas/Id"
+            - type: "null"
+        assetCount:
+          type: integer
+        stats:
+          $ref: "#/components/schemas/ShootStats"
+        enabledTools:
+          $ref: "#/components/schemas/ReviewTools"
+        tags:
+          type: array
+          items:
+            type: string
+        createdAt:
+          $ref: "#/components/schemas/Timestamp"
+        updatedAt:
+          $ref: "#/components/schemas/Timestamp"
+    ShootStats:
+      type: object
+      properties:
+        likes:
+          type: integer
+        selected:
+          type: integer
+        comments:
+          type: integer
+        downloads:
+          type: integer
+        uploadProgress:
+          type: number
+          minimum: 0
+          maximum: 1
+    ReviewTools:
+      type: object
+      description: Review tools clients may use. Color labels can be enabled per shoot.
+      properties:
+        stars:
+          type: boolean
+        colorLabels:
+          type: boolean
+        flags:
+          type: boolean
+        likes:
+          type: boolean
+        comments:
+          type: boolean
+        annotations:
+          type: boolean
+        clientUploads:
+          type: boolean
+        downloads:
+          type: boolean
+    ShootCreate:
+      type: object
+      required: [name, mode]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        clientName:
+          type: string
+          maxLength: 200
+        mode:
+          $ref: "#/components/schemas/ShootMode"
+        enabledTools:
+          $ref: "#/components/schemas/ReviewTools"
+        tags:
+          type: array
+          items:
+            type: string
+    ShootUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        clientName:
+          type: string
+        mode:
+          $ref: "#/components/schemas/ShootMode"
+        status:
+          $ref: "#/components/schemas/ShootStatus"
+        coverAssetId:
+          $ref: "#/components/schemas/Id"
+        enabledTools:
+          $ref: "#/components/schemas/ReviewTools"
+        tags:
+          type: array
+          items:
+            type: string
+    ShootPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Shoot"
+        nextCursor:
+          type: [string, "null"]
+    Member:
+      type: object
+      required: [id, role, displayName]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        role:
+          $ref: "#/components/schemas/Role"
+        displayName:
+          type: string
+        email:
+          type: string
+          format: email
+        isGuest:
+          type: boolean
+    MemberInvite:
+      type: object
+      required: [email, role]
+      properties:
+        email:
+          type: string
+          format: email
+        role:
+          $ref: "#/components/schemas/ShareRole"
+        message:
+          type: string
+          maxLength: 1000
+
+    Asset:
+      type: object
+      required: [id, shootId, kind, filename, state, createdAt]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        shootId:
+          $ref: "#/components/schemas/Id"
+        kind:
+          $ref: "#/components/schemas/AssetKind"
+        filename:
+          type: string
+        state:
+          type: string
+          enum: [uploading, processing, ready, failed]
+        mimeType:
+          type: string
+        size:
+          type: integer
+          format: int64
+        width:
+          type: integer
+        height:
+          type: integer
+        durationMs:
+          type: integer
+          description: For video.
+        colorProfile:
+          type: string
+          description: ICC profile description of the original, for example `sRGB IEC61966-2.1`.
+        capturedAt:
+          $ref: "#/components/schemas/Timestamp"
+        currentRevision:
+          type: integer
+        review:
+          $ref: "#/components/schemas/ReviewSummary"
+        createdAt:
+          $ref: "#/components/schemas/Timestamp"
+    AssetPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Asset"
+        nextCursor:
+          type: [string, "null"]
+        counts:
+          type: object
+          description: Counts for the filter panel.
+          properties:
+            all:
+              type: integer
+            starsFourUp:
+              type: integer
+            labels:
+              type: object
+              additionalProperties:
+                type: integer
+            flags:
+              type: object
+              additionalProperties:
+                type: integer
+            liked:
+              type: integer
+            withComments:
+              type: integer
+            video:
+              type: integer
+    UploadInit:
+      type: object
+      required: [filename, size, contentType]
+      properties:
+        filename:
+          type: string
+          maxLength: 255
+        size:
+          type: integer
+          format: int64
+          minimum: 1
+        contentType:
+          type: string
+          description: Declared type. The server verifies it by content.
+        sha256:
+          type: string
+          pattern: "^[a-f0-9]{64}$"
+    Upload:
+      type: object
+      required: [id, assetId, partSize, receivedParts, state]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        assetId:
+          $ref: "#/components/schemas/Id"
+        partSize:
+          type: integer
+          format: int64
+        receivedParts:
+          type: array
+          items:
+            type: integer
+        state:
+          type: string
+          enum: [open, completed, aborted]
+    Rendition:
+      type: object
+      required: [kind, url, width, height]
+      properties:
+        kind:
+          type: string
+          enum: [thumb, preview, poster, video-720p, watermarked-preview]
+        url:
+          type: string
+          format: uri
+          description: Signed, short-lived.
+        width:
+          type: integer
+        height:
+          type: integer
+        mimeType:
+          type: string
+        colorProfile:
+          type: string
+    Revision:
+      type: object
+      required: [number, createdAt, createdBy, approved]
+      properties:
+        number:
+          type: integer
+          minimum: 1
+        label:
+          type: string
+          description: For example `Retouched`.
+        note:
+          type: string
+          description: Shown to clients.
+        approved:
+          type: boolean
+        createdBy:
+          type: string
+        createdAt:
+          $ref: "#/components/schemas/Timestamp"
+        visibleToClient:
+          type: boolean
+    RevisionCreate:
+      type: object
+      required: [upload]
+      properties:
+        label:
+          type: string
+          maxLength: 100
+        note:
+          type: string
+          maxLength: 1000
+        notifyClient:
+          type: boolean
+          default: true
+        visibleToClient:
+          type: boolean
+          default: true
+        resolvesCommentIds:
+          type: array
+          items:
+            $ref: "#/components/schemas/Id"
+        upload:
+          $ref: "#/components/schemas/UploadInit"
+    ChangelogEntry:
+      type: object
+      required: [at, actor, summary]
+      properties:
+        at:
+          $ref: "#/components/schemas/Timestamp"
+        actor:
+          type: string
+        summary:
+          type: string
+        revision:
+          type: integer
+
+    ReviewState:
+      type: object
+      required: [assetId, version]
+      properties:
+        assetId:
+          $ref: "#/components/schemas/Id"
+        stars:
+          type: integer
+          minimum: 0
+          maximum: 5
+        label:
+          oneOf:
+            - $ref: "#/components/schemas/ColorLabel"
+            - type: "null"
+        flag:
+          oneOf:
+            - $ref: "#/components/schemas/Flag"
+            - type: "null"
+        liked:
+          type: boolean
+        version:
+          type: integer
+          format: int64
+          description: Increases with every change. Used for conflict detection.
+        updatedAt:
+          $ref: "#/components/schemas/Timestamp"
+        updatedBy:
+          type: string
+    ReviewSummary:
+      type: object
+      description: Effective state shown in grids. `mine` is the caller's own marks.
+      properties:
+        stars:
+          type: number
+          description: Rating of the shoot owner, or the average of clients if the owner has none.
+        label:
+          oneOf:
+            - $ref: "#/components/schemas/ColorLabel"
+            - type: "null"
+        flag:
+          oneOf:
+            - $ref: "#/components/schemas/Flag"
+            - type: "null"
+        likes:
+          type: integer
+        comments:
+          type: integer
+        mine:
+          $ref: "#/components/schemas/ReviewState"
+    ReviewDelta:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewDeltaItem"
+        nextCursor:
+          type: string
+    ReviewDeltaItem:
+      type: object
+      required: [assetId, filename, state]
+      properties:
+        assetId:
+          $ref: "#/components/schemas/Id"
+        filename:
+          type: string
+          description: Used by editors to match files.
+        contentHash:
+          type: string
+        state:
+          $ref: "#/components/schemas/ReviewState"
+    ReviewApplyRequest:
+      type: object
+      required: [changes]
+      properties:
+        resolution:
+          type: string
+          enum: [report, prefer-local, prefer-remote]
+          default: report
+        changes:
+          type: array
+          maxItems: 1000
+          items:
+            $ref: "#/components/schemas/ReviewChange"
+    ReviewChange:
+      type: object
+      required: [assetId, baseVersion]
+      properties:
+        assetId:
+          $ref: "#/components/schemas/Id"
+        baseVersion:
+          type: integer
+          format: int64
+        stars:
+          type: integer
+          minimum: 0
+          maximum: 5
+        label:
+          oneOf:
+            - $ref: "#/components/schemas/ColorLabel"
+            - type: "null"
+        flag:
+          oneOf:
+            - $ref: "#/components/schemas/Flag"
+            - type: "null"
+    ReviewApplyResult:
+      type: object
+      required: [applied, conflicts]
+      properties:
+        applied:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewState"
+        conflicts:
+          type: array
+          items:
+            type: object
+            required: [assetId, local, remote]
+            properties:
+              assetId:
+                $ref: "#/components/schemas/Id"
+              local:
+                $ref: "#/components/schemas/ReviewChange"
+              remote:
+                $ref: "#/components/schemas/ReviewState"
+    LabelMapping:
+      type: object
+      required: [labels]
+      properties:
+        labels:
+          type: object
+          description: ShootBox label to Darktable label.
+          propertyNames:
+            $ref: "#/components/schemas/ColorLabel"
+          additionalProperties:
+            type: string
+            enum: [red, yellow, green, blue, purple]
+        syncIntervalMinutes:
+          type: integer
+          minimum: 1
+          default: 15
+        onConflict:
+          type: string
+          enum: [ask, prefer-local, prefer-remote]
+          default: ask
+
+    Comment:
+      type: object
+      required: [id, assetId, author, body, createdAt]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        assetId:
+          $ref: "#/components/schemas/Id"
+        author:
+          type: string
+        authorIsClient:
+          type: boolean
+        body:
+          type: string
+        timecode:
+          $ref: "#/components/schemas/Timecode"
+        revision:
+          type: integer
+        resolved:
+          type: boolean
+        createdAt:
+          $ref: "#/components/schemas/Timestamp"
+    CommentCreate:
+      type: object
+      required: [body]
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        revision:
+          type: integer
+        timecode:
+          $ref: "#/components/schemas/Timecode"
+    Timecode:
+      type: object
+      required: [startMs]
+      properties:
+        startMs:
+          type: integer
+          minimum: 0
+        endMs:
+          type: integer
+          minimum: 0
+    Annotation:
+      type: object
+      required: [id, assetId, shape, author, createdAt]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        assetId:
+          $ref: "#/components/schemas/Id"
+        author:
+          type: string
+        shape:
+          $ref: "#/components/schemas/Shape"
+        note:
+          type: string
+        timecode:
+          $ref: "#/components/schemas/Timecode"
+        revision:
+          type: integer
+        createdAt:
+          $ref: "#/components/schemas/Timestamp"
+    AnnotationCreate:
+      type: object
+      required: [shape]
+      properties:
+        shape:
+          $ref: "#/components/schemas/Shape"
+        note:
+          type: string
+          maxLength: 1000
+        timecode:
+          $ref: "#/components/schemas/Timecode"
+        revision:
+          type: integer
+    Shape:
+      type: object
+      description: Coordinates are fractions of the image width and height, from 0 to 1.
+      required: [type, points]
+      properties:
+        type:
+          type: string
+          enum: [rect, ellipse, freehand, arrow, pin]
+        color:
+          type: string
+          pattern: "^#[0-9a-fA-F]{6}$"
+        points:
+          type: array
+          minItems: 1
+          maxItems: 2000
+          items:
+            type: array
+            minItems: 2
+            maxItems: 2
+            items:
+              type: number
+              minimum: 0
+              maximum: 1
+
+    ShareLink:
+      type: object
+      required: [id, shootId, role, url, permissions, createdAt]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        shootId:
+          $ref: "#/components/schemas/Id"
+        role:
+          $ref: "#/components/schemas/ShareRole"
+        url:
+          type: string
+          format: uri
+        permissions:
+          $ref: "#/components/schemas/ReviewTools"
+        passwordProtected:
+          type: boolean
+        watermark:
+          type: boolean
+        useBranding:
+          type: boolean
+        notifyOnActivity:
+          type: boolean
+        expiresAt:
+          oneOf:
+            - $ref: "#/components/schemas/Timestamp"
+            - type: "null"
+        revokedAt:
+          oneOf:
+            - $ref: "#/components/schemas/Timestamp"
+            - type: "null"
+        createdAt:
+          $ref: "#/components/schemas/Timestamp"
+    ShareLinkCreate:
+      type: object
+      required: [role]
+      properties:
+        role:
+          $ref: "#/components/schemas/ShareRole"
+        permissions:
+          $ref: "#/components/schemas/ReviewTools"
+        password:
+          type: string
+          format: password
+          minLength: 6
+          maxLength: 256
+        watermark:
+          type: boolean
+        useBranding:
+          type: boolean
+          default: true
+        notifyOnActivity:
+          type: boolean
+          default: true
+        expiresAt:
+          $ref: "#/components/schemas/Timestamp"
+    ShareLinkUpdate:
+      type: object
+      properties:
+        permissions:
+          $ref: "#/components/schemas/ReviewTools"
+        password:
+          type: [string, "null"]
+          format: password
+        watermark:
+          type: boolean
+        useBranding:
+          type: boolean
+        notifyOnActivity:
+          type: boolean
+        expiresAt:
+          type: [string, "null"]
+          format: date-time
+        revoked:
+          type: boolean
+    SharePublic:
+      type: object
+      required: [shootName, mode, passwordRequired, theme]
+      properties:
+        shootName:
+          type: string
+        studioName:
+          type: string
+        mode:
+          $ref: "#/components/schemas/ShootMode"
+        passwordRequired:
+          type: boolean
+        guestsMayRegister:
+          type: boolean
+        theme:
+          $ref: "#/components/schemas/Theme"
+        accentColor:
+          type: string
+          pattern: "^#[0-9a-fA-F]{6}$"
+        logoUrl:
+          type: string
+          format: uri
+    ShareSessionRequest:
+      type: object
+      required: [displayName]
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 80
+        password:
+          type: string
+          format: password
+    ShareSession:
+      type: object
+      required: [sessionToken, shootId, role, permissions, expiresAt]
+      properties:
+        sessionToken:
+          type: string
+        shootId:
+          $ref: "#/components/schemas/Id"
+        role:
+          $ref: "#/components/schemas/ShareRole"
+        permissions:
+          $ref: "#/components/schemas/ReviewTools"
+        expiresAt:
+          $ref: "#/components/schemas/Timestamp"
+
+    Event:
+      type: object
+      required: [id, type, shootId, at]
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+          enum:
+            - gallery.visited
+            - asset.uploaded
+            - asset.processed
+            - asset.downloaded
+            - review.changed
+            - comment.created
+            - annotation.created
+            - revision.created
+            - revision.approved
+            - share.created
+            - share.revoked
+            - delivery.ready
+        shootId:
+          $ref: "#/components/schemas/Id"
+        assetId:
+          $ref: "#/components/schemas/Id"
+        actor:
+          type: string
+        message:
+          type: string
+          description: Message key with parameters in `data`, for i18n.
+        data:
+          type: object
+          additionalProperties: true
+        at:
+          $ref: "#/components/schemas/Timestamp"
+    EventPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Event"
+        nextCursor:
+          type: [string, "null"]
+
+    DeliveryCreate:
+      type: object
+      properties:
+        source:
+          type: string
+          enum: [approved-revisions, selection, all-originals]
+          default: approved-revisions
+        assetIds:
+          type: array
+          items:
+            $ref: "#/components/schemas/Id"
+        includeRaw:
+          type: boolean
+          default: false
+    Delivery:
+      type: object
+      required: [id, state]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        state:
+          type: string
+          enum: [queued, building, ready, failed]
+        fileCount:
+          type: integer
+        size:
+          type: integer
+          format: int64
+        url:
+          type: string
+          format: uri
+          description: Signed, short-lived. Present when ready.
+        expiresAt:
+          $ref: "#/components/schemas/Timestamp"
+    Webhook:
+      type: object
+      required: [id, url, events]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        url:
+          type: string
+          format: uri
+        events:
+          type: array
+          items:
+            type: string
+        secret:
+          type: string
+          description: Only in the create response.
+        active:
+          type: boolean
+    WebhookCreate:
+      type: object
+      required: [url, events]
+      properties:
+        url:
+          type: string
+          format: uri
+        events:
+          type: array
+          minItems: 1
+          items:
+            type: string
+        shootId:
+          $ref: "#/components/schemas/Id"
+    Branding:
+      type: object
+      required: [theme]
+      properties:
+        studioName:
+          type: string
+        logoUrl:
+          type: string
+          format: uri
+        accentColor:
+          type: string
+          pattern: "^#[0-9a-fA-F]{6}$"
+        theme:
+          $ref: "#/components/schemas/Theme"
+        proofingCanvasBrightness:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: Brightness of the neutral canvas in the proofing theme.
+        showColorProfile:
+          type: boolean
+        softProof:
+          type: boolean
+        clientsMayChangeTheme:
+          type: boolean

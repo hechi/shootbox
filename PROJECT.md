@@ -1,0 +1,124 @@
+# ShootBox: project memory
+
+Status: PLANNING. Design awaiting approval. No code written yet.
+Last updated: 2026-12-11
+
+Open-source, self-hosted client proofing and delivery for photographers. Clients review, select, rate and comment on images. Selections flow back into Darktable (first class) and optionally LightCraft.
+
+## 1. Source material
+
+- `references/*.png` (19 screens, 00–18) and `references/shootbox-dark.figcraft`. Dark theme, yellow accent `#FFD84D`, Inter, radius 12.
+- Copy of the figcraft file for the MCP: `/home/poxy/Projects/figcraft/the earlier reference product/shootbox-dark.figcraft` (FigCraft can only read from that folder).
+- The existing screens were modeled on an existing client-gallery product (hearts/likes, Lightroom/Capture One export, no-login guests). The product brief differs in places, see section 2.
+
+Screens in references: 00 product analysis, 01 user flow, 02 design system, 03 dashboard, 04 new shoot + upload, 05 gallery editor, 06 share settings, 07 client gallery, 08 lightbox + scribble, 09 presentation, 10 export selects, 11 activity, 12 mobile client, 13 photo versions.
+
+## 2. Gaps between the screens and the brief (design to update)
+
+| Brief | Current screens | Change needed |
+|---|---|---|
+| 1–5 stars + 5 color labels + flag yes/no/maybe | Colors (green/yellow/red/blue/purple) + heart likes | Add star rating. Decide whether "like" stays (see questions) |
+| Darktable / LightCraft sync | Lightroom / Capture One export dialog (10) | Replace with Darktable + LightCraft sync and API key screen. Keep file-name list as fallback |
+| Light, dark, light-gray proofing theme, background brightness slider | Dark only | Add theme switcher, neutral gray canvas, brightness control |
+| Soft-proof / ICC | none | Add ICC indicator in lightbox |
+| Maritime palette, per-brand colors | yellow only | Add theme preset picker in Settings |
+| Roles: owner, admin, collaborator, client | Photographer / team / guest | Add Team + share (collaborator vs client) UI |
+| Webhooks, API keys, audit log | none | Add Settings > Integrations screen |
+| JPG primary, RAW optional, MP4 nice-to-have | Upload accepts RAW, TIFF, PSD, MOV | Mark RAW as optional/archival. Drop PSD/TIFF/MOV from MVP |
+| Scribbles | Freehand pen | Brief says "optional region annotations". Keep, store as region + note |
+
+### Added screens (approved)
+Added to the figcraft file (`/home/poxy/Projects/figcraft/the earlier reference product/shootbox-dark.figcraft`, frames 14–18). PNG exports of all screens are in `references/`.
+- 14 Lightbox on the light-gray proofing theme: 1–5 stars, 5 color labels, yes/maybe/no flags, heart, comments, canvas brightness slider, ICC badge.
+- 15 Integrations: API keys, CLI snippet, Darktable label mapping (plugin marked "planned"), sync rules.
+- 16 Appearance: Dark, Light, Light gray proofing, Maritime. Brightness, ICC and soft-proof toggles, branding.
+- 17 Share to people: invite as collaborator or client, guest-to-account prompt, per-link review tools.
+- 18 Video playback and clip review: player with scrub track, section selection, time-coded comments and annotations, clip strip, same rating/label/flag/heart controls.
+- Updated to the new model: 05 gallery editor (stars, label and flag filters, video badge), 07 client gallery, 08 lightbox, 10 Darktable CLI sync (replaces the Lightroom export), 12 mobile client, plus text on 00, 01, 04, 06.
+- Not changed: 03, 09, 11, 13 (no conflicting content).
+- Exports: `references/`. The updated design file is also copied over `references/shootbox-dark.figcraft`.
+
+## 3. Scope
+
+### MVP
+- Orgs, users, memberships (owner, admin, collaborator, client).
+- Shoots, albums, assets (JPG original + renditions via libvips, ICC preserved, optional watermark).
+- Share links: client or collaborator, password, expiry, per-link permissions, signed downloads.
+- Review: 1–5 stars, 5 color labels (enabled per shoot), flag yes/no/maybe, comments, region annotations.
+- Revisions per asset: compare (slider, side by side), changelog, approve, delivery set (ZIP). Originals preserved.
+- Public REST API + OpenAPI, API keys, CLI for deltas / conflict resolution / batch apply.
+- API + CLI are the integration path in the MVP. Darktable Lua plugin and LightCraft follow later.
+- MP4 clips: upload, poster frame, web transcode (ffmpeg), playback with review tools.
+- i18n-ready UI and emails, English only.
+- Notifications: email and in-app digest. Webhooks.
+- WebSocket per-shoot channel for live comments and selections.
+- Themes: light, dark, light-gray proofing, maritime preset, brand logo/colors.
+- Docker Compose install, SQLite default, MariaDB/PostgreSQL supported.
+
+### Post-MVP
+- Live Ingest Agent (folder watcher, throttling, retry, pre-auth tokens) and live gallery updates from tethering.
+- Direct shooting-app / Darktable streaming.
+- Darktable Lua plugin, LightCraft plugin.
+- Optional 2FA, S3 storage, Redis queues.
+
+## 4. Architecture
+
+- Backend: Kotlin + Ktor, single service. Hexagonal (ports and adapters). Exposed or jOOQ (undecided, see questions). Flyway migrations.
+- Packages (proposal): `domain` (pure), `application` (use cases, ports), `adapters.in` (http, ws, cli), `adapters.out` (db, storage, imaging, mail, queue).
+- DB: SQLite default, MariaDB, PostgreSQL. All three tested in CI.
+- Jobs: in-process or DB-backed queue. Redis only when enabled.
+- Storage: local filesystem default, S3-compatible optional (port + two adapters).
+- Imaging: libvips (thumbnails, renditions, watermark, ICC kept).
+- Realtime: Ktor WebSockets, channel per shoot. SSE fallback for `GET /events`.
+- Auth: sessions for the web UI, JWT optional, scoped share tokens, signed download URLs, API keys for CLI/plugins. Rate limiting and brute-force protection. Strong password hashing (argon2id).
+- Observability: structured logs, `/health`, `/metrics`, per-shoot audit events.
+- Frontend: Next.js + TypeScript. Admin, gallery, review. Themes via CSS variables.
+- Budget: app + DB under 512 MB RAM. This constrains JVM settings (small heap, consider CDS/native-image later) and libvips concurrency.
+
+### Data model
+User, Organization, Membership(role), Shoot, Album, Asset (original + renditions), Revision, Comment, Annotation, Rating(1–5), Label(5 colors), Flag(yes/no/maybe), ShareLink(permissions, password, expiry), DownloadToken, ActivityEvent, Webhook, BrandingSettings, AuditLog, ApiKey.
+
+### API (illustrative)
+`POST /shoots`, `GET/PATCH /shoots/{id}`, `POST /shoots/{id}/assets`, `GET /assets/{id}/renditions`, `POST /assets/{id}/revisions`, `POST /assets/{id}/ratings|labels|flags`, `POST /shoots/{id}/shares`, `POST /comments`, `POST /annotations`, `GET /events`. OpenAPI spec is the source of truth. Darktable/LightCraft label mappings are synced periodically through public endpoints.
+
+## 5. Design system (from screens)
+
+- Colors: text `#F4F2EE`, background `#0E0E10`, surface `#1A1A1E`, accent `#FFD84D`, yes `#3FB950`, maybe `#F2B600`, no `#E5483B`, info `#3B82F6`, purple label `#8B5CF6`.
+- Type: Inter. Display 56 Bold, Title 32 Bold, Heading 20 SemiBold, Body 15, Caption 12.
+- Radius 12 (cards, inputs), pill buttons. Spacing 4/8/16/24/32.
+- Rules: no overlays on photos at rest, tools on hover. One accent per screen for the main action. Client views use the photographer's brand color.
+- To add: light-gray proofing theme (neutral gray canvas, no tinted UI around images), maritime preset.
+
+## 6. Licensing and governance
+
+Server AGPL-3.0. CLI and SDKs MIT. Add CONTRIBUTING.md, CODE_OF_CONDUCT.md, issue templates, semver releases.
+
+## 7. Open questions
+
+None open. Answered 2026-12-11, see decisions log.
+
+## 8. Decisions log
+
+- 2026-12-11: Project documents created.
+- 2026-12-11: Hearts (likes) stay, alongside 1–5 stars, 5 color labels and yes/no/maybe flags.
+- 2026-12-11: Color labels are Darktable's: red, yellow, green, blue, purple.
+- 2026-12-11: Clients can use a link as guest (name only) or create an optional account. Guest activity can be claimed by an account later.
+- 2026-12-11: ORM is Exposed.
+- 2026-12-11: Order of work: API (OpenAPI) and CLI first. Darktable Lua plugin later, as a feature request. LightCraft later still.
+- 2026-12-11: Monorepo.
+- 2026-12-11: MP4 upload and playback are part of the MVP (poster frame + web-friendly transcode via ffmpeg, short clips).
+- 2026-12-11: English only at first. All UI strings go through an i18n layer (message keys, locale files, locale in user/guest settings) so adding a language needs no code change. Server emails and API error codes use keys too.
+
+- 2026-12-11: Design approved (screens 00–18). AGENT.md renamed to AGENTS.md. Definition of done added: tests written and green, frontend matches reference images.
+
+- 2026-12-11: Step 1 built. Monorepo layout, licenses, `api/openapi.yaml` (47 paths, linted with Redocly, 7 spec tests), server skeleton (Kotlin 2.4.21, Ktor 3.6.2, Gradle 9.8, JDK 21) with `/v1/health` and `/v1/health/ready`. Hexagonal layers enforced by a test. Responses are checked against the OpenAPI schemas in tests. Lint: ktlint 13.1 and detekt 2.0.0-alpha.8 (detekt 1.x does not support Kotlin 2.4).
+- 2026-12-11: JVM flags in `build.gradle.kts`: `-Xmx256m -XX:+UseSerialGC`. Measured app RSS about 150 MB after 300 requests (no DB yet).
+- 2026-12-11: Review state (stars, label, flag, like) uses PUT set-semantics plus a version number. Integrations pull with `GET /reviews?since=` and push with `POST /reviews:apply` (conflicts returned, resolution `report`, `prefer-local`, `prefer-remote`). This differs from the brief's illustrative `POST /ratings`.
+- Open: `/metrics` is in the spec but not implemented. Auth and everything else in the spec is not implemented yet.
+
+## 9. Next steps
+
+1. Server: Flyway + Exposed on SQLite (users, orgs, shoots, assets, review state), then handlers one tag at a time, each with contract tests.
+2. Domain and ports, DB migrations (SQLite first, then MariaDB/PostgreSQL).
+3. CLI (pull/push), then web UI against the reference screens.
+4. Darktable Lua plugin later.

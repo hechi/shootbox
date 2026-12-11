@@ -1,0 +1,13 @@
+{
+  "name": "shootbox-api",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "lint": "redocly lint openapi.yaml",
+    "test": "node --test test/"
+  },
+  "devDependencies": {
+    "@redocly/cli": "^2.0.0",
+    "yaml": "^2.8.0"
+  }
+}

@@ -1,0 +1,12 @@
+extends:
+  - recommended
+rules:
+  operation-operationId: error
+  operation-4xx-response: error
+  no-unused-components: error
+  security-defined: error
+  tag-description: error
+  # Local development server URL is intentional.
+  no-server-example.com: off
+  # The download endpoint answers with a 302 redirect to a signed URL.
+  operation-2xx-response: off

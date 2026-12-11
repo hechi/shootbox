@@ -1,0 +1,81 @@
+# AGENTS.md
+
+Instructions for AI agents working on ShootBox. Read `PROJECT.md` first for scope, decisions and open questions. Update it when decisions change.
+
+## Project summary
+
+ShootBox is a self-hosted, open-source proofing and delivery platform for photographers. Kotlin (Ktor) backend with hexagonal architecture, Next.js (TypeScript) frontend, public OpenAPI REST API, WebSockets, Darktable/LightCraft integration. Target: Debian + Docker Compose, under 512 MB RAM for app and DB.
+
+## Repository layout (planned)
+
+```
+server/      Kotlin/Ktor service (AGPL-3.0)
+web/         Next.js frontend (AGPL-3.0)
+cli/         CLI (MIT)
+sdk/         Generated SDKs (MIT)
+plugins/     darktable (Lua), lightcraft
+api/         openapi.yaml (source of truth for the API)
+deploy/      docker-compose, Dockerfiles
+references/  Design exports and the .figcraft file
+docs/
+```
+
+## Rules
+
+### Architecture
+- Hexagonal: `domain` has no framework, DB or IO imports. `application` defines use cases and ports. Adapters implement ports. Dependencies point inward only.
+- Never call Exposed/jOOQ, Ktor or libvips from `domain` or `application`.
+- Storage, queue, mail, imaging and DB are ports with swappable adapters (local/S3, in-process/DB/Redis, SQLite/MariaDB/PostgreSQL).
+- API first: change `api/openapi.yaml` before the handler. Generated clients must stay in sync.
+
+### Database
+- Flyway migrations only. Never edit an applied migration. Migrations must run on SQLite, MariaDB and PostgreSQL. Avoid vendor-specific SQL, or isolate it behind an adapter.
+- SQLite is the default. Test all three backends in CI.
+
+### Security
+- Hash passwords with argon2id. Never log secrets, tokens or share-link passwords.
+- Share tokens are scoped (shoot, role, permissions) and expire. Downloads use signed URLs. Rate limit auth and share-link endpoints.
+- Validate all input at the HTTP boundary. Use parameterized queries only. Check upload type by content, not extension. Prevent path traversal in the local storage adapter.
+- Every state-changing action writes an audit event.
+
+### Images
+- Never modify originals. Renditions are derived. Preserve ICC profiles. JPG is the proofing format. RAW is optional and only for archive/delivery.
+- Keep libvips concurrency and JVM heap low to meet the memory budget.
+
+### Frontend
+- Follow the design system in `PROJECT.md` section 5 and the figcraft file. Use CSS variables for themes (light, dark, light-gray proofing, maritime). Photos get no overlays at rest. The proofing theme uses a neutral gray canvas with no color cast.
+- Accessibility: keyboard navigation in galleries and lightbox, visible focus, sufficient contrast, color labels also distinguishable by name or shape, not color alone.
+- No telemetry or third-party trackers.
+
+### Code
+- Kotlin: ktlint + detekt. Tests with JUnit5 and Kotest or similar. Domain tests need no containers. Adapter tests use Testcontainers for MariaDB/PostgreSQL.
+- TypeScript: strict mode, ESLint, Prettier. Component and e2e (Playwright) tests for the review flow.
+- Conventional Commits. Small, reviewable changes. Semver releases.
+- Licenses: server and web are AGPL-3.0, CLI and SDKs are MIT. Add SPDX headers to new files. Do not add dependencies with incompatible licenses.
+
+### Definition of done (binding)
+- A step is done only when tests for it are written and all tests run without an error. Show the command and its output. Do not report done on a failing, skipped or missing test.
+- Backend: unit tests for domain and use cases, adapter tests against SQLite, MariaDB and PostgreSQL, API tests against `api/openapi.yaml`.
+- Frontend: component tests plus Playwright e2e for the flow you changed.
+- Frontend work is verified against the reference images in `references/`. Render the built page at the frame size, take a screenshot, and compare it with the reference, for example with figcraft `compare_design`. Fix every listed difference in layout, spacing, color and content. A screen is done only when it matches its reference. Fonts and antialiasing may differ slightly.
+- If the reference and the brief disagree, stop and ask. Do not pick one silently.
+- Record the verification (test run, screenshot, compare result) in the step's summary.
+
+### Working with the user
+- Ask before hard-to-reverse actions and before expanding scope.
+- Do not invent features beyond `PROJECT.md`. Put new ideas in its open questions.
+- Record decisions in the `PROJECT.md` decisions log.
+- For UI work, update the figcraft design and get approval before building a screen.
+- Run the build, tests and linters before reporting a task done (see Definition of done).
+
+## Commands
+
+```
+api:    cd api && npm install && npm test        # lint + spec tests
+server: cd server && ./gradlew ktlintCheck detekt test
+        cd server && ./gradlew run               # port 8080, data dir ./data
+web:    pnpm install && pnpm lint && pnpm test   # not scaffolded yet
+stack:  docker compose -f deploy/docker-compose.yml up   # not scaffolded yet
+```
+
+Server env: `SHOOTBOX_PORT` (default 8080), `SHOOTBOX_DATA_DIR` (default `data`).
