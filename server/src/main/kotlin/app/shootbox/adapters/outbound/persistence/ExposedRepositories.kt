@@ -38,6 +38,7 @@ import org.jetbrains.exposed.v1.core.count
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.inSubQuery
+import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.core.like
@@ -221,6 +222,7 @@ class ExposedShootRepository(
                     Shoots.status neq ShootStatus.ARCHIVED.name.lowercase()
                 }
             filter.mode?.let { where = where and (Shoots.mode eq it.name.lowercase()) }
+            filter.ids?.let { where = where and (Shoots.id inList it) }
             filter.query?.trim()?.takeIf { it.isNotEmpty() }?.let { q ->
                 val pattern = LikePattern("%${escapeLike(q.lowercase())}%", ESCAPE)
                 where = where and (
@@ -282,6 +284,9 @@ class ExposedShootRepository(
             val owned = Shoots.select(Shoots.id).where { (Shoots.id eq id.value) and (Shoots.orgId eq orgId.value) }
             val assets = Assets.select(Assets.id).where { Assets.shootId inSubQuery owned }
             ReviewStates.deleteWhere { assetId inSubQuery assets }
+            val uploads = Uploads.select(Uploads.id).where { Uploads.shootId inSubQuery owned }
+            UploadParts.deleteWhere { uploadId inSubQuery uploads }
+            Uploads.deleteWhere { shootId inSubQuery owned }
             Assets.deleteWhere { shootId inSubQuery owned }
             Shoots.deleteWhere { (Shoots.id eq id.value) and (Shoots.orgId eq orgId.value) }
         }
@@ -352,4 +357,88 @@ class ExposedShootRepository(
             )
         }
     }
+}
+
+class ExposedApiKeyRepository(
+    private val db: Database,
+) : app.shootbox.application.ApiKeyRepository {
+    override fun create(
+        key: app.shootbox.application.ApiKey,
+        keyHash: String,
+    ) {
+        transaction(db) {
+            ApiKeys.insert {
+                it[id] = key.id
+                it[userId] = key.userId.value
+                it[name] = key.name
+                it[prefix] = key.prefix
+                it[ApiKeys.keyHash] = keyHash
+                it[scopes] = key.scopes.joinToString(",") { s -> s.name.lowercase() }
+                it[shootIds] = JsonArray(key.shootIds.map { s -> JsonPrimitive(s.value) }).toString()
+                it[createdAt] = key.createdAt.ms()
+            }
+        }
+    }
+
+    override fun listActive(userId: UserId): List<app.shootbox.application.ApiKey> =
+        transaction(db) {
+            ApiKeys
+                .selectAll()
+                .where { (ApiKeys.userId eq userId.value) and ApiKeys.revokedAt.isNull() }
+                .orderBy(ApiKeys.createdAt to SortOrder.DESC, ApiKeys.id to SortOrder.DESC)
+                .map { it.toKey() }
+        }
+
+    override fun findActiveByHash(keyHash: String): app.shootbox.application.ApiKey? =
+        transaction(db) {
+            ApiKeys
+                .selectAll()
+                .where { (ApiKeys.keyHash eq keyHash) and ApiKeys.revokedAt.isNull() }
+                .singleOrNull()
+                ?.toKey()
+        }
+
+    override fun revoke(
+        id: String,
+        userId: UserId,
+        at: Instant,
+    ): Boolean =
+        transaction(db) {
+            ApiKeys.update({ (ApiKeys.id eq id) and (ApiKeys.userId eq userId.value) and ApiKeys.revokedAt.isNull() }) {
+                it[revokedAt] = at.ms()
+            } > 0
+        }
+
+    override fun touch(
+        id: String,
+        at: Instant,
+    ) {
+        transaction(db) { ApiKeys.update({ ApiKeys.id eq id }) { it[lastUsedAt] = at.ms() } }
+    }
+
+    private fun org.jetbrains.exposed.v1.core.ResultRow.toKey() =
+        app.shootbox.application.ApiKey(
+            id = this[ApiKeys.id],
+            userId = UserId(this[ApiKeys.userId]),
+            name = this[ApiKeys.name],
+            prefix = this[ApiKeys.prefix],
+            scopes =
+                this[ApiKeys.scopes]
+                    .split(',')
+                    .filter { it.isNotEmpty() }
+                    .map {
+                        app.shootbox.domain.ApiScope
+                            .valueOf(it.uppercase())
+                    }.toSet(),
+            shootIds =
+                Json
+                    .parseToJsonElement(
+                        this[ApiKeys.shootIds],
+                    ).jsonArray
+                    .map { ShootId(it.jsonPrimitive.content) }
+                    .toSet(),
+            createdAt = this[ApiKeys.createdAt].toInstant(),
+            lastUsedAt = this[ApiKeys.lastUsedAt]?.toInstant(),
+            revokedAt = this[ApiKeys.revokedAt]?.toInstant(),
+        )
 }

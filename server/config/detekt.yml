@@ -11,3 +11,5 @@ style:
 complexity:
   ComplexCondition:
     allowedConditions: 4
+  TooManyFunctions:
+    allowedFunctionsPerFile: 20

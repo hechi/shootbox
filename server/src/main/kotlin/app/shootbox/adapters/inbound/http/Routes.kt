@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package app.shootbox.adapters.inbound.http
 
+import app.shootbox.application.ApiKeyService
 import app.shootbox.application.AppException
 import app.shootbox.application.AuthService
 import app.shootbox.application.FailureKind
@@ -48,6 +49,7 @@ private fun decodeCursor(raw: String): PageKey {
 
 fun Route.authRoutes(
     auth: AuthService,
+    authn: Authn,
     settings: HttpSettings,
 ) {
     post("/auth/login") {
@@ -69,15 +71,15 @@ fun Route.authRoutes(
         call.respond(HttpStatusCode.NoContent)
     }
     get("/me") {
-        call.respond(call.requirePrincipal(auth).user.toDto())
+        call.respond(authn.principal(call).user.toDto())
     }
 }
 
 fun Route.shootRoutes(
-    auth: AuthService,
+    authn: Authn,
     shoots: ShootService,
 ) {
-    fun io.ktor.server.application.ApplicationCall.principal(): Principal = requirePrincipal(auth)
+    fun io.ktor.server.application.ApplicationCall.principal(): Principal = authn.principal(this)
 
     get("/shoots") {
         val p = call.principal()
@@ -125,3 +127,28 @@ fun Route.shootRoutes(
 }
 
 private const val DEFAULT_LIMIT = 50
+
+private fun apiKeyIdParam(raw: String?): String =
+    runCatching { UUID.fromString(raw) }.getOrNull()?.toString()
+        ?: throw AppException(FailureKind.NOT_FOUND, "apikey.not_found")
+
+fun Route.apiKeyRoutes(
+    authn: Authn,
+    keys: ApiKeyService,
+) {
+    get("/api-keys") {
+        val p = authn.session(call)
+        call.respond(ApiKeyListDto(keys.list(p).map { it.toDto() }))
+    }
+    post("/api-keys") {
+        val p = authn.session(call)
+        val created = keys.create(p, call.receive<ApiKeyCreateRequest>().toCommand())
+        call.response.header("Cache-Control", "no-store")
+        call.respond(HttpStatusCode.Created, created.toDto())
+    }
+    delete("/api-keys/{apiKeyId}") {
+        val p = authn.session(call)
+        keys.revoke(p, apiKeyIdParam(call.parameters["apiKeyId"]))
+        call.respond(HttpStatusCode.NoContent)
+    }
+}

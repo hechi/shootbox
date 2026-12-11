@@ -62,8 +62,32 @@ object Assets : Table("assets") {
     val colorProfile = varchar("color_profile", 200).nullable()
     val capturedAt = long("captured_at").nullable()
     val currentRevision = integer("current_revision")
+    val originalKey = varchar("original_key", 255).nullable()
+    val sha256 = varchar("sha256", 64).nullable()
+    val createdBy = varchar("created_by", 100).nullable()
     val createdAt = long("created_at")
     override val primaryKey = PrimaryKey(id)
+}
+
+object Uploads : Table("uploads") {
+    val id = varchar("id", 36)
+    val assetId = varchar("asset_id", 36)
+    val shootId = varchar("shoot_id", 36)
+    val size = long("size")
+    val partSize = long("part_size")
+    val expectedSha256 = varchar("expected_sha256", 64).nullable()
+    val state = varchar("state", 20)
+    val createdAt = long("created_at")
+    val completedAt = long("completed_at").nullable()
+    override val primaryKey = PrimaryKey(id)
+}
+
+object UploadParts : Table("upload_parts") {
+    val uploadId = varchar("upload_id", 36)
+    val partNumber = integer("part_number")
+    val size = long("size")
+    val sha256 = varchar("sha256", 64)
+    override val primaryKey = PrimaryKey(uploadId, partNumber)
 }
 
 object ReviewStates : Table("review_states") {
@@ -87,5 +111,19 @@ object AuditLogs : Table("audit_log") {
     val action = varchar("action", 60)
     val data = text("data")
     val at = long("at")
+    override val primaryKey = PrimaryKey(id)
+}
+
+object ApiKeys : Table("api_keys") {
+    val id = varchar("id", 36)
+    val userId = varchar("user_id", 36)
+    val name = varchar("name", 100)
+    val prefix = varchar("prefix", 16)
+    val keyHash = varchar("key_hash", 64)
+    val scopes = varchar("scopes", 100)
+    val shootIds = text("shoot_ids")
+    val createdAt = long("created_at")
+    val lastUsedAt = long("last_used_at").nullable()
+    val revokedAt = long("revoked_at").nullable()
     override val primaryKey = PrimaryKey(id)
 }

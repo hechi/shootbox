@@ -112,4 +112,18 @@ class ShootServiceTest {
         repo.rows shouldHaveSize 0
         audit.entries.last().action shouldBe "shoot.purged"
     }
+
+    @Test
+    fun `a key limited to some shoots only reaches those and cannot create`() {
+        val a = new("A")
+        val b = new("B")
+        val key = Principal(owner.user, setOf(app.shootbox.domain.ApiScope.WRITE), setOf(a.shoot.id))
+        service.get(key, a.shoot.id).shoot.name shouldBe "A"
+        kind { service.get(key, b.shoot.id) } shouldBe FailureKind.NOT_FOUND
+        kind { service.update(key, b.shoot.id, ShootChanges(name = "x")) } shouldBe FailureKind.NOT_FOUND
+        kind { service.archive(key, b.shoot.id, purge = false) } shouldBe FailureKind.NOT_FOUND
+        kind { service.archive(key, b.shoot.id, purge = true) } shouldBe FailureKind.NOT_FOUND
+        kind { new("C", key) } shouldBe FailureKind.FORBIDDEN
+        repo.rows.containsKey(b.shoot.id) shouldBe true
+    }
 }

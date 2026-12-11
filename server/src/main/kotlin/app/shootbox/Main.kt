@@ -5,19 +5,26 @@ import app.shootbox.adapters.inbound.http.Dependencies
 import app.shootbox.adapters.inbound.http.HttpSettings
 import app.shootbox.adapters.inbound.http.shootboxModule
 import app.shootbox.adapters.outbound.persistence.DatabaseProbe
+import app.shootbox.adapters.outbound.persistence.ExposedApiKeyRepository
+import app.shootbox.adapters.outbound.persistence.ExposedAssetRepository
 import app.shootbox.adapters.outbound.persistence.ExposedAuditLog
 import app.shootbox.adapters.outbound.persistence.ExposedSessionRepository
 import app.shootbox.adapters.outbound.persistence.ExposedShootRepository
+import app.shootbox.adapters.outbound.persistence.ExposedUploadRepository
 import app.shootbox.adapters.outbound.persistence.ExposedUserRepository
 import app.shootbox.adapters.outbound.persistence.Persistence
 import app.shootbox.adapters.outbound.security.Argon2idHasher
 import app.shootbox.adapters.outbound.security.InMemoryRateLimiter
 import app.shootbox.adapters.outbound.security.SecureIds
+import app.shootbox.adapters.outbound.storage.LocalStorage
 import app.shootbox.adapters.outbound.storage.StorageDirProbe
+import app.shootbox.application.ApiKeyService
+import app.shootbox.application.AssetService
 import app.shootbox.application.AuthService
 import app.shootbox.application.BootstrapOwner
 import app.shootbox.application.CheckHealth
 import app.shootbox.application.ShootService
+import app.shootbox.application.UploadService
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import org.slf4j.LoggerFactory
@@ -68,11 +75,18 @@ fun main() {
             limiter.sweep()
         }
 
+    val shootRepo = ExposedShootRepository(persistence.db)
+    val assetRepo = ExposedAssetRepository(persistence.db)
+    val uploadRepo = ExposedUploadRepository(persistence.db)
+    val storage = LocalStorage(config.dataDir.resolve("files"))
     val deps =
         Dependencies(
             health = CheckHealth(listOf(StorageDirProbe(config.dataDir), DatabaseProbe(persistence.dataSource))),
             auth = AuthService(users, sessions, hasher, limiter, ids, audit, clock),
-            shoots = ShootService(ExposedShootRepository(persistence.db), audit, ids, clock),
+            shoots = ShootService(shootRepo, audit, ids, clock, storage),
+            uploads = UploadService(assetRepo, uploadRepo, shootRepo, storage, audit, ids, clock),
+            assets = AssetService(assetRepo, shootRepo, storage, audit, ids, clock),
+            apiKeys = ApiKeyService(ExposedApiKeyRepository(persistence.db), users, shootRepo, audit, ids, clock),
             version = object {}.javaClass.`package`?.implementationVersion ?: "dev",
             settings = HttpSettings(cookieSecure = config.cookieSecure, trustProxy = config.trustProxy),
         )

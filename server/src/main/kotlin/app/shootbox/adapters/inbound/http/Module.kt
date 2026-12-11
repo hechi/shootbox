@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package app.shootbox.adapters.inbound.http
 
+import app.shootbox.application.ApiKeyService
+import app.shootbox.application.AssetService
 import app.shootbox.application.AuthService
 import app.shootbox.application.CheckHealth
 import app.shootbox.application.ShootService
+import app.shootbox.application.UploadService
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
@@ -28,6 +31,9 @@ class Dependencies(
     val health: CheckHealth,
     val auth: AuthService,
     val shoots: ShootService,
+    val apiKeys: ApiKeyService,
+    val uploads: UploadService,
+    val assets: AssetService,
     val version: String,
     val settings: HttpSettings = HttpSettings(),
 )
@@ -47,8 +53,11 @@ fun Application.shootboxModule(deps: Dependencies) {
                 }
             }
             healthRoutes(deps.health, deps.version)
-            authRoutes(deps.auth, deps.settings)
-            shootRoutes(deps.auth, deps.shoots)
+            val authn = Authn(deps.auth, deps.apiKeys)
+            authRoutes(deps.auth, authn, deps.settings)
+            apiKeyRoutes(authn, deps.apiKeys)
+            shootRoutes(authn, deps.shoots)
+            assetRoutes(authn, deps.uploads, deps.assets)
         }
     }
 }

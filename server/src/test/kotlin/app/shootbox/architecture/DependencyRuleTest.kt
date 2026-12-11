@@ -46,10 +46,12 @@ class DependencyRuleTest {
     }
 
     @Test
-    fun `application imports no framework or adapter code`() {
+    fun `application imports no framework, file system or adapter code`() {
+        // Streams (java.io.InputStream) are allowed in ports. Files and paths are not.
+        val streams = setOf("java.io.InputStream", "java.io.OutputStream", "java.io.Closeable")
         val bad =
             imports("application").filter { (_, i) ->
-                frameworks.any(i::startsWith) || i.startsWith("app.shootbox.adapters")
+                i !in streams && (frameworks.any(i::startsWith) || i.startsWith("app.shootbox.adapters"))
             }
         bad.shouldBeEmpty()
     }

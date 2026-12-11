@@ -36,6 +36,7 @@ class ShootService(
     private val audit: AuditLog,
     private val ids: IdGenerator,
     private val clock: Clock,
+    private val storage: ObjectStorage? = null,
 ) {
     private fun record(
         p: Principal,
@@ -58,7 +59,7 @@ class ShootService(
         p: Principal,
         input: NewShoot,
     ): ShootView {
-        if (!Policy.canManageShoots(p.user.role)) forbidden()
+        if (!Policy.canManageShoots(p.user.role) || p.isShootRestricted) forbidden()
         val now = clock.instant().truncatedTo(ChronoUnit.MILLIS)
         val shoot =
             Shoot(
@@ -85,7 +86,8 @@ class ShootService(
         limit: Int,
     ): Page<ShootView> {
         if (!Policy.canViewShoots(p.user.role)) forbidden()
-        return shoots.list(p.user.orgId, filter, after, limit.coerceIn(1, MAX_LIMIT))
+        val scoped = if (p.isShootRestricted) filter.copy(ids = p.shootIds!!.map { it.value }.toSet()) else filter
+        return shoots.list(p.user.orgId, scoped, after, limit.coerceIn(1, MAX_LIMIT))
     }
 
     fun get(
@@ -93,6 +95,7 @@ class ShootService(
         id: ShootId,
     ): ShootView {
         if (!Policy.canViewShoots(p.user.role)) forbidden()
+        if (!p.allowsShoot(id)) notFound("shoot.not_found")
         return shoots.find(p.user.orgId, id) ?: notFound("shoot.not_found")
     }
 
@@ -102,6 +105,7 @@ class ShootService(
         c: ShootChanges,
     ): ShootView {
         if (!Policy.canManageShoots(p.user.role)) forbidden()
+        if (!p.allowsShoot(id)) notFound("shoot.not_found")
         val current = shoots.find(p.user.orgId, id) ?: notFound("shoot.not_found")
         if (c.status == ShootStatus.ARCHIVED && !Policy.canArchiveShoots(p.user.role)) forbidden()
         val next =
@@ -126,10 +130,15 @@ class ShootService(
         id: ShootId,
         purge: Boolean,
     ) {
+        if (!p.allowsShoot(id)) notFound("shoot.not_found")
         val current = shoots.find(p.user.orgId, id) ?: notFound("shoot.not_found")
         if (purge) {
             if (!Policy.canPurgeShoots(p.user.role)) forbidden()
             shoots.purge(p.user.orgId, id)
+            storage?.let {
+                it.deletePrefix("originals/${id.value}")
+                it.deletePrefix("renditions/${id.value}")
+            }
             record(p, null, "shoot.purged", mapOf("shootId" to id.value, "name" to current.shoot.name))
         } else {
             if (!Policy.canArchiveShoots(p.user.role)) forbidden()

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package app.shootbox.application
 
+import app.shootbox.domain.Asset
+import app.shootbox.domain.AssetId
 import app.shootbox.domain.OrgId
 import app.shootbox.domain.Organization
 import app.shootbox.domain.Role
@@ -158,3 +160,152 @@ fun testUser(
     id: String = "user-1",
     name: String = "Han Solo",
 ) = User(UserId(id), OrgId(org), "$id@rebels.example", name, role, createdAt = Instant.parse("2026-01-01T00:00:00Z"))
+
+class FakeApiKeys : ApiKeyRepository {
+    val rows = mutableMapOf<String, Pair<ApiKey, String>>()
+
+    override fun create(
+        key: ApiKey,
+        keyHash: String,
+    ) {
+        rows[key.id] = key to keyHash
+    }
+
+    override fun listActive(userId: UserId) =
+        rows.values.map { it.first }.filter {
+            it.userId == userId &&
+                it.revokedAt == null
+        }
+
+    override fun findActiveByHash(keyHash: String) =
+        rows.values
+            .firstOrNull {
+                it.second == keyHash &&
+                    it.first.revokedAt == null
+            }?.first
+
+    override fun revoke(
+        id: String,
+        userId: UserId,
+        at: Instant,
+    ): Boolean {
+        val (k, h) = rows[id] ?: return false
+        if (k.userId != userId || k.revokedAt != null) return false
+        rows[id] = k.copy(revokedAt = at) to h
+        return true
+    }
+
+    override fun touch(
+        id: String,
+        at: Instant,
+    ) {
+        rows[id]?.let { (k, h) -> rows[id] = k.copy(lastUsedAt = at) to h }
+    }
+}
+
+class InMemoryStorage : ObjectStorage {
+    val files = linkedMapOf<String, ByteArray>()
+
+    private fun sha(b: ByteArray) =
+        java.security.MessageDigest
+            .getInstance("SHA-256")
+            .digest(b)
+            .joinToString("") { "%02x".format(it) }
+
+    override fun write(
+        key: String,
+        input: java.io.InputStream,
+        maxBytes: Long,
+    ): StoredBlob {
+        val bytes = input.readNBytes((maxBytes + 1).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+        if (bytes.size > maxBytes) throw ObjectStorage.TooLarge()
+        files[key] = bytes
+        return StoredBlob(bytes.size.toLong(), sha(bytes))
+    }
+
+    override fun concat(
+        partKeys: List<String>,
+        destKey: String,
+    ): StoredBlob {
+        val all = partKeys.map { files.getValue(it) }.fold(ByteArray(0)) { a, b -> a + b }
+        files[destKey] = all
+        return StoredBlob(all.size.toLong(), sha(all))
+    }
+
+    override fun open(key: String) = files.getValue(key).inputStream()
+
+    override fun head(
+        key: String,
+        count: Int,
+    ) = files.getValue(key).take(count).toByteArray()
+
+    override fun delete(key: String) {
+        files.remove(key)
+    }
+
+    override fun deletePrefix(prefix: String) {
+        files.keys.removeAll { it == prefix || it.startsWith("$prefix/") }
+    }
+}
+
+class FakeAssets : AssetRepository {
+    val rows = linkedMapOf<AssetId, Asset>()
+    var shootOrg = mutableMapOf<ShootId, OrgId>()
+
+    override fun create(asset: Asset) {
+        rows[asset.id] = asset
+    }
+
+    override fun find(
+        shootId: ShootId,
+        id: AssetId,
+    ) = rows[id]?.takeIf { it.shootId == shootId }
+
+    override fun findForOrg(
+        orgId: OrgId,
+        id: AssetId,
+    ) = rows[id]?.takeIf { shootOrg[it.shootId] == orgId }
+
+    override fun list(
+        shootId: ShootId,
+        filter: AssetFilter,
+        after: AssetPageKey?,
+        limit: Int,
+    ) = AssetPage(rows.values.filter { it.shootId == shootId }.take(limit), null)
+
+    override fun update(asset: Asset) {
+        rows[asset.id] = asset
+    }
+
+    override fun delete(id: AssetId) {
+        rows.remove(id)
+    }
+}
+
+class FakeUploads : UploadRepository {
+    val rows = mutableMapOf<String, Upload>()
+    val partRows = mutableMapOf<String, MutableMap<Int, UploadPart>>()
+
+    override fun create(upload: Upload) {
+        rows[upload.id] = upload
+    }
+
+    override fun find(id: String) = rows[id]
+
+    override fun setState(
+        id: String,
+        state: UploadState,
+        at: Instant?,
+    ) {
+        rows[id] = rows.getValue(id).copy(state = state)
+    }
+
+    override fun savePart(
+        uploadId: String,
+        part: UploadPart,
+    ) {
+        partRows.getOrPut(uploadId) { mutableMapOf() }[part.number] = part
+    }
+
+    override fun parts(uploadId: String) = partRows[uploadId]?.values?.toList().orEmpty()
+}

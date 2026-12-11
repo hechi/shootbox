@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package app.shootbox.adapters.inbound.http
 
+import app.shootbox.application.ApiKeyService
 import app.shootbox.application.AuthService
 import app.shootbox.application.Principal
+import app.shootbox.application.forbidden
 import app.shootbox.application.unauthorized
+import app.shootbox.domain.ApiScope
 import io.ktor.http.Cookie
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
@@ -77,8 +80,47 @@ fun ApplicationCall.isCrossOriginWrite(): Boolean {
 
 private fun withoutDefaultPort(host: String) = host.removeSuffix(":80").removeSuffix(":443")
 
-/** Resolves the caller or fails with 401. */
-fun ApplicationCall.requirePrincipal(auth: AuthService): Principal {
-    val token = sessionToken() ?: unauthorized()
-    return auth.authenticate(token) ?: unauthorized()
+/**
+ * Resolves the caller from a bearer API key or the session cookie, and checks the key's scope.
+ * A bearer header always wins over a cookie.
+ */
+class Authn(
+    private val auth: AuthService,
+    private val keys: ApiKeyService,
+) {
+    fun principal(
+        call: ApplicationCall,
+        needs: Set<ApiScope>? = null,
+    ): Principal {
+        val bearer = call.bearer()
+        val p =
+            if (bearer != null) {
+                keys.authenticate(bearer) ?: unauthorized("auth.invalid_key")
+            } else {
+                call.sessionToken()?.let(auth::authenticate) ?: unauthorized()
+            }
+        p.scopes?.let { granted ->
+            val allowed = needs ?: if (call.request.local.method in safeMethods) READ_OK else setOf(ApiScope.WRITE)
+            if (granted.none { it in allowed }) forbidden("auth.scope_missing")
+        }
+        return p
+    }
+
+    /** For actions that only a signed-in browser may do, such as managing API keys. */
+    fun session(call: ApplicationCall): Principal {
+        if (call.bearer() != null) forbidden("auth.session_required")
+        return principal(call)
+    }
+
+    private fun ApplicationCall.bearer(): String? =
+        request
+            .header(HttpHeaders.Authorization)
+            ?.takeIf { it.startsWith("Bearer ", ignoreCase = true) }
+            ?.substring("Bearer ".length)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+
+    private companion object {
+        val READ_OK = setOf(ApiScope.READ, ApiScope.WRITE)
+    }
 }

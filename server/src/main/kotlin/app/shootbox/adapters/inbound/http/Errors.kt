@@ -36,6 +36,8 @@ private fun FailureKind.status() =
         FailureKind.FORBIDDEN -> HttpStatusCode.Forbidden
         FailureKind.NOT_FOUND -> HttpStatusCode.NotFound
         FailureKind.CONFLICT -> HttpStatusCode.Conflict
+        FailureKind.PAYLOAD_TOO_LARGE -> HttpStatusCode.PayloadTooLarge
+        FailureKind.UNSUPPORTED_MEDIA -> HttpStatusCode.UnsupportedMediaType
         FailureKind.TOO_MANY_REQUESTS -> HttpStatusCode.TooManyRequests
     }
 

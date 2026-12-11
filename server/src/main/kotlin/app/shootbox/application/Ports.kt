@@ -55,6 +55,8 @@ data class ShootFilter(
     val query: String? = null,
     val mode: ShootMode? = null,
     val status: ShootStatus? = null,
+    /** Only these shoots. Used for API keys limited to some shoots. */
+    val ids: Set<String>? = null,
 )
 
 /** Sort key of a page: newest first, ties broken by id. */
@@ -133,4 +135,39 @@ interface IdGenerator {
 
     /** A random secret for session tokens, URL-safe. */
     fun newToken(): String
+}
+
+data class ApiKey(
+    val id: String,
+    val userId: UserId,
+    val name: String,
+    val prefix: String,
+    val scopes: Set<app.shootbox.domain.ApiScope>,
+    val shootIds: Set<ShootId>,
+    val createdAt: Instant,
+    val lastUsedAt: Instant? = null,
+    val revokedAt: Instant? = null,
+)
+
+interface ApiKeyRepository {
+    fun create(
+        key: ApiKey,
+        keyHash: String,
+    )
+
+    fun listActive(userId: UserId): List<ApiKey>
+
+    fun findActiveByHash(keyHash: String): ApiKey?
+
+    /** Returns false if the key does not exist for this user or is already revoked. */
+    fun revoke(
+        id: String,
+        userId: UserId,
+        at: Instant,
+    ): Boolean
+
+    fun touch(
+        id: String,
+        at: Instant,
+    )
 }

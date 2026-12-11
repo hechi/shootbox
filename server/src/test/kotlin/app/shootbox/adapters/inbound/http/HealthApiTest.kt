@@ -32,9 +32,7 @@ class HealthApiTest {
     ) = testApplication {
         ApiHarness().use { h ->
             application {
-                shootboxModule(
-                    Dependencies(CheckHealth(probes.toList()), h.deps.auth, h.deps.shoots, "test"),
-                )
+                shootboxModule(h.depsWith(CheckHealth(probes.toList())))
             }
             block()
         }

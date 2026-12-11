@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package app.shootbox.adapters.outbound.persistence
 
+import app.shootbox.application.AssetFilter
+import app.shootbox.application.AssetPageKey
+import app.shootbox.application.AssetSort
 import app.shootbox.application.AuditEntry
 import app.shootbox.application.PageKey
 import app.shootbox.application.ShootFilter
 import app.shootbox.application.StoredSession
+import app.shootbox.application.Upload
+import app.shootbox.application.UploadPart
+import app.shootbox.application.UploadState
 import app.shootbox.domain.OrgId
 import app.shootbox.domain.Organization
 import app.shootbox.domain.ReviewTools
@@ -38,6 +44,9 @@ class RepositoryTest {
         val sessions = ExposedSessionRepository(p.db)
         val shoots = ExposedShootRepository(p.db)
         val audit = ExposedAuditLog(p.db)
+        val keys = ExposedApiKeyRepository(p.db)
+        val assets = ExposedAssetRepository(p.db)
+        val uploads = ExposedUploadRepository(p.db)
     }
 
     private fun withDb(
@@ -360,6 +369,214 @@ class RepositoryTest {
                 Assets.selectAll().count() shouldBe 1
                 ReviewStates.selectAll().count() shouldBe 1
             }
+        }
+
+    // ---- api keys ----
+
+    private fun key(
+        id: String = "00000000-0000-4000-8000-0000000000k1".replace("k", "b"),
+        scopes: Set<app.shootbox.domain.ApiScope> =
+            setOf(app.shootbox.domain.ApiScope.READ, app.shootbox.domain.ApiScope.LABELS),
+        shootIds: Set<ShootId> = emptySet(),
+    ) = app.shootbox.application.ApiKey(id, user().id, "cli", "sbk_abcdefgh", scopes, shootIds, t0)
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `api key round trip with scopes and shoot limits`(kind: DbKind) =
+        withDb(kind) {
+            users.create(user(), "h")
+            val s = shoot()
+            shoots.create(s)
+            val k = key(shootIds = setOf(s.id))
+            keys.create(k, "h".repeat(64))
+            keys.findActiveByHash("h".repeat(64)) shouldBe k
+            keys.listActive(user().id) shouldContainExactly listOf(k)
+            keys.findActiveByHash("x".repeat(64)) shouldBe null
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `touch and revoke`(kind: DbKind) =
+        withDb(kind) {
+            users.create(user(), "h")
+            keys.create(key(), "h".repeat(64))
+            keys.touch(key().id, t0.plusSeconds(5))
+            keys.findActiveByHash("h".repeat(64))!!.lastUsedAt shouldBe t0.plusSeconds(5)
+            keys.revoke(key().id, UserId("someone-else"), t0) shouldBe false
+            keys.revoke(key().id, user().id, t0.plusSeconds(9)) shouldBe true
+            keys.revoke(key().id, user().id, t0.plusSeconds(10)) shouldBe false
+            keys.findActiveByHash("h".repeat(64)) shouldBe null
+            keys.listActive(user().id) shouldContainExactly emptyList()
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `list can be limited to given shoot ids`(kind: DbKind) =
+        withDb(kind) {
+            val a = shoot(name = "A")
+            val b = shoot(name = "B")
+            shoots.create(a)
+            shoots.create(b)
+            shoots
+                .list(
+                    org1,
+                    ShootFilter(ids = setOf(a.id.value)),
+                    null,
+                    10,
+                ).items
+                .map { it.shoot.name } shouldContainExactly
+                listOf("A")
+        }
+
+    // ---- assets and uploads ----
+
+    private fun newAsset(
+        shootId: ShootId,
+        n: Int,
+        name: String = "IMG_%04d.jpg".format(n),
+        kind: app.shootbox.domain.AssetKind = app.shootbox.domain.AssetKind.PHOTO,
+        at: Instant = t0.plusSeconds(n.toLong()),
+    ) = app.shootbox.domain.Asset(
+        id = app.shootbox.domain.AssetId("00000000-0000-4000-8000-%012d".format(7000 + n)),
+        shootId = shootId,
+        kind = kind,
+        filename = name,
+        state = app.shootbox.domain.AssetState.READY,
+        mimeType = "image/jpeg",
+        size = 1234,
+        width = 600,
+        height = 400,
+        durationMs = null,
+        colorProfile = "sRGB IEC61966-2.1",
+        capturedAt = t0,
+        currentRevision = 1,
+        originalKey = "originals/x/y/1",
+        sha256 = "a".repeat(64),
+        createdBy = "Han Solo",
+        createdAt = at,
+    )
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `asset round trip and update`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            val a = newAsset(s.id, 1)
+            assets.create(a)
+            assets.find(s.id, a.id) shouldBe a
+            assets.find(ShootId("other"), a.id) shouldBe null
+            val changed =
+                a.copy(
+                    state = app.shootbox.domain.AssetState.FAILED,
+                    width = 10,
+                    colorProfile = null,
+                    capturedAt = null,
+                )
+            assets.update(changed)
+            assets.find(s.id, a.id) shouldBe changed
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `findForOrg only returns assets of that organization`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            val a = newAsset(s.id, 1)
+            assets.create(a)
+            assets.findForOrg(org1, a.id) shouldBe a
+            assets.findForOrg(org2, a.id) shouldBe null
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `assets list by name or date with a cursor and a kind filter`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            (1..5).shuffled().forEach { assets.create(newAsset(s.id, it)) }
+            assets.create(newAsset(s.id, 6, name = "CLIP_1.mp4", kind = app.shootbox.domain.AssetKind.VIDEO))
+
+            fun walk(f: AssetFilter): List<String> {
+                val seen = mutableListOf<String>()
+                var key: AssetPageKey? = null
+                do {
+                    val page = assets.list(s.id, f, key, 2)
+                    seen += page.items.map { it.filename }
+                    key = page.next
+                } while (key != null)
+                return seen
+            }
+            walk(AssetFilter()) shouldContainExactly
+                listOf("CLIP_1.mp4", "IMG_0001.jpg", "IMG_0002.jpg", "IMG_0003.jpg", "IMG_0004.jpg", "IMG_0005.jpg")
+            walk(AssetFilter(sort = AssetSort.DATE)) shouldContainExactly
+                listOf("CLIP_1.mp4", "IMG_0005.jpg", "IMG_0004.jpg", "IMG_0003.jpg", "IMG_0002.jpg", "IMG_0001.jpg")
+            walk(AssetFilter(kind = app.shootbox.domain.AssetKind.VIDEO)) shouldContainExactly listOf("CLIP_1.mp4")
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `upload parts are saved, overwritten and listed in order`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            val a = newAsset(s.id, 1)
+            assets.create(a)
+            val u =
+                Upload(
+                    "00000000-0000-4000-8000-0000000000d1",
+                    a.id,
+                    s.id,
+                    300,
+                    100,
+                    "b".repeat(64),
+                    UploadState.OPEN,
+                    t0,
+                )
+            uploads.create(u)
+            uploads.find(u.id) shouldBe u
+            uploads.savePart(u.id, UploadPart(3, 100, "c".repeat(64)))
+            uploads.savePart(u.id, UploadPart(1, 100, "d".repeat(64)))
+            uploads.savePart(u.id, UploadPart(1, 100, "e".repeat(64)))
+            uploads.parts(u.id) shouldContainExactly
+                listOf(UploadPart(1, 100, "e".repeat(64)), UploadPart(3, 100, "c".repeat(64)))
+            uploads.setState(u.id, UploadState.COMPLETED, t0.plusSeconds(5))
+            uploads.find(u.id)!!.state shouldBe UploadState.COMPLETED
+            uploads.find("missing") shouldBe null
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `deleting an asset removes its uploads and parts`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            val a = newAsset(s.id, 1)
+            assets.create(a)
+            val u = Upload("00000000-0000-4000-8000-0000000000d1", a.id, s.id, 100, 100, null, UploadState.OPEN, t0)
+            uploads.create(u)
+            uploads.savePart(u.id, UploadPart(1, 100, "c".repeat(64)))
+            assets.delete(a.id)
+            assets.find(s.id, a.id) shouldBe null
+            uploads.find(u.id) shouldBe null
+            uploads.parts(u.id) shouldBe emptyList()
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `purging a shoot also removes uploads and parts`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            val a = newAsset(s.id, 1)
+            assets.create(a)
+            val u = Upload("00000000-0000-4000-8000-0000000000d1", a.id, s.id, 100, 100, null, UploadState.OPEN, t0)
+            uploads.create(u)
+            uploads.savePart(u.id, UploadPart(1, 100, "c".repeat(64)))
+            shoots.purge(org1, s.id)
+            shoots.find(org1, s.id) shouldBe null
+            uploads.find(u.id) shouldBe null
         }
 }
 

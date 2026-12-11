@@ -41,3 +41,9 @@ object Email {
 
     private const val MAX_LENGTH = 254
 }
+
+/**
+ * What an API key may do. READ is GET only. WRITE is everything.
+ * LABELS is rating, label, flag and like changes only.
+ */
+enum class ApiScope { READ, WRITE, LABELS }

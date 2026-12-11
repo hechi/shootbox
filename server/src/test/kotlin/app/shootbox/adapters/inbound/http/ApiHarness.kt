@@ -2,18 +2,26 @@
 package app.shootbox.adapters.inbound.http
 
 import app.shootbox.adapters.outbound.persistence.DbConfig
+import app.shootbox.adapters.outbound.persistence.ExposedApiKeyRepository
+import app.shootbox.adapters.outbound.persistence.ExposedAssetRepository
 import app.shootbox.adapters.outbound.persistence.ExposedAuditLog
 import app.shootbox.adapters.outbound.persistence.ExposedSessionRepository
 import app.shootbox.adapters.outbound.persistence.ExposedShootRepository
+import app.shootbox.adapters.outbound.persistence.ExposedUploadRepository
 import app.shootbox.adapters.outbound.persistence.ExposedUserRepository
 import app.shootbox.adapters.outbound.persistence.Persistence
 import app.shootbox.adapters.outbound.security.Argon2idHasher
 import app.shootbox.adapters.outbound.security.InMemoryRateLimiter
 import app.shootbox.adapters.outbound.security.SecureIds
+import app.shootbox.adapters.outbound.storage.LocalStorage
+import app.shootbox.application.ApiKeyService
+import app.shootbox.application.AssetService
 import app.shootbox.application.AuthService
 import app.shootbox.application.CheckHealth
 import app.shootbox.application.MutableClock
 import app.shootbox.application.ShootService
+import app.shootbox.application.UploadLimits
+import app.shootbox.application.UploadService
 import app.shootbox.domain.OrgId
 import app.shootbox.domain.Organization
 import app.shootbox.domain.Role
@@ -57,11 +65,29 @@ class ApiHarness : AutoCloseable {
             window = Duration.ofMinutes(15),
             clock = clock,
         )
+    private val shootRepo = ExposedShootRepository(persistence.db)
+    private val assetRepo = ExposedAssetRepository(persistence.db)
+    private val uploadRepo = ExposedUploadRepository(persistence.db)
+    val filesDir = Files.createTempDirectory("shootbox-files")
+    val storage = LocalStorage(filesDir)
     val deps =
         Dependencies(
             health = CheckHealth(emptyList()),
             auth = AuthService(users, sessions, hasher, limiter, ids, audit, clock),
-            shoots = ShootService(ExposedShootRepository(persistence.db), audit, ids, clock),
+            shoots = ShootService(shootRepo, audit, ids, clock, storage),
+            uploads =
+                UploadService(
+                    assetRepo,
+                    uploadRepo,
+                    shootRepo,
+                    storage,
+                    audit,
+                    ids,
+                    clock,
+                    limits = UploadLimits(partSize = PART_SIZE),
+                ),
+            assets = AssetService(assetRepo, shootRepo, storage, audit, ids, clock),
+            apiKeys = ApiKeyService(ExposedApiKeyRepository(persistence.db), users, shootRepo, audit, ids, clock),
             version = "test",
             settings = HttpSettings(cookieSecure = true),
         )
@@ -103,7 +129,11 @@ class ApiHarness : AutoCloseable {
 
     override fun close() = persistence.close()
 
+    fun depsWith(health: CheckHealth) =
+        Dependencies(health, deps.auth, deps.shoots, deps.apiKeys, deps.uploads, deps.assets, "test", deps.settings)
+
     companion object {
+        const val PART_SIZE = 1024L
         const val PASSWORD = "correct horse battery"
     }
 }
@@ -112,6 +142,8 @@ class Api(
     private val client: HttpClient,
     val harness: ApiHarness,
 ) {
+    fun harnessClient(): HttpClient = client
+
     var last: HttpResponse? = null
         private set
 
@@ -121,11 +153,13 @@ class Api(
         body: String? = null,
         cookie: String? = null,
         headers: Map<String, String> = emptyMap(),
+        bearer: String? = null,
     ): HttpResponse {
         val r =
             client.request("/v1$path") {
                 this.method = method
                 cookie?.let { header(HttpHeaders.Cookie, "$SESSION_COOKIE=$it") }
+                bearer?.let { header(HttpHeaders.Authorization, "Bearer $it") }
                 headers.forEach { (k, v) -> header(k, v) }
                 if (body != null) {
                     contentType(ContentType.Application.Json)

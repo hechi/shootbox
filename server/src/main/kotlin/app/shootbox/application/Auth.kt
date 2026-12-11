@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package app.shootbox.application
 
+import app.shootbox.domain.ApiScope
 import app.shootbox.domain.Email
 import app.shootbox.domain.FieldError
 import app.shootbox.domain.OrgId
 import app.shootbox.domain.Organization
 import app.shootbox.domain.Role
+import app.shootbox.domain.ShootId
 import app.shootbox.domain.User
 import app.shootbox.domain.UserId
 import app.shootbox.domain.ValidationException
@@ -18,8 +20,19 @@ import java.time.temporal.ChronoUnit
 /** The signed-in user for the duration of a request. */
 data class Principal(
     val user: User,
+    /** Null for a browser session (full access). Set for an API key. */
+    val scopes: Set<ApiScope>? = null,
+    /** Null or empty means all shoots of the user. */
+    val shootIds: Set<ShootId>? = null,
 ) {
     val actor: String get() = user.displayName
+
+    val isApiKey: Boolean get() = scopes != null
+
+    fun allowsShoot(id: ShootId): Boolean = shootIds.isNullOrEmpty() || id in shootIds
+
+    /** A key limited to some shoots cannot create new ones. */
+    val isShootRestricted: Boolean get() = !shootIds.isNullOrEmpty()
 }
 
 data class LoginResult(
