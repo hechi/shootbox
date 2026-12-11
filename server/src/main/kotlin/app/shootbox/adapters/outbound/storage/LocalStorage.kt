@@ -21,6 +21,9 @@ class LocalStorage(
     private val tmp: Path = this.root.resolve(".tmp").also { Files.createDirectories(it) }
     private val realRoot: Path = this.root.toRealPath()
 
+    /** A scratch directory on the same file system, for tools that need real files. */
+    fun newWorkDir(): Path = Files.createTempDirectory(tmp, "work")
+
     /** The file for [key]. Throws [IllegalArgumentException] for keys that are not safe. */
     fun path(key: String): Path {
         require(KEY.matches(key) && key.length <= MAX_KEY) { "invalid storage key" }
@@ -89,6 +92,22 @@ class LocalStorage(
     }
 
     override fun open(key: String): InputStream = Files.newInputStream(path(key))
+
+    override fun open(
+        key: String,
+        offset: Long,
+    ): InputStream {
+        val input = Files.newInputStream(path(key))
+        var left = offset
+        while (left > 0) {
+            val skipped = input.skip(left)
+            if (skipped <= 0) break
+            left -= skipped
+        }
+        return input
+    }
+
+    override fun size(key: String): Long = Files.size(path(key))
 
     override fun head(
         key: String,

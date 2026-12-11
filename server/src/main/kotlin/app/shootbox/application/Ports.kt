@@ -83,6 +83,9 @@ interface ShootRepository {
         id: ShootId,
     ): ShootView?
 
+    /** The organization a shoot belongs to. For background work that has no signed-in user. */
+    fun orgOf(id: ShootId): OrgId?
+
     fun list(
         orgId: OrgId,
         filter: ShootFilter,

@@ -47,6 +47,8 @@ class RepositoryTest {
         val keys = ExposedApiKeyRepository(p.db)
         val assets = ExposedAssetRepository(p.db)
         val uploads = ExposedUploadRepository(p.db)
+        val renditions = ExposedRenditionRepository(p.db)
+        val jobs = ExposedJobQueue(p.db)
     }
 
     private fun withDb(
@@ -577,6 +579,134 @@ class RepositoryTest {
             shoots.purge(org1, s.id)
             shoots.find(org1, s.id) shouldBe null
             uploads.find(u.id) shouldBe null
+        }
+
+    // ---- renditions and jobs ----
+
+    private fun rendition(
+        a: app.shootbox.domain.Asset,
+        kind: app.shootbox.application.RenditionKind,
+        profile: String? = "sRGB IEC61966-2.1",
+        revision: Int = 1,
+    ) = app.shootbox.application.Rendition(
+        a.id,
+        revision,
+        kind,
+        "renditions/x/${a.id.value}/$revision/${kind.wire}.jpg",
+        400,
+        267,
+        "image/jpeg",
+        1234,
+        profile,
+    )
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `renditions are replaced as a set and found by kind`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            val a = newAsset(s.id, 1)
+            assets.create(a)
+            val k = app.shootbox.application.RenditionKind.entries
+            renditions.replace(a.id, 1, listOf(rendition(a, k[0]), rendition(a, k[1], profile = null)), t0)
+            renditions.list(a.id, 1).map { it.kind.wire } shouldContainExactly listOf("preview", "thumb")
+            renditions.find(a.id, 1, k[0]) shouldBe rendition(a, k[0])
+            renditions.find(a.id, 1, k[1])!!.colorProfile shouldBe null
+            renditions.find(a.id, 1, k[2]) shouldBe null
+            renditions.replace(a.id, 1, listOf(rendition(a, k[2])), t0)
+            renditions.list(a.id, 1).map { it.kind } shouldContainExactly listOf(k[2])
+            renditions.list(a.id, 2) shouldBe emptyList()
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `deleting an asset removes its renditions and jobs`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            val a = newAsset(s.id, 1)
+            assets.create(a)
+            renditions.replace(a.id, 1, listOf(rendition(a, app.shootbox.application.RenditionKind.THUMB)), t0)
+            jobs.enqueue(a.id, t0)
+            assets.delete(a.id)
+            renditions.list(a.id, 1) shouldBe emptyList()
+            jobs.claimNext(t0.plusSeconds(1)) shouldBe null
+            shoots.purge(org1, s.id)
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `purging a shoot removes renditions and jobs`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            val a = newAsset(s.id, 1)
+            assets.create(a)
+            renditions.replace(a.id, 1, listOf(rendition(a, app.shootbox.application.RenditionKind.THUMB)), t0)
+            jobs.enqueue(a.id, t0)
+            shoots.purge(org1, s.id)
+            shoots.find(org1, s.id) shouldBe null
+            jobs.claimNext(t0.plusSeconds(1)) shouldBe null
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `jobs are claimed once, oldest first, and not before they are due`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            val a1 = newAsset(s.id, 1)
+            val a2 = newAsset(s.id, 2)
+            assets.create(a1)
+            assets.create(a2)
+            jobs.enqueue(a1.id, t0)
+            jobs.enqueue(a2.id, t0.plusSeconds(5))
+            jobs.claimNext(t0.minusSeconds(1)) shouldBe null
+            val first = jobs.claimNext(t0.plusSeconds(10))!!
+            first.assetId shouldBe a1.id
+            val second = jobs.claimNext(t0.plusSeconds(10))!!
+            second.assetId shouldBe a2.id
+            jobs.claimNext(t0.plusSeconds(10)) shouldBe null
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `retry, fail, complete and recover`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            val a = newAsset(s.id, 1)
+            assets.create(a)
+            jobs.enqueue(a.id, t0)
+            val j = jobs.claimNext(t0)!!
+            j.attempts shouldBe 0
+            jobs.retry(j.id, "boom", t0.plusSeconds(60), t0)
+            jobs.claimNext(t0.plusSeconds(30)) shouldBe null
+            val again = jobs.claimNext(t0.plusSeconds(61))!!
+            again.id shouldBe j.id
+            again.attempts shouldBe 1
+            jobs.recoverRunning(t0.plusSeconds(70)) shouldBe 1
+            val third = jobs.claimNext(t0.plusSeconds(71))!!
+            jobs.fail(third.id, "gave up", t0.plusSeconds(72))
+            jobs.claimNext(t0.plusSeconds(1000)) shouldBe null
+            jobs.enqueue(a.id, t0.plusSeconds(80))
+            jobs.complete(jobs.claimNext(t0.plusSeconds(81))!!.id, t0.plusSeconds(82))
+            jobs.claimNext(t0.plusSeconds(1000)) shouldBe null
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `findById and orgOf`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            val a = newAsset(s.id, 1)
+            assets.create(a)
+            assets.findById(a.id) shouldBe a
+            assets.findById(app.shootbox.domain.AssetId("missing")) shouldBe null
+            shoots.orgOf(s.id) shouldBe org1
+            shoots.orgOf(ShootId("missing")) shouldBe null
         }
 }
 

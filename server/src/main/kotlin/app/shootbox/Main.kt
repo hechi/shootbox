@@ -4,16 +4,21 @@ package app.shootbox
 import app.shootbox.adapters.inbound.http.Dependencies
 import app.shootbox.adapters.inbound.http.HttpSettings
 import app.shootbox.adapters.inbound.http.shootboxModule
+import app.shootbox.adapters.outbound.jobs.WorkerLoop
+import app.shootbox.adapters.outbound.media.CliMediaProcessor
 import app.shootbox.adapters.outbound.persistence.DatabaseProbe
 import app.shootbox.adapters.outbound.persistence.ExposedApiKeyRepository
 import app.shootbox.adapters.outbound.persistence.ExposedAssetRepository
 import app.shootbox.adapters.outbound.persistence.ExposedAuditLog
+import app.shootbox.adapters.outbound.persistence.ExposedJobQueue
+import app.shootbox.adapters.outbound.persistence.ExposedRenditionRepository
 import app.shootbox.adapters.outbound.persistence.ExposedSessionRepository
 import app.shootbox.adapters.outbound.persistence.ExposedShootRepository
 import app.shootbox.adapters.outbound.persistence.ExposedUploadRepository
 import app.shootbox.adapters.outbound.persistence.ExposedUserRepository
 import app.shootbox.adapters.outbound.persistence.Persistence
 import app.shootbox.adapters.outbound.security.Argon2idHasher
+import app.shootbox.adapters.outbound.security.HmacUrlSigner
 import app.shootbox.adapters.outbound.security.InMemoryRateLimiter
 import app.shootbox.adapters.outbound.security.SecureIds
 import app.shootbox.adapters.outbound.storage.LocalStorage
@@ -23,8 +28,13 @@ import app.shootbox.application.AssetService
 import app.shootbox.application.AuthService
 import app.shootbox.application.BootstrapOwner
 import app.shootbox.application.CheckHealth
+import app.shootbox.application.IdGenerator
+import app.shootbox.application.MediaAccess
+import app.shootbox.application.MediaProcessing
+import app.shootbox.application.PasswordHasher
 import app.shootbox.application.ShootService
 import app.shootbox.application.UploadService
+import app.shootbox.application.UserRepository
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import org.slf4j.LoggerFactory
@@ -60,14 +70,7 @@ fun main() {
             clock = clock,
         )
 
-    if (config.adminEmail != null && config.adminPassword != null) {
-        val created =
-            BootstrapOwner(users, hasher, ids, clock)
-                .run(config.adminEmail, config.adminPassword, config.adminName, config.orgName)
-        if (created) log.info("Created the first owner account for {}", config.adminEmail)
-    } else if (users.count() == 0L) {
-        log.warn("No users yet. Set SHOOTBOX_ADMIN_EMAIL and SHOOTBOX_ADMIN_PASSWORD to create the first owner.")
-    }
+    bootstrapOwner(config, users, hasher, ids, clock)
 
     val sweeper: Timer =
         timer(name = "session-sweeper", daemon = true, initialDelay = HOUR_MS, period = HOUR_MS) {
@@ -79,24 +82,84 @@ fun main() {
     val assetRepo = ExposedAssetRepository(persistence.db)
     val uploadRepo = ExposedUploadRepository(persistence.db)
     val storage = LocalStorage(config.dataDir.resolve("files"))
+    val renditionRepo = ExposedRenditionRepository(persistence.db)
+    val signer = HmacUrlSigner(signingKey(config))
+    val processing =
+        MediaProcessing(
+            ExposedJobQueue(persistence.db),
+            assetRepo,
+            shootRepo,
+            renditionRepo,
+            CliMediaProcessor(storage),
+            audit,
+            ids,
+            clock,
+        )
+    val worker = WorkerLoop(processing).also { it.start() }
     val deps =
         Dependencies(
             health = CheckHealth(listOf(StorageDirProbe(config.dataDir), DatabaseProbe(persistence.dataSource))),
             auth = AuthService(users, sessions, hasher, limiter, ids, audit, clock),
             shoots = ShootService(shootRepo, audit, ids, clock, storage),
-            uploads = UploadService(assetRepo, uploadRepo, shootRepo, storage, audit, ids, clock),
+            uploads =
+                UploadService(assetRepo, uploadRepo, shootRepo, storage, audit, ids, clock, {
+                    processing.enqueue(it)
+                    worker.wake()
+                }),
             assets = AssetService(assetRepo, shootRepo, storage, audit, ids, clock),
+            media = MediaAccess(assetRepo, renditionRepo, storage, signer, audit, ids, clock),
+            storage = storage,
             apiKeys = ApiKeyService(ExposedApiKeyRepository(persistence.db), users, shootRepo, audit, ids, clock),
             version = object {}.javaClass.`package`?.implementationVersion ?: "dev",
-            settings = HttpSettings(cookieSecure = config.cookieSecure, trustProxy = config.trustProxy),
+            settings =
+                HttpSettings(
+                    cookieSecure = config.cookieSecure,
+                    trustProxy = config.trustProxy,
+                    publicUrl = config.publicUrl,
+                ),
         )
     val server = embeddedServer(Netty, port = config.port) { shootboxModule(deps) }
     Runtime.getRuntime().addShutdownHook(
         Thread {
+            worker.close()
             server.stop()
             sweeper.cancel()
             persistence.close()
         },
     )
     server.start(wait = true)
+}
+
+/** The key that signs download links. From the environment, or generated once and kept in the data directory. */
+private fun signingKey(config: Config): ByteArray {
+    config.signingKey?.let { return it.toByteArray() }
+    val file = config.dataDir.resolve("signing.key")
+    if (Files.exists(file)) return Files.readString(file).trim().toByteArray()
+    val key = SecureIds().newToken() + SecureIds().newToken()
+    Files.writeString(file, key)
+    runCatching {
+        Files.setPosixFilePermissions(
+            file,
+            java.nio.file.attribute.PosixFilePermissions
+                .fromString("rw-------"),
+        )
+    }
+    return key.toByteArray()
+}
+
+private fun bootstrapOwner(
+    config: Config,
+    users: UserRepository,
+    hasher: PasswordHasher,
+    ids: IdGenerator,
+    clock: Clock,
+) {
+    if (config.adminEmail != null && config.adminPassword != null) {
+        val created =
+            BootstrapOwner(users, hasher, ids, clock)
+                .run(config.adminEmail, config.adminPassword, config.adminName, config.orgName)
+        if (created) log.info("Created the first owner account for {}", config.adminEmail)
+    } else if (users.count() == 0L) {
+        log.warn("No users yet. Set SHOOTBOX_ADMIN_EMAIL and SHOOTBOX_ADMIN_PASSWORD to create the first owner.")
+    }
 }

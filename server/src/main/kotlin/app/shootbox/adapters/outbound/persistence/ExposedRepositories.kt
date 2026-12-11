@@ -207,6 +207,15 @@ class ExposedShootRepository(
                 ?.let { ShootView(it.toShoot(), assetCounts(listOf(id.value))[id.value] ?: 0) }
         }
 
+    override fun orgOf(id: ShootId): OrgId? =
+        transaction(db) {
+            Shoots
+                .select(Shoots.orgId)
+                .where { Shoots.id eq id.value }
+                .singleOrNull()
+                ?.let { OrgId(it[Shoots.orgId]) }
+        }
+
     override fun list(
         orgId: OrgId,
         filter: ShootFilter,
@@ -284,6 +293,8 @@ class ExposedShootRepository(
             val owned = Shoots.select(Shoots.id).where { (Shoots.id eq id.value) and (Shoots.orgId eq orgId.value) }
             val assets = Assets.select(Assets.id).where { Assets.shootId inSubQuery owned }
             ReviewStates.deleteWhere { assetId inSubQuery assets }
+            Renditions.deleteWhere { assetId inSubQuery assets }
+            Jobs.deleteWhere { assetId inSubQuery assets }
             val uploads = Uploads.select(Uploads.id).where { Uploads.shootId inSubQuery owned }
             UploadParts.deleteWhere { uploadId inSubQuery uploads }
             Uploads.deleteWhere { shootId inSubQuery owned }

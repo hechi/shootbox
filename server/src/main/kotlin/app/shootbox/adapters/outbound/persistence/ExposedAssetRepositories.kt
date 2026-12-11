@@ -74,6 +74,15 @@ class ExposedAssetRepository(
                 ?.toAsset()
         }
 
+    override fun findById(id: AssetId): Asset? =
+        transaction(db) {
+            Assets
+                .selectAll()
+                .where { Assets.id eq id.value }
+                .singleOrNull()
+                ?.toAsset()
+        }
+
     override fun findForOrg(
         orgId: OrgId,
         id: AssetId,
@@ -153,6 +162,8 @@ class ExposedAssetRepository(
     override fun delete(id: AssetId) {
         transaction(db) {
             ReviewStates.deleteWhere { assetId eq id.value }
+            Renditions.deleteWhere { assetId eq id.value }
+            Jobs.deleteWhere { assetId eq id.value }
             val uploadIds = Uploads.selectAll().where { Uploads.assetId eq id.value }.map { it[Uploads.id] }
             uploadIds.forEach { u -> UploadParts.deleteWhere { uploadId eq u } }
             Uploads.deleteWhere { assetId eq id.value }

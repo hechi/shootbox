@@ -100,6 +100,8 @@ class FakeShoots : ShootRepository {
             null,
         )
 
+    override fun orgOf(id: ShootId) = rows[id]?.orgId
+
     override fun update(shoot: Shoot) {
         rows[shoot.id] = shoot
     }
@@ -234,6 +236,13 @@ class InMemoryStorage : ObjectStorage {
 
     override fun open(key: String) = files.getValue(key).inputStream()
 
+    override fun open(
+        key: String,
+        offset: Long,
+    ) = files.getValue(key).inputStream().also { it.skip(offset) }
+
+    override fun size(key: String) = files.getValue(key).size.toLong()
+
     override fun head(
         key: String,
         count: Int,
@@ -260,6 +269,8 @@ class FakeAssets : AssetRepository {
         shootId: ShootId,
         id: AssetId,
     ) = rows[id]?.takeIf { it.shootId == shootId }
+
+    override fun findById(id: AssetId) = rows[id]
 
     override fun findForOrg(
         orgId: OrgId,
@@ -308,4 +319,117 @@ class FakeUploads : UploadRepository {
     }
 
     override fun parts(uploadId: String) = partRows[uploadId]?.values?.toList().orEmpty()
+}
+
+class FakeRenditions : RenditionRepository {
+    val rows = mutableMapOf<Triple<AssetId, Int, RenditionKind>, Rendition>()
+
+    override fun replace(
+        assetId: AssetId,
+        revision: Int,
+        renditions: List<Rendition>,
+        at: Instant,
+    ) {
+        rows.keys.removeAll { it.first == assetId && it.second == revision }
+        renditions.forEach { rows[Triple(assetId, revision, it.kind)] = it }
+    }
+
+    override fun list(
+        assetId: AssetId,
+        revision: Int,
+    ) = rows.filterKeys { it.first == assetId && it.second == revision }.values.toList()
+
+    override fun find(
+        assetId: AssetId,
+        revision: Int,
+        kind: RenditionKind,
+    ) = rows[Triple(assetId, revision, kind)]
+}
+
+class FakeJobs : JobQueue {
+    data class Row(
+        val id: String,
+        val assetId: AssetId,
+        var state: String,
+        var attempts: Int,
+        var runAfter: Instant,
+        var error: String? = null,
+    )
+
+    val rows = mutableListOf<Row>()
+
+    override fun enqueue(
+        assetId: AssetId,
+        at: Instant,
+    ) {
+        rows += Row("job-${rows.size + 1}", assetId, "queued", 0, at)
+    }
+
+    override fun claimNext(now: Instant): Job? {
+        val r = rows.firstOrNull { it.state == "queued" && !it.runAfter.isAfter(now) } ?: return null
+        r.state = "running"
+        return Job(r.id, r.assetId, r.attempts)
+    }
+
+    override fun complete(
+        id: String,
+        at: Instant,
+    ) {
+        rows.first { it.id == id }.state = "done"
+    }
+
+    override fun retry(
+        id: String,
+        error: String,
+        runAfter: Instant,
+        at: Instant,
+    ) {
+        rows.first { it.id == id }.apply {
+            state = "queued"
+            attempts++
+            this.runAfter = runAfter
+            this.error = error
+        }
+    }
+
+    override fun fail(
+        id: String,
+        error: String,
+        at: Instant,
+    ) {
+        rows.first { it.id == id }.apply {
+            state = "failed"
+            this.error = error
+        }
+    }
+
+    override fun recoverRunning(at: Instant): Int =
+        rows
+            .filter {
+                it.state == "running"
+            }.onEach { it.state = "queued" }
+            .size
+}
+
+class FakeProcessor : MediaProcessor {
+    var failWith: Exception? = null
+    var calls = 0
+
+    override fun process(asset: Asset): MediaResult {
+        calls++
+        failWith?.let { throw it }
+        val r =
+            Rendition(
+                asset.id,
+                asset.currentRevision,
+                RenditionKind.THUMB,
+                "renditions/x/${asset.id.value}/1/thumb.jpg",
+                400,
+                267,
+                "image/jpeg",
+                10,
+                "sRGB",
+            )
+        return MediaResult(1200, 800, null, "sRGB", listOf(r))
+    }
 }

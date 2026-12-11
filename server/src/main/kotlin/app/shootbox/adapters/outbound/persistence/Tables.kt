@@ -127,3 +127,30 @@ object ApiKeys : Table("api_keys") {
     val revokedAt = long("revoked_at").nullable()
     override val primaryKey = PrimaryKey(id)
 }
+
+object Renditions : Table("renditions") {
+    val assetId = varchar("asset_id", 36)
+    val revision = integer("revision")
+    val kind = varchar("kind", 30)
+    val storageKey = varchar("storage_key", 255)
+    val width = integer("width")
+    val height = integer("height")
+    val mimeType = varchar("mime_type", 100)
+    val size = long("size")
+    val colorProfile = varchar("color_profile", 200).nullable()
+    val createdAt = long("created_at")
+    override val primaryKey = PrimaryKey(assetId, revision, kind)
+}
+
+object Jobs : Table("jobs") {
+    val id = varchar("id", 36)
+    val type = varchar("type", 30)
+    val assetId = varchar("asset_id", 36)
+    val state = varchar("state", 20)
+    val attempts = integer("attempts")
+    val lastError = varchar("last_error", 500).nullable()
+    val runAfter = long("run_after")
+    val createdAt = long("created_at")
+    val updatedAt = long("updated_at")
+    override val primaryKey = PrimaryKey(id)
+}

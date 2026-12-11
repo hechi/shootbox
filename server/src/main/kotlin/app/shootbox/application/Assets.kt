@@ -42,6 +42,14 @@ interface ObjectStorage {
 
     fun open(key: String): InputStream
 
+    /** Reads from [offset]. Used for HTTP range requests. */
+    fun open(
+        key: String,
+        offset: Long,
+    ): InputStream
+
+    fun size(key: String): Long
+
     /** The first [count] bytes, or fewer if the file is shorter. */
     fun head(
         key: String,
@@ -90,6 +98,8 @@ interface AssetRepository {
     ): Asset?
 
     /** Looks an asset up by id and checks it belongs to an organization's shoot. */
+    fun findById(id: AssetId): Asset?
+
     fun findForOrg(
         orgId: app.shootbox.domain.OrgId,
         id: AssetId,

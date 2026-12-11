@@ -5,6 +5,8 @@ import app.shootbox.application.ApiKeyService
 import app.shootbox.application.AssetService
 import app.shootbox.application.AuthService
 import app.shootbox.application.CheckHealth
+import app.shootbox.application.MediaAccess
+import app.shootbox.application.ObjectStorage
 import app.shootbox.application.ShootService
 import app.shootbox.application.UploadService
 import io.ktor.http.HttpStatusCode
@@ -34,6 +36,8 @@ class Dependencies(
     val apiKeys: ApiKeyService,
     val uploads: UploadService,
     val assets: AssetService,
+    val media: MediaAccess,
+    val storage: ObjectStorage,
     val version: String,
     val settings: HttpSettings = HttpSettings(),
 )
@@ -58,6 +62,7 @@ fun Application.shootboxModule(deps: Dependencies) {
             apiKeyRoutes(authn, deps.apiKeys)
             shootRoutes(authn, deps.shoots)
             assetRoutes(authn, deps.uploads, deps.assets)
+            mediaRoutes(authn, deps.media, deps.storage, deps.settings)
         }
     }
 }

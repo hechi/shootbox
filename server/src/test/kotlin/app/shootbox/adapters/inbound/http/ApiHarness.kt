@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package app.shootbox.adapters.inbound.http
 
+import app.shootbox.adapters.outbound.media.CliMediaProcessor
 import app.shootbox.adapters.outbound.persistence.DbConfig
 import app.shootbox.adapters.outbound.persistence.ExposedApiKeyRepository
 import app.shootbox.adapters.outbound.persistence.ExposedAssetRepository
 import app.shootbox.adapters.outbound.persistence.ExposedAuditLog
+import app.shootbox.adapters.outbound.persistence.ExposedJobQueue
+import app.shootbox.adapters.outbound.persistence.ExposedRenditionRepository
 import app.shootbox.adapters.outbound.persistence.ExposedSessionRepository
 import app.shootbox.adapters.outbound.persistence.ExposedShootRepository
 import app.shootbox.adapters.outbound.persistence.ExposedUploadRepository
 import app.shootbox.adapters.outbound.persistence.ExposedUserRepository
 import app.shootbox.adapters.outbound.persistence.Persistence
 import app.shootbox.adapters.outbound.security.Argon2idHasher
+import app.shootbox.adapters.outbound.security.HmacUrlSigner
 import app.shootbox.adapters.outbound.security.InMemoryRateLimiter
 import app.shootbox.adapters.outbound.security.SecureIds
 import app.shootbox.adapters.outbound.storage.LocalStorage
@@ -18,6 +22,8 @@ import app.shootbox.application.ApiKeyService
 import app.shootbox.application.AssetService
 import app.shootbox.application.AuthService
 import app.shootbox.application.CheckHealth
+import app.shootbox.application.MediaAccess
+import app.shootbox.application.MediaProcessing
 import app.shootbox.application.MutableClock
 import app.shootbox.application.ShootService
 import app.shootbox.application.UploadLimits
@@ -70,6 +76,30 @@ class ApiHarness : AutoCloseable {
     private val uploadRepo = ExposedUploadRepository(persistence.db)
     val filesDir = Files.createTempDirectory("shootbox-files")
     val storage = LocalStorage(filesDir)
+    private val renditionRepo = ExposedRenditionRepository(persistence.db)
+    private val signer = HmacUrlSigner("test-signing-key-test-signing-key!".toByteArray())
+    val processing =
+        MediaProcessing(
+            ExposedJobQueue(persistence.db),
+            assetRepo,
+            shootRepo,
+            renditionRepo,
+            CliMediaProcessor(storage),
+            audit,
+            ids,
+            clock,
+            maxAttempts = 3,
+            backoff = Duration.ofMinutes(1),
+        )
+
+    /** Runs every queued job, moving the clock past retry delays like a real worker would over time. */
+    fun drainJobs(rounds: Int = 4) {
+        repeat(rounds) {
+            while (processing.runNext()) Unit
+            clock.advance(Duration.ofMinutes(10))
+        }
+    }
+
     val deps =
         Dependencies(
             health = CheckHealth(emptyList()),
@@ -84,9 +114,12 @@ class ApiHarness : AutoCloseable {
                     audit,
                     ids,
                     clock,
+                    onProcessing = processing::enqueue,
                     limits = UploadLimits(partSize = PART_SIZE),
                 ),
             assets = AssetService(assetRepo, shootRepo, storage, audit, ids, clock),
+            media = MediaAccess(assetRepo, renditionRepo, storage, signer, audit, ids, clock),
+            storage = storage,
             apiKeys = ApiKeyService(ExposedApiKeyRepository(persistence.db), users, shootRepo, audit, ids, clock),
             version = "test",
             settings = HttpSettings(cookieSecure = true),
@@ -130,7 +163,18 @@ class ApiHarness : AutoCloseable {
     override fun close() = persistence.close()
 
     fun depsWith(health: CheckHealth) =
-        Dependencies(health, deps.auth, deps.shoots, deps.apiKeys, deps.uploads, deps.assets, "test", deps.settings)
+        Dependencies(
+            health,
+            deps.auth,
+            deps.shoots,
+            deps.apiKeys,
+            deps.uploads,
+            deps.assets,
+            deps.media,
+            deps.storage,
+            "test",
+            deps.settings,
+        )
 
     companion object {
         const val PART_SIZE = 1024L
@@ -219,7 +263,7 @@ fun apiTest(block: suspend Api.() -> Unit) {
     ApiHarness().use { h ->
         testApplication {
             application { shootboxModule(h.deps) }
-            block(Api(client, h))
+            block(Api(createClient { followRedirects = false }, h))
         }
     }
 }

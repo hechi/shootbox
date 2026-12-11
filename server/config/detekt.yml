@@ -2,14 +2,27 @@ style:
   MagicNumber:
     ignorePropertyDeclaration: true
     ignoreCompanionObjectPropertyDeclaration: true
+    ignoreConstantDeclaration: true
     excludes: ['**/test/**']
   ReturnCount:
     max: 4
     excludeGuardClauses: true
   MaxLineLength:
     excludes: ['**/test/**']
+  LoopWithTooManyJumpStatements:
+    maxJumpCount: 2
 complexity:
   ComplexCondition:
     allowedConditions: 4
   TooManyFunctions:
     allowedFunctionsPerFile: 20
+    allowedFunctionsPerClass: 16
+    excludes: ['**/test/**']
+  LongMethod:
+    allowedLines: 80
+  LargeClass:
+    excludes: ['**/test/**']
+exceptions:
+  TooGenericExceptionCaught:
+    # Background workers must survive any failure of one job, and the media step turns tool failures into retries.
+    excludes: ['**/test/**', '**/WorkerLoop.kt', '**/application/Media.kt']

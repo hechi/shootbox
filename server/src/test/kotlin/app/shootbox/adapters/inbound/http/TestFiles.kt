@@ -55,4 +55,31 @@ object TestFiles {
         java.security.MessageDigest.getInstance("SHA-256").digest(b).joinToString("") {
             "%02x".format(it)
         }
+
+    /** A JPEG with an ICC profile embedded as APP2 chunks, the way cameras and editors write it. */
+    fun jpegWithProfile(
+        profile: ByteArray,
+        width: Int = 600,
+        height: Int = 400,
+    ): ByteArray {
+        val jpeg = jpeg(width, height)
+        val sig = "ICC_PROFILE\u0000".toByteArray(Charsets.ISO_8859_1)
+        val chunkMax = 65_533 - 2 - sig.size - 2
+        val chunks = profile.toList().chunked(chunkMax)
+        val out = ByteArrayOutputStream()
+        out.write(jpeg, 0, 2) // SOI
+        chunks.forEachIndexed { i, c ->
+            val len = 2 + sig.size + 2 + c.size
+            out.write(0xFF)
+            out.write(0xE2)
+            out.write(len shr 8)
+            out.write(len and 0xFF)
+            out.write(sig)
+            out.write(i + 1)
+            out.write(chunks.size)
+            out.write(c.toByteArray())
+        }
+        out.write(jpeg, 2, jpeg.size - 2)
+        return out.toByteArray()
+    }
 }

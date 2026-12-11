@@ -637,6 +637,75 @@ paths:
         "403":
           $ref: "#/components/responses/Error"
 
+  /media/{assetId}/{kind}:
+    get:
+      tags: [Delivery]
+      operationId: getMedia
+      summary: Stream a rendition or the original through a signed link
+      description: |
+        The link comes from `GET /assets/{assetId}/renditions` or `GET /assets/{assetId}/download`.
+        The signature is the grant, so no sign-in is needed. Links expire after a few minutes.
+        Single byte ranges are supported, which video players use for seeking.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/AssetId"
+        - name: kind
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [thumb, preview, poster, video-720p, watermarked-preview, original]
+        - name: rev
+          in: query
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - name: exp
+          in: query
+          required: true
+          description: Expiry as Unix seconds.
+          schema:
+            type: integer
+            format: int64
+        - name: sig
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: Range
+          in: header
+          schema:
+            type: string
+            examples: ["bytes=0-1023"]
+      responses:
+        "200":
+          description: The file.
+          headers:
+            Accept-Ranges:
+              schema:
+                type: string
+          content:
+            "*/*":
+              schema:
+                type: string
+                format: binary
+        "206":
+          description: A byte range of the file.
+          content:
+            "*/*":
+              schema:
+                type: string
+                format: binary
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "416":
+          $ref: "#/components/responses/Error"
+        "4XX":
+          $ref: "#/components/responses/Error"
+
   /assets/{assetId}/revisions:
     parameters:
       - $ref: "#/components/parameters/AssetId"

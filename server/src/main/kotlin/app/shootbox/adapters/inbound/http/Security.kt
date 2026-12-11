@@ -23,6 +23,8 @@ data class HttpSettings(
     val cookieSecure: Boolean = true,
     /** Trust `X-Forwarded-For` for the client address. Only enable behind a reverse proxy you control. */
     val trustProxy: Boolean = false,
+    /** The public address, for example `https://pics.example.com`. Used in signed links. */
+    val publicUrl: String? = null,
     val sessionMaxAgeSeconds: Int = SESSION_SECONDS,
 )
 
