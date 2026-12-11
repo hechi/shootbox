@@ -49,6 +49,7 @@ class RepositoryTest {
         val uploads = ExposedUploadRepository(p.db)
         val renditions = ExposedRenditionRepository(p.db)
         val jobs = ExposedJobQueue(p.db)
+        val reviews = ExposedReviewRepository(p.db)
     }
 
     private fun withDb(
@@ -707,6 +708,257 @@ class RepositoryTest {
             assets.findById(app.shootbox.domain.AssetId("missing")) shouldBe null
             shoots.orgOf(s.id) shouldBe org1
             shoots.orgOf(ShootId("missing")) shouldBe null
+        }
+
+    // ---- review states ----
+
+    private fun rec(
+        a: app.shootbox.domain.Asset,
+        version: Long,
+        stars: Int = 0,
+        label: app.shootbox.domain.ColorLabel? = null,
+        flag: app.shootbox.domain.Flag? = null,
+        liked: Boolean = false,
+        at: Instant = t0,
+    ) = app.shootbox.application.ReviewRecord(
+        a.id,
+        app.shootbox.domain.ReviewState(app.shootbox.domain.Stars(stars), label, flag, liked, version),
+        at,
+        "Han Solo",
+    )
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `review state round trip with compare and set`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            val a = newAsset(s.id, 1)
+            assets.create(a)
+            reviews.find(a.id, "team") shouldBe null
+
+            val v1 = rec(a, 1, 4, app.shootbox.domain.ColorLabel.GREEN, app.shootbox.domain.Flag.MAYBE, true)
+            reviews.save("team", v1, 0) shouldBe true
+            reviews.find(a.id, "team") shouldBe v1
+            reviews.save("team", rec(a, 1, 1), 0) shouldBe false // a first write when a row exists
+            reviews.find(a.id, "team") shouldBe v1
+
+            val v2 = rec(a, 2, 5, null, null, false, t0.plusSeconds(9))
+            reviews.save("team", v2, 0) shouldBe false
+            reviews.save("team", v2, 7) shouldBe false // wrong version
+            reviews.save("team", v2, 1) shouldBe true
+            reviews.find(a.id, "team") shouldBe v2
+            reviews.save("team", rec(a, 3, 2), 1) shouldBe false // the old version again
+
+            // another actor has its own row
+            reviews.save("someone", rec(a, 1, 3), 0) shouldBe true
+            reviews
+                .find(a.id, "team")!!
+                .state.stars.value shouldBe 5
+            reviews
+                .find(a.id, "someone")!!
+                .state.stars.value shouldBe 3
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `of many simultaneous first writes exactly one wins`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            val a = newAsset(s.id, 1)
+            assets.create(a)
+            val pool =
+                java.util.concurrent.Executors
+                    .newFixedThreadPool(8)
+            val start = java.util.concurrent.CountDownLatch(1)
+            val results =
+                (1..8).map { n ->
+                    pool.submit<Boolean> {
+                        start.await()
+                        reviews.save("team", rec(a, 1, n % 5 + 1), 0)
+                    }
+                }
+            start.countDown()
+            results.map { it.get() }.count { it } shouldBe 1
+            pool.shutdown()
+            reviews.find(a.id, "team")!!.state.version shouldBe 1
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `changed since lists marked assets of one shoot with filters, oldest first`(kind: DbKind) =
+        withDb(kind) {
+            val s1 = shoot()
+            val s2 = shoot()
+            shoots.create(s1)
+            shoots.create(s2)
+            val a1 = newAsset(s1.id, 1)
+            val a2 = newAsset(s1.id, 2)
+            val a3 = newAsset(s1.id, 3)
+            val other = newAsset(s2.id, 4)
+            listOf(a1, a2, a3, other).forEach { assets.create(it) }
+            reviews.save("team", rec(a2, 1, 2, app.shootbox.domain.ColorLabel.RED, null, false, t0.plusSeconds(20)), 0)
+            reviews.save("team", rec(a1, 1, 5, null, app.shootbox.domain.Flag.YES, false, t0.plusSeconds(10)), 0)
+            reviews.save("team", rec(other, 1, 5, at = t0.plusSeconds(30)), 0)
+            reviews.save("guest", rec(a3, 1, 5, at = t0.plusSeconds(30)), 0)
+            val none = app.shootbox.application.ReviewPullFilter()
+
+            fun names(
+                since: Long? = null,
+                f: app.shootbox.application.ReviewPullFilter = none,
+            ) = reviews.changedSince(s1.id, "team", since, f).map { it.filename }
+
+            names() shouldContainExactly listOf(a1.filename, a2.filename)
+            reviews.changedSince(s1.id, "team", null, none).first().let {
+                it.contentHash shouldBe a1.sha256
+                it.record.state.flag shouldBe app.shootbox.domain.Flag.YES
+            }
+            names(t0.plusSeconds(10).toEpochMilli()) shouldContainExactly listOf(a1.filename, a2.filename) // inclusive
+            names(t0.plusSeconds(11).toEpochMilli()) shouldContainExactly listOf(a2.filename)
+            names(t0.plusSeconds(21).toEpochMilli()) shouldBe emptyList()
+            names(f = app.shootbox.application.ReviewPullFilter(minStars = 3)) shouldContainExactly listOf(a1.filename)
+            names(
+                f = app.shootbox.application.ReviewPullFilter(label = app.shootbox.domain.ColorLabel.RED),
+            ) shouldContainExactly
+                listOf(a2.filename)
+            names(
+                f = app.shootbox.application.ReviewPullFilter(flag = app.shootbox.domain.Flag.YES),
+            ) shouldContainExactly
+                listOf(a1.filename)
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `deleting an asset removes its review states`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            val a = newAsset(s.id, 1)
+            assets.create(a)
+            reviews.save("team", rec(a, 1, 3), 0)
+            assets.delete(a.id)
+            reviews.find(a.id, "team") shouldBe null
+        }
+
+    private fun markedShoot(c: Ctx): Pair<ShootId, Map<Int, app.shootbox.domain.Asset>> {
+        val s = c.run { shoot() }
+        c.shoots.create(s)
+        val all =
+            (1..6).associateWith { n ->
+                if (n == 6) {
+                    newAsset(s.id, n, name = "CLIP_1.mp4", kind = app.shootbox.domain.AssetKind.VIDEO)
+                } else {
+                    newAsset(s.id, n)
+                }
+            }
+        all.values.forEach { c.assets.create(it) }
+        val red = app.shootbox.domain.ColorLabel.RED
+        val yes = app.shootbox.domain.Flag.YES
+        c.reviews.save("team", rec(all.getValue(1), 1, 5, liked = true), 0)
+        c.reviews.save("team", rec(all.getValue(2), 1, 5), 0)
+        c.reviews.save("team", rec(all.getValue(3), 1, 2, red, liked = true), 0)
+        c.reviews.save("team", rec(all.getValue(5), 1, 4, flag = yes), 0)
+        c.reviews.save("guest", rec(all.getValue(4), 1, 5, liked = true), 0) // not the team state: ignored
+        return s.id to all
+    }
+
+    private fun Ctx.walk(
+        shootId: ShootId,
+        f: AssetFilter,
+        pageSize: Int = 2,
+    ): List<String> {
+        val seen = mutableListOf<String>()
+        var key: AssetPageKey? = null
+        do {
+            val page = assets.list(shootId, f, key, pageSize)
+            seen += page.items.map { it.filename }
+            key = page.next
+        } while (key != null)
+        return seen
+    }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `assets sort by stars and by likes through a cursor, unmarked ones last`(kind: DbKind) =
+        withDb(kind) {
+            val (id, _) = markedShoot(this)
+            val byStars =
+                listOf("IMG_0001.jpg", "IMG_0002.jpg", "IMG_0005.jpg", "IMG_0003.jpg", "CLIP_1.mp4", "IMG_0004.jpg")
+            walk(id, AssetFilter(sort = AssetSort.STARS)) shouldContainExactly byStars
+            walk(id, AssetFilter(sort = AssetSort.STARS), pageSize = 1) shouldContainExactly byStars
+            walk(id, AssetFilter(sort = AssetSort.STARS), pageSize = 6) shouldContainExactly byStars
+            val byLikes =
+                listOf("IMG_0001.jpg", "IMG_0003.jpg", "CLIP_1.mp4", "IMG_0002.jpg", "IMG_0004.jpg", "IMG_0005.jpg")
+            walk(id, AssetFilter(sort = AssetSort.LIKES)) shouldContainExactly byLikes
+            walk(id, AssetFilter(sort = AssetSort.LIKES), pageSize = 1) shouldContainExactly byLikes
+            walk(id, AssetFilter(sort = AssetSort.STARS, minStars = 4)) shouldContainExactly byStars.take(3)
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `assets filter by the team review state`(kind: DbKind) =
+        withDb(kind) {
+            val (id, _) = markedShoot(this)
+
+            fun names(f: AssetFilter) = walk(id, f)
+            names(AssetFilter(minStars = 5)) shouldContainExactly listOf("IMG_0001.jpg", "IMG_0002.jpg")
+            names(AssetFilter(minStars = 4)) shouldContainExactly listOf("IMG_0001.jpg", "IMG_0002.jpg", "IMG_0005.jpg")
+            names(AssetFilter(label = app.shootbox.domain.ColorLabel.RED)) shouldContainExactly listOf("IMG_0003.jpg")
+            names(AssetFilter(flag = app.shootbox.domain.Flag.YES)) shouldContainExactly listOf("IMG_0005.jpg")
+            names(AssetFilter(liked = true)) shouldContainExactly listOf("IMG_0001.jpg", "IMG_0003.jpg")
+            names(AssetFilter(liked = false)) shouldContainExactly
+                listOf("CLIP_1.mp4", "IMG_0002.jpg", "IMG_0004.jpg", "IMG_0005.jpg")
+            names(AssetFilter(hasComments = true)) shouldBe emptyList()
+            names(AssetFilter(hasComments = false)).size shouldBe 6
+            names(
+                AssetFilter(minStars = 4, liked = true, kind = app.shootbox.domain.AssetKind.PHOTO),
+            ) shouldContainExactly
+                listOf("IMG_0001.jpg")
+            names(AssetFilter(minStars = 5, label = app.shootbox.domain.ColorLabel.RED)) shouldBe emptyList()
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `counts for the filter panel cover the whole shoot and only the team state`(kind: DbKind) =
+        withDb(kind) {
+            val (id, _) = markedShoot(this)
+            val other = shoot()
+            shoots.create(other)
+            assets.create(newAsset(other.id, 9))
+            reviews.save("team", rec(newAsset(other.id, 9), 1, 5, liked = true), 0)
+
+            val c = assets.counts(id)
+            c.all shouldBe 6
+            c.starsFourUp shouldBe 3
+            c.liked shouldBe 2
+            c.video shouldBe 1
+            c.withComments shouldBe 0
+            c.labels shouldBe
+                mapOf(
+                    app.shootbox.domain.ColorLabel.RED to 1,
+                    app.shootbox.domain.ColorLabel.YELLOW to 0,
+                    app.shootbox.domain.ColorLabel.GREEN to 0,
+                    app.shootbox.domain.ColorLabel.BLUE to 0,
+                    app.shootbox.domain.ColorLabel.PURPLE to 0,
+                )
+            c.flags shouldBe
+                mapOf(
+                    app.shootbox.domain.Flag.YES to 1,
+                    app.shootbox.domain.Flag.MAYBE to 0,
+                    app.shootbox.domain.Flag.NO to 0,
+                )
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `findMany returns the records of one actor and skips unmarked assets`(kind: DbKind) =
+        withDb(kind) {
+            val (_, all) = markedShoot(this)
+            val found = reviews.findMany(all.values.map { it.id }, "team")
+            found.keys shouldBe setOf(all.getValue(1).id, all.getValue(2).id, all.getValue(3).id, all.getValue(5).id)
+            reviews.findMany(emptyList(), "team") shouldBe emptyMap()
+            reviews.findMany(listOf(all.getValue(4).id), "team") shouldBe emptyMap()
         }
 }
 

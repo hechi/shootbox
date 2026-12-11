@@ -414,6 +414,8 @@ paths:
       tags: [Assets]
       operationId: listAssets
       summary: List assets with review filters
+      description: |
+        Review filters and the `stars` and `likes` sorts use the team review state, the one editors sync with. `stars` and `likes` put the most rated or liked assets first, then by name. Assets nobody has marked count as 0 stars and not liked.
       parameters:
         - name: minStars
           in: query
@@ -898,7 +900,9 @@ paths:
       tags: [Integrations]
       operationId: pullReviews
       summary: Pull review changes since a cursor
-      description: Returns the effective review state of changed assets. Use `nextCursor` as `since` on the next call.
+      description: |
+        Returns the review state of assets that were marked, with the file name so editors can match files. Use `nextCursor` as `since` on the next call.
+        The newest items can come again on the next call. Compare `version` to skip them. Filters apply to the returned state, not to what changed. `label` and `flag` are `null` when not set.
       parameters:
         - $ref: "#/components/parameters/ShootId"
         - name: since
@@ -936,6 +940,7 @@ paths:
       summary: Push review changes from an editor with conflict detection
       description: |
         Each change carries the `baseVersion` the editor last saw. If the server version is newer, the change is returned as a conflict and not applied, unless `resolution` is `prefer-local`.
+        The request is checked as a whole first: an unknown or repeated `assetId` (422) rejects every change. At most 1000 changes.
       parameters:
         - $ref: "#/components/parameters/ShootId"
       requestBody:
@@ -1615,7 +1620,7 @@ components:
       enum: [red, yellow, green, blue, purple]
     Flag:
       type: string
-      enum: [yes, maybe, "no"]
+      enum: ["yes", maybe, "no"]
     AssetKind:
       type: string
       enum: [photo, video]
@@ -1913,7 +1918,7 @@ components:
           type: [string, "null"]
         counts:
           type: object
-          description: Counts for the filter panel.
+          description: Counts for the filter panel. They cover the whole shoot, whatever filters are set. Only on the first page (no cursor).
           properties:
             all:
               type: integer
@@ -2073,7 +2078,8 @@ components:
           type: string
     ReviewSummary:
       type: object
-      description: Effective state shown in grids. `mine` is the caller's own marks.
+      description: |
+        State shown in grids. For now it is the team review state, the same one editors sync with. `stars` is 0 when unrated. `mine` is left out for assets nobody has marked.
       properties:
         stars:
           type: number
@@ -2130,6 +2136,7 @@ components:
             $ref: "#/components/schemas/ReviewChange"
     ReviewChange:
       type: object
+      description: "Fields that are left out stay as they are. `label: null` and `flag: null` clear the value."
       required: [assetId, baseVersion]
       properties:
         assetId:
@@ -2137,6 +2144,9 @@ components:
         baseVersion:
           type: integer
           format: int64
+          description: The version of the state the editor last saw. 0 if it has never seen one.
+        liked:
+          type: boolean
         stars:
           type: integer
           minimum: 0
@@ -2154,6 +2164,8 @@ components:
       required: [applied, conflicts]
       properties:
         applied:
+          description: |
+            The state now in effect for each change that was not a conflict. With `prefer-remote`, a stale change is not applied and the unchanged server state is listed here, so the editor can adopt it.
           type: array
           items:
             $ref: "#/components/schemas/ReviewState"

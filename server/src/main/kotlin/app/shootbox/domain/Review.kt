@@ -81,3 +81,9 @@ data class ReviewState(
         return ApplyResult.Applied(if (next == this) this else next.copy(version = version + 1))
     }
 }
+
+/**
+ * The review state that editors sync with is shared by the whole team. It is stored under this actor id.
+ * Guests and clients get their own rows under their own ids once they exist.
+ */
+const val TEAM_ACTOR = "team"

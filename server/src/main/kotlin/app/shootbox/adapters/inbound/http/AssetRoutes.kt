@@ -11,10 +11,13 @@ import app.shootbox.application.UploadInit
 import app.shootbox.application.UploadService
 import app.shootbox.domain.AssetId
 import app.shootbox.domain.AssetKind
+import app.shootbox.domain.ColorLabel
 import app.shootbox.domain.FieldError
+import app.shootbox.domain.Flag
 import app.shootbox.domain.ShootId
 import app.shootbox.domain.ValidationException
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.Parameters
 import io.ktor.server.request.receive
 import io.ktor.server.request.receiveStream
 import io.ktor.server.response.respond
@@ -26,7 +29,7 @@ import io.ktor.server.routing.put
 import java.util.Base64
 import java.util.UUID
 
-private fun uuidOr404(
+internal fun uuidOr404(
     raw: String?,
     code: String,
 ): String =
@@ -59,27 +62,12 @@ fun Route.assetRoutes(
                 it.toIntOrNull()?.takeIf { n -> n in 1..AssetService.MAX_LIMIT }
                     ?: invalidParam("limit", "request.limit.invalid")
             }
-        val kind =
-            q["kind"]?.let { raw ->
-                AssetKind.entries.firstOrNull { it.name.lowercase() == raw }
-                    ?: invalidParam("kind", "request.kind.invalid")
-            }
-        val sort =
-            when (q["sort"]) {
-                null, "name" -> AssetSort.NAME
-                "date" -> AssetSort.DATE
-                else -> invalidParam("sort", "request.sort.invalid")
-            }
+        val filter = parseAssetFilter(q)
         val shootId = ShootId(uuidOr404(call.parameters["shootId"], "shoot.not_found"))
-        val page =
-            assets.list(
-                p,
-                shootId,
-                AssetFilter(kind, sort),
-                q["cursor"]?.let(::decodeAssetCursor),
-                limit ?: DEFAULT_PAGE,
-            )
-        call.respond(AssetPageDto(page.items.map { it.toDto() }, page.next?.let(::encodeAssetCursor)))
+        val page = assets.list(p, shootId, filter, q["cursor"]?.let(::decodeAssetCursor), limit ?: DEFAULT_PAGE)
+        call.respond(
+            AssetPageDto(page.items.map { it.toDto() }, page.next?.let(::encodeAssetCursor), page.counts?.toDto()),
+        )
     }
     post("/shoots/{shootId}/assets") {
         val p = authn.principal(call)
@@ -90,6 +78,26 @@ fun Route.assetRoutes(
     }
     uploadRoutes(authn, uploads)
     assetItemRoutes(authn, assets)
+}
+
+private fun parseAssetFilter(q: Parameters): AssetFilter {
+    val sort =
+        when (q["sort"]) {
+            null, "name" -> AssetSort.NAME
+            "date" -> AssetSort.DATE
+            "stars" -> AssetSort.STARS
+            "likes" -> AssetSort.LIKES
+            else -> invalidParam("sort", "request.sort.invalid")
+        }
+    return AssetFilter(
+        kind = q.enumParam<AssetKind>("kind"),
+        sort = sort,
+        minStars = q.intParam("minStars", 1..MAX_STARS),
+        label = q.enumParam<ColorLabel>("label"),
+        flag = q.enumParam<Flag>("flag"),
+        liked = q.boolParam("liked"),
+        hasComments = q.boolParam("hasComments"),
+    )
 }
 
 private fun Route.uploadRoutes(
@@ -121,7 +129,7 @@ private fun Route.assetItemRoutes(
 ) {
     get("/assets/{assetId}") {
         val p = authn.principal(call)
-        call.respond(assets.get(p, AssetId(uuidOr404(call.parameters["assetId"], "asset.not_found"))).toDto())
+        call.respond(assets.view(p, AssetId(uuidOr404(call.parameters["assetId"], "asset.not_found"))).toDto())
     }
     delete("/assets/{assetId}") {
         val p = authn.principal(call)
@@ -129,6 +137,8 @@ private fun Route.assetItemRoutes(
         call.respond(HttpStatusCode.NoContent)
     }
 }
+
+internal const val MAX_STARS = 5
 
 private fun invalidParam(
     field: String,

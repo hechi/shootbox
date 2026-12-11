@@ -5,11 +5,14 @@ import app.shootbox.domain.Asset
 import app.shootbox.domain.AssetId
 import app.shootbox.domain.AssetKind
 import app.shootbox.domain.AssetState
+import app.shootbox.domain.ColorLabel
 import app.shootbox.domain.ContentSniffer
 import app.shootbox.domain.FieldError
 import app.shootbox.domain.Filenames
+import app.shootbox.domain.Flag
 import app.shootbox.domain.Policy
 import app.shootbox.domain.ShootId
+import app.shootbox.domain.TEAM_ACTOR
 import app.shootbox.domain.ValidationException
 import java.io.InputStream
 import java.time.Clock
@@ -82,12 +85,30 @@ data class UploadPart(
     val sha256: String,
 )
 
+/** Review filters look at the team review state, the one editors sync with. */
 data class AssetFilter(
     val kind: AssetKind? = null,
     val sort: AssetSort = AssetSort.NAME,
+    val minStars: Int? = null,
+    val label: ColorLabel? = null,
+    val flag: Flag? = null,
+    val liked: Boolean? = null,
+    val hasComments: Boolean? = null,
 )
 
-enum class AssetSort { NAME, DATE }
+/** NAME is A to Z. DATE is newest first. STARS and LIKES put the most rated and the liked assets first. */
+enum class AssetSort { NAME, DATE, STARS, LIKES }
+
+/** Numbers for the filter panel. They count the whole shoot, whatever filters are set. */
+data class AssetCounts(
+    val all: Int,
+    val starsFourUp: Int,
+    val labels: Map<ColorLabel, Int>,
+    val flags: Map<Flag, Int>,
+    val liked: Int,
+    val withComments: Int,
+    val video: Int,
+)
 
 interface AssetRepository {
     fun create(asset: Asset)
@@ -111,6 +132,8 @@ interface AssetRepository {
         after: AssetPageKey?,
         limit: Int,
     ): AssetPage
+
+    fun counts(shootId: ShootId): AssetCounts
 
     fun update(asset: Asset)
 
@@ -400,6 +423,19 @@ data class UploadLimits(
         ),
 )
 
+/** An asset with its team review state, if anyone has marked it. */
+data class AssetView(
+    val asset: Asset,
+    val review: ReviewRecord?,
+)
+
+data class AssetListing(
+    val items: List<AssetView>,
+    val next: AssetPageKey?,
+    /** Only on the first page (no cursor). */
+    val counts: AssetCounts?,
+)
+
 class AssetService(
     private val assets: AssetRepository,
     private val shoots: ShootRepository,
@@ -407,6 +443,7 @@ class AssetService(
     private val audit: AuditLog,
     private val ids: IdGenerator,
     private val clock: Clock,
+    private val reviews: ReviewRepository,
 ) {
     private fun now() = clock.instant().truncatedTo(ChronoUnit.MILLIS)
 
@@ -416,11 +453,17 @@ class AssetService(
         filter: AssetFilter,
         after: AssetPageKey?,
         limit: Int,
-    ): AssetPage {
+    ): AssetListing {
         if (!Policy.canViewShoots(p.user.role)) forbidden()
         if (!p.allowsShoot(shootId)) notFound("shoot.not_found")
         shoots.find(p.user.orgId, shootId) ?: notFound("shoot.not_found")
-        return assets.list(shootId, filter, after, limit.coerceIn(1, MAX_LIMIT))
+        val page = assets.list(shootId, filter, after, limit.coerceIn(1, MAX_LIMIT))
+        val marks = reviews.findMany(page.items.map { it.id }, TEAM_ACTOR)
+        return AssetListing(
+            page.items.map { AssetView(it, marks[it.id]) },
+            page.next,
+            if (after == null) assets.counts(shootId) else null,
+        )
     }
 
     fun get(
@@ -432,6 +475,11 @@ class AssetService(
         if (!p.allowsShoot(a.shootId)) notFound("asset.not_found")
         return a
     }
+
+    fun view(
+        p: Principal,
+        id: AssetId,
+    ): AssetView = get(p, id).let { AssetView(it, reviews.find(it.id, TEAM_ACTOR)) }
 
     fun delete(
         p: Principal,

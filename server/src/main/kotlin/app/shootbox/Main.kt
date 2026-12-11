@@ -12,6 +12,7 @@ import app.shootbox.adapters.outbound.persistence.ExposedAssetRepository
 import app.shootbox.adapters.outbound.persistence.ExposedAuditLog
 import app.shootbox.adapters.outbound.persistence.ExposedJobQueue
 import app.shootbox.adapters.outbound.persistence.ExposedRenditionRepository
+import app.shootbox.adapters.outbound.persistence.ExposedReviewRepository
 import app.shootbox.adapters.outbound.persistence.ExposedSessionRepository
 import app.shootbox.adapters.outbound.persistence.ExposedShootRepository
 import app.shootbox.adapters.outbound.persistence.ExposedUploadRepository
@@ -32,6 +33,7 @@ import app.shootbox.application.IdGenerator
 import app.shootbox.application.MediaAccess
 import app.shootbox.application.MediaProcessing
 import app.shootbox.application.PasswordHasher
+import app.shootbox.application.ReviewService
 import app.shootbox.application.ShootService
 import app.shootbox.application.UploadService
 import app.shootbox.application.UserRepository
@@ -80,6 +82,7 @@ fun main() {
 
     val shootRepo = ExposedShootRepository(persistence.db)
     val assetRepo = ExposedAssetRepository(persistence.db)
+    val reviewRepo = ExposedReviewRepository(persistence.db)
     val uploadRepo = ExposedUploadRepository(persistence.db)
     val storage = LocalStorage(config.dataDir.resolve("files"))
     val renditionRepo = ExposedRenditionRepository(persistence.db)
@@ -106,8 +109,9 @@ fun main() {
                     processing.enqueue(it)
                     worker.wake()
                 }),
-            assets = AssetService(assetRepo, shootRepo, storage, audit, ids, clock),
+            assets = AssetService(assetRepo, shootRepo, storage, audit, ids, clock, reviewRepo),
             media = MediaAccess(assetRepo, renditionRepo, storage, signer, audit, ids, clock),
+            reviews = ReviewService(reviewRepo, assetRepo, shootRepo, audit, ids, clock),
             storage = storage,
             apiKeys = ApiKeyService(ExposedApiKeyRepository(persistence.db), users, shootRepo, audit, ids, clock),
             version = object {}.javaClass.`package`?.implementationVersion ?: "dev",

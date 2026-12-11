@@ -7,6 +7,7 @@ import app.shootbox.application.AuthService
 import app.shootbox.application.CheckHealth
 import app.shootbox.application.MediaAccess
 import app.shootbox.application.ObjectStorage
+import app.shootbox.application.ReviewService
 import app.shootbox.application.ShootService
 import app.shootbox.application.UploadService
 import io.ktor.http.HttpStatusCode
@@ -37,6 +38,7 @@ class Dependencies(
     val uploads: UploadService,
     val assets: AssetService,
     val media: MediaAccess,
+    val reviews: ReviewService,
     val storage: ObjectStorage,
     val version: String,
     val settings: HttpSettings = HttpSettings(),
@@ -63,6 +65,7 @@ fun Application.shootboxModule(deps: Dependencies) {
             shootRoutes(authn, deps.shoots)
             assetRoutes(authn, deps.uploads, deps.assets)
             mediaRoutes(authn, deps.media, deps.storage, deps.settings)
+            reviewRoutes(authn, deps.reviews)
         }
     }
 }

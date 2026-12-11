@@ -8,6 +8,7 @@ import app.shootbox.adapters.outbound.persistence.ExposedAssetRepository
 import app.shootbox.adapters.outbound.persistence.ExposedAuditLog
 import app.shootbox.adapters.outbound.persistence.ExposedJobQueue
 import app.shootbox.adapters.outbound.persistence.ExposedRenditionRepository
+import app.shootbox.adapters.outbound.persistence.ExposedReviewRepository
 import app.shootbox.adapters.outbound.persistence.ExposedSessionRepository
 import app.shootbox.adapters.outbound.persistence.ExposedShootRepository
 import app.shootbox.adapters.outbound.persistence.ExposedUploadRepository
@@ -25,6 +26,7 @@ import app.shootbox.application.CheckHealth
 import app.shootbox.application.MediaAccess
 import app.shootbox.application.MediaProcessing
 import app.shootbox.application.MutableClock
+import app.shootbox.application.ReviewService
 import app.shootbox.application.ShootService
 import app.shootbox.application.UploadLimits
 import app.shootbox.application.UploadService
@@ -73,6 +75,7 @@ class ApiHarness : AutoCloseable {
         )
     private val shootRepo = ExposedShootRepository(persistence.db)
     private val assetRepo = ExposedAssetRepository(persistence.db)
+    private val reviewRepo = ExposedReviewRepository(persistence.db)
     private val uploadRepo = ExposedUploadRepository(persistence.db)
     val filesDir = Files.createTempDirectory("shootbox-files")
     val storage = LocalStorage(filesDir)
@@ -117,8 +120,9 @@ class ApiHarness : AutoCloseable {
                     onProcessing = processing::enqueue,
                     limits = UploadLimits(partSize = PART_SIZE),
                 ),
-            assets = AssetService(assetRepo, shootRepo, storage, audit, ids, clock),
+            assets = AssetService(assetRepo, shootRepo, storage, audit, ids, clock, reviewRepo),
             media = MediaAccess(assetRepo, renditionRepo, storage, signer, audit, ids, clock),
+            reviews = ReviewService(reviewRepo, assetRepo, shootRepo, audit, ids, clock),
             storage = storage,
             apiKeys = ApiKeyService(ExposedApiKeyRepository(persistence.db), users, shootRepo, audit, ids, clock),
             version = "test",
@@ -171,6 +175,7 @@ class ApiHarness : AutoCloseable {
             deps.uploads,
             deps.assets,
             deps.media,
+            deps.reviews,
             deps.storage,
             "test",
             deps.settings,

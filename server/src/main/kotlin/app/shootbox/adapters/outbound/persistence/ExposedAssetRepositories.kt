@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package app.shootbox.adapters.outbound.persistence
 
+import app.shootbox.application.AssetCounts
 import app.shootbox.application.AssetFilter
 import app.shootbox.application.AssetPage
 import app.shootbox.application.AssetPageKey
@@ -14,8 +15,17 @@ import app.shootbox.domain.Asset
 import app.shootbox.domain.AssetId
 import app.shootbox.domain.AssetKind
 import app.shootbox.domain.AssetState
+import app.shootbox.domain.ColorLabel
+import app.shootbox.domain.Flag
 import app.shootbox.domain.OrgId
 import app.shootbox.domain.ShootId
+import app.shootbox.domain.TEAM_ACTOR
+import org.jetbrains.exposed.v1.core.Case
+import org.jetbrains.exposed.v1.core.Coalesce
+import org.jetbrains.exposed.v1.core.ColumnSet
+import org.jetbrains.exposed.v1.core.Expression
+import org.jetbrains.exposed.v1.core.ExpressionWithColumnType
+import org.jetbrains.exposed.v1.core.Join
 import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.ResultRow
@@ -23,6 +33,9 @@ import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greater
+import org.jetbrains.exposed.v1.core.greaterEq
+import org.jetbrains.exposed.v1.core.intLiteral
+import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.jdbc.Database
@@ -34,6 +47,9 @@ import org.jetbrains.exposed.v1.jdbc.update
 import java.time.Instant
 
 private fun Long.toInstant(): Instant = Instant.ofEpochMilli(this)
+
+private const val KEY_SEPARATOR = '\u0001'
+private const val FOUR_STARS = 4
 
 class ExposedAssetRepository(
     private val db: Database,
@@ -103,41 +119,139 @@ class ExposedAssetRepository(
         limit: Int,
     ): AssetPage =
         transaction(db) {
-            var where: Op<Boolean> = Assets.shootId eq shootId.value
+            val rank = rankOf(filter.sort)
+            var where: Op<Boolean> = (Assets.shootId eq shootId.value) and reviewFilter(filter)
             filter.kind?.let { where = where and (Assets.kind eq it.name.lowercase()) }
-            val byName = filter.sort == AssetSort.NAME
-            after?.let { k ->
-                where = where and
-                    if (byName) {
-                        (Assets.filename greater k.sortValue) or
-                            ((Assets.filename eq k.sortValue) and (Assets.id greater k.id))
-                    } else {
-                        val ms = k.sortValue.toLong()
-                        (Assets.createdAt less ms) or ((Assets.createdAt eq ms) and (Assets.id less k.id))
-                    }
-            }
-            val order = if (byName) SortOrder.ASC else SortOrder.DESC
+            after?.let { where = where and keyset(filter.sort, rank, it) }
+            val order: List<Pair<Expression<*>, SortOrder>> =
+                when {
+                    rank != null ->
+                        listOf(
+                            rank to SortOrder.DESC,
+                            Assets.filename to SortOrder.ASC,
+                            Assets.id to SortOrder.ASC,
+                        )
+                    filter.sort == AssetSort.NAME ->
+                        listOf(
+                            Assets.filename to SortOrder.ASC,
+                            Assets.id to SortOrder.ASC,
+                        )
+                    else -> listOf(Assets.createdAt to SortOrder.DESC, Assets.id to SortOrder.DESC)
+                }
             val rows =
-                Assets
+                withTeamReview(Assets)
                     .selectAll()
                     .where { where }
-                    .orderBy((if (byName) Assets.filename else Assets.createdAt) to order, Assets.id to order)
+                    .orderBy(*order.toTypedArray())
                     .limit(limit + 1)
                     .toList()
-            val items = rows.take(limit).map { it.toAsset() }
-            val next =
-                if (rows.size > limit) {
-                    items.last().let {
-                        AssetPageKey(
-                            if (byName) it.filename else it.createdAt.toEpochMilli().toString(),
-                            it.id.value,
-                        )
-                    }
-                } else {
-                    null
-                }
-            AssetPage(items, next)
+            val page = rows.take(limit)
+            val next = if (rows.size > limit) nextKey(filter.sort, page.last()) else null
+            AssetPage(page.map { it.toAsset() }, next)
         }
+
+    override fun counts(shootId: ShootId): AssetCounts =
+        transaction(db) {
+            val inShoot = Assets.shootId eq shootId.value
+            val team = ReviewStates.actorId eq TEAM_ACTOR
+
+            fun reviewed(extra: Op<Boolean>) =
+                Assets
+                    .join(ReviewStates, JoinType.INNER, Assets.id, ReviewStates.assetId)
+                    .selectAll()
+                    .where { inShoot and team and extra }
+            AssetCounts(
+                all =
+                    Assets
+                        .selectAll()
+                        .where { inShoot }
+                        .count()
+                        .toInt(),
+                starsFourUp = reviewed(ReviewStates.stars greaterEq FOUR_STARS).count().toInt(),
+                labels =
+                    ColorLabel.entries
+                        .associateWith { l -> reviewed(ReviewStates.label eq l.name.lowercase()).count().toInt() },
+                flags =
+                    Flag.entries
+                        .associateWith { f -> reviewed(ReviewStates.flag eq f.name.lowercase()).count().toInt() },
+                liked = reviewed(ReviewStates.liked eq true).count().toInt(),
+                withComments = 0,
+                video =
+                    Assets
+                        .selectAll()
+                        .where { inShoot and (Assets.kind eq "video") }
+                        .count()
+                        .toInt(),
+            )
+        }
+
+    private fun withTeamReview(base: ColumnSet): Join =
+        base.join(ReviewStates, JoinType.LEFT, Assets.id, ReviewStates.assetId) { ReviewStates.actorId eq TEAM_ACTOR }
+
+    private fun reviewFilter(f: AssetFilter): Op<Boolean> {
+        var op: Op<Boolean> = Op.TRUE
+        f.minStars?.let { op = op and (ReviewStates.stars greaterEq it) }
+        f.label?.let { op = op and (ReviewStates.label eq it.name.lowercase()) }
+        f.flag?.let { op = op and (ReviewStates.flag eq it.name.lowercase()) }
+        when (f.liked) {
+            true -> op = op and (ReviewStates.liked eq true)
+            false -> op = op and ((ReviewStates.liked eq false) or ReviewStates.liked.isNull())
+            null -> Unit
+        }
+        // There are no comments yet, so nothing can have one.
+        if (f.hasComments == true) op = op and Op.FALSE
+        return op
+    }
+
+    /** What STARS and LIKES sort by. Assets nobody marked count as 0. */
+    private fun rankOf(sort: AssetSort): ExpressionWithColumnType<Int>? =
+        when (sort) {
+            AssetSort.STARS -> Coalesce(ReviewStates.stars, intLiteral(0))
+            AssetSort.LIKES -> Case().When(ReviewStates.liked eq true, intLiteral(1)).Else(intLiteral(0))
+            else -> null
+        }
+
+    private fun keyset(
+        sort: AssetSort,
+        rank: ExpressionWithColumnType<Int>?,
+        k: AssetPageKey,
+    ): Op<Boolean> =
+        when {
+            rank != null -> {
+                val (r, name) =
+                    k.sortValue.split(KEY_SEPARATOR, limit = 2).let {
+                        it[0].toInt() to
+                            it.getOrElse(1) { "" }
+                    }
+                (rank less r) or
+                    ((rank eq r) and (Assets.filename greater name)) or
+                    ((rank eq r) and (Assets.filename eq name) and (Assets.id greater k.id))
+            }
+            sort == AssetSort.NAME ->
+                (Assets.filename greater k.sortValue) or ((Assets.filename eq k.sortValue) and (Assets.id greater k.id))
+            else -> {
+                val ms = k.sortValue.toLong()
+                (Assets.createdAt less ms) or ((Assets.createdAt eq ms) and (Assets.id less k.id))
+            }
+        }
+
+    private fun nextKey(
+        sort: AssetSort,
+        last: ResultRow,
+    ): AssetPageKey {
+        val id = last[Assets.id]
+        return when (sort) {
+            AssetSort.NAME -> AssetPageKey(last[Assets.filename], id)
+            AssetSort.DATE -> AssetPageKey(last[Assets.createdAt].toString(), id)
+            AssetSort.STARS ->
+                AssetPageKey("${last.getOrNull(ReviewStates.stars) ?: 0}$KEY_SEPARATOR${last[Assets.filename]}", id)
+            AssetSort.LIKES ->
+                AssetPageKey(
+                    "${if (last.getOrNull(ReviewStates.liked) == true) 1 else 0}$KEY_SEPARATOR${last[Assets.filename]}",
+                    id,
+                )
+        }
+    }
 
     override fun update(asset: Asset) {
         transaction(db) {

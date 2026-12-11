@@ -9,8 +9,6 @@ import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldStartWith
 import io.ktor.client.request.get
 import io.ktor.client.request.header
-import io.ktor.client.request.put
-import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsBytes
 import io.ktor.client.statement.bodyAsText
@@ -28,36 +26,6 @@ class MediaApiTest {
     private val post = HttpMethod.Post
     private val get = HttpMethod.Get
     private val delete = HttpMethod.Delete
-    private val part = ApiHarness.PART_SIZE.toInt()
-
-    private suspend fun Api.shoot(t: String) =
-        parse(call(post, "/shoots", """{"name":"S","mode":"collaboration"}""", cookie = t).bodyAsText()).str("id")!!
-
-    private suspend fun Api.upload(
-        t: String,
-        shootId: String,
-        name: String,
-        bytes: ByteArray,
-        type: String = "image/jpeg",
-    ): String {
-        val init =
-            call(
-                post,
-                "/shoots/$shootId/assets",
-                """{"filename":"$name","size":${bytes.size},"contentType":"$type"}""",
-                cookie = t,
-            )
-        val uploadId = parse(init.bodyAsText()).str("id")!!
-        bytes.toList().chunked(part).forEachIndexed { i, c ->
-            harnessClient().put("/v1/uploads/$uploadId/parts/${i + 1}") {
-                header(HttpHeaders.Cookie, "sb_session=$t")
-                setBody(c.toByteArray())
-            }
-        }
-        val done = call(post, "/uploads/$uploadId/complete", cookie = t)
-        done.status.value shouldBe 202
-        return parse(done.bodyAsText()).str("id")!!
-    }
 
     private fun HttpResponse.path() =
         headers[HttpHeaders.Location]!!.substringAfter("://").substringAfter('/').let {
@@ -81,9 +49,9 @@ class MediaApiTest {
     fun `processing makes the asset ready with size and profile, and renditions are listed with signed links`() =
         apiTest {
             val t = token("han")
-            val s = shoot(t)
+            val s = newShoot(t)
             val profile = ICC_Profile.getInstance(ColorSpace.CS_LINEAR_RGB).data
-            val id = upload(t, s, "IMG_1.jpg", TestFiles.jpegWithProfile(profile, 1600, 1000))
+            val id = uploadFile(t, s, "IMG_1.jpg", TestFiles.jpegWithProfile(profile, 1600, 1000))
             parse(call(get, "/assets/$id", cookie = t).bodyAsText()).str("state") shouldBe "processing"
             parse(call(get, "/assets/$id/renditions", cookie = t).bodyAsText()).items().size shouldBe 0
 
@@ -111,9 +79,9 @@ class MediaApiTest {
         apiTest {
             val t = token("han")
             val id =
-                upload(
+                uploadFile(
                     t,
-                    shoot(t),
+                    newShoot(t),
                     "IMG_1.jpg",
                     TestFiles.jpegWithProfile(ICC_Profile.getInstance(ColorSpace.CS_LINEAR_RGB).data, 1600, 1000),
                 )
@@ -134,7 +102,7 @@ class MediaApiTest {
     fun `tampered, expired, mismatched and incomplete links are refused`() =
         apiTest {
             val t = token("han")
-            val id = upload(t, shoot(t), "IMG_1.jpg", TestFiles.jpeg(900, 600))
+            val id = uploadFile(t, newShoot(t), "IMG_1.jpg", TestFiles.jpeg(900, 600))
             harness.drainJobs()
             val items = parse(call(get, "/assets/$id/renditions", cookie = t).bodyAsText())
             val thumb = items.url("thumb")
@@ -161,7 +129,7 @@ class MediaApiTest {
         apiTest {
             val t = token("han")
             val jpeg = TestFiles.jpeg(900, 600)
-            val id = upload(t, shoot(t), "a.jpg", jpeg)
+            val id = uploadFile(t, newShoot(t), "a.jpg", jpeg)
             harness.drainJobs()
             val url = parse(call(get, "/assets/$id/renditions", cookie = t).bodyAsText()).url("preview")
             val whole = raw(url).bodyAsBytes()
@@ -195,7 +163,7 @@ class MediaApiTest {
         apiTest {
             val t = token("han")
             val jpeg = TestFiles.jpeg(900, 600)
-            val id = upload(t, shoot(t), "Grüße IMG_1.jpg", jpeg)
+            val id = uploadFile(t, newShoot(t), "Grüße IMG_1.jpg", jpeg)
             harness.drainJobs()
             val r = call(get, "/assets/$id/download", cookie = t)
             r.status.value shouldBe 302
@@ -223,7 +191,7 @@ class MediaApiTest {
     fun `download of an unknown revision or a missing asset is 404`() =
         apiTest {
             val t = token("han")
-            val id = upload(t, shoot(t), "a.jpg", TestFiles.jpeg(100, 100))
+            val id = uploadFile(t, newShoot(t), "a.jpg", TestFiles.jpeg(100, 100))
             call(get, "/assets/$id/download?revision=2", cookie = t).status.value shouldBe 404
             call(get, "/assets/$id/download?revision=abc", cookie = t).status.value shouldBe 404
             call(get, "/assets/00000000-0000-4000-8000-0000000000ff/download", cookie = t).status.value shouldBe 404
@@ -233,7 +201,7 @@ class MediaApiTest {
     fun `access control for renditions and downloads`() =
         apiTest {
             val han = token("han")
-            val id = upload(han, shoot(han), "a.jpg", TestFiles.jpeg(100, 100))
+            val id = uploadFile(han, newShoot(han), "a.jpg", TestFiles.jpeg(100, 100))
             harness.drainJobs()
             call(get, "/assets/$id/renditions").status.value shouldBe 401
             call(get, "/assets/$id/renditions", cookie = token("leia")).status.value shouldBe 403
@@ -247,10 +215,10 @@ class MediaApiTest {
     fun `an api key may fetch renditions with read scope, but not for another shoot`() =
         apiTest {
             val t = token("han")
-            val a = shoot(t)
-            val b = shoot(t)
-            val idA = upload(t, a, "a.jpg", TestFiles.jpeg(100, 100))
-            val idB = upload(t, b, "b.jpg", TestFiles.jpeg(100, 100))
+            val a = newShoot(t)
+            val b = newShoot(t)
+            val idA = uploadFile(t, a, "a.jpg", TestFiles.jpeg(100, 100))
+            val idB = uploadFile(t, b, "b.jpg", TestFiles.jpeg(100, 100))
             harness.drainJobs()
             val key =
                 parse(
@@ -271,7 +239,7 @@ class MediaApiTest {
     fun `a clip gets a poster, a thumbnail and a transcode, and the video can be sought`() =
         apiTest {
             val t = token("han")
-            val id = upload(t, shoot(t), "CLIP.mp4", TestFiles.mp4(), "video/mp4")
+            val id = uploadFile(t, newShoot(t), "CLIP.mp4", TestFiles.mp4(), "video/mp4")
             harness.drainJobs()
             val a = parse(call(get, "/assets/$id", cookie = t).bodyAsText())
             a.str("state") shouldBe "ready"
@@ -293,7 +261,7 @@ class MediaApiTest {
         apiTest {
             val t = token("han")
             val broken = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte()) + ByteArray(500) { 7 }
-            val id = upload(t, shoot(t), "broken.jpg", broken)
+            val id = uploadFile(t, newShoot(t), "broken.jpg", broken)
             harness.drainJobs()
             parse(call(get, "/assets/$id", cookie = t).bodyAsText()).str("state") shouldBe "failed"
             parse(call(get, "/assets/$id/renditions", cookie = t).bodyAsText()).items().size shouldBe 0
@@ -305,8 +273,8 @@ class MediaApiTest {
     fun `deleting an asset removes its renditions from disk`() =
         apiTest {
             val t = token("han")
-            val s = shoot(t)
-            val id = upload(t, s, "a.jpg", TestFiles.jpeg(800, 500))
+            val s = newShoot(t)
+            val id = uploadFile(t, s, "a.jpg", TestFiles.jpeg(800, 500))
             harness.drainJobs()
             Files.exists(harness.filesDir.resolve("renditions/$s/$id/1/thumb.jpg")) shouldBe true
             call(delete, "/assets/$id", cookie = t).status.value shouldBe 204
@@ -318,8 +286,8 @@ class MediaApiTest {
     fun `purging a shoot removes renditions as well`() =
         apiTest {
             val t = token("han")
-            val s = shoot(t)
-            upload(t, s, "a.jpg", TestFiles.jpeg(800, 500))
+            val s = newShoot(t)
+            uploadFile(t, s, "a.jpg", TestFiles.jpeg(800, 500))
             harness.drainJobs()
             Files.exists(harness.filesDir.resolve("renditions/$s")) shouldBe true
             call(delete, "/shoots/$s?purge=true", cookie = t).status.value shouldBe 204
@@ -330,7 +298,7 @@ class MediaApiTest {
     fun `the background worker picks up an uploaded file on its own`() =
         apiTest {
             val t = token("han")
-            val id = upload(t, shoot(t), "a.jpg", TestFiles.jpeg(800, 500))
+            val id = uploadFile(t, newShoot(t), "a.jpg", TestFiles.jpeg(800, 500))
             WorkerLoop(harness.processing, idleMillis = 50).use { worker ->
                 worker.start()
                 val deadline = System.nanoTime() + 20_000_000_000L

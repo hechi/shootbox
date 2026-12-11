@@ -1,0 +1,285 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package app.shootbox.application
+
+import app.shootbox.domain.ApplyResult
+import app.shootbox.domain.Asset
+import app.shootbox.domain.AssetId
+import app.shootbox.domain.ColorLabel
+import app.shootbox.domain.FieldError
+import app.shootbox.domain.Flag
+import app.shootbox.domain.Policy
+import app.shootbox.domain.Resolution
+import app.shootbox.domain.ReviewChange
+import app.shootbox.domain.ReviewState
+import app.shootbox.domain.ShootId
+import app.shootbox.domain.TEAM_ACTOR
+import app.shootbox.domain.ValidationException
+import java.time.Clock
+import java.time.Instant
+import java.time.temporal.ChronoUnit
+
+/** A stored review state with who changed it and when. [updatedAt] is null for an asset nobody has marked yet. */
+data class ReviewRecord(
+    val assetId: AssetId,
+    val state: ReviewState,
+    val updatedAt: Instant? = null,
+    val updatedBy: String? = null,
+)
+
+/** A review record with the file it belongs to, so editors can match files by name. */
+data class ReviewDeltaRow(
+    val record: ReviewRecord,
+    val filename: String,
+    val contentHash: String?,
+)
+
+data class ReviewPullFilter(
+    val minStars: Int? = null,
+    val label: ColorLabel? = null,
+    val flag: Flag? = null,
+)
+
+interface ReviewRepository {
+    fun find(
+        assetId: AssetId,
+        actor: String,
+    ): ReviewRecord?
+
+    /** The records of these assets for one actor. Assets nobody marked are missing from the map. */
+    fun findMany(
+        assetIds: Collection<AssetId>,
+        actor: String,
+    ): Map<AssetId, ReviewRecord>
+
+    /**
+     * Writes [record] only if the stored version is still [expectedVersion] (0 when there is no row yet).
+     * Returns false when somebody else wrote first. The caller reloads and decides again.
+     */
+    fun save(
+        actor: String,
+        record: ReviewRecord,
+        expectedVersion: Long,
+    ): Boolean
+
+    /** Rows of the shoot changed at or after [sinceMs] (all if null), oldest first. */
+    fun changedSince(
+        shootId: ShootId,
+        actor: String,
+        sinceMs: Long?,
+        filter: ReviewPullFilter,
+    ): List<ReviewDeltaRow>
+}
+
+/** One change pushed by an editor. */
+data class ReviewChangeRequest(
+    val assetId: AssetId,
+    val baseVersion: Long,
+    val change: ReviewChange,
+)
+
+data class ReviewConflict(
+    val local: ReviewChangeRequest,
+    val remote: ReviewRecord,
+)
+
+data class ReviewApplyOutcome(
+    val applied: List<ReviewRecord>,
+    val conflicts: List<ReviewConflict>,
+)
+
+data class ReviewPull(
+    val items: List<ReviewDeltaRow>,
+    /** Epoch milliseconds to send as `since` next time. The next pull may repeat the newest items. */
+    val cursorMs: Long,
+)
+
+/**
+ * Review marks on assets. Staff marks (the web app, the CLI and editors) share one state per asset under
+ * [TEAM_ACTOR]. The shoot's tool switches (stars, labels, ...) limit what clients may do and are enforced when
+ * clients can mark. They do not limit the photographer.
+ */
+class ReviewService(
+    private val reviews: ReviewRepository,
+    private val assets: AssetRepository,
+    private val shoots: ShootRepository,
+    private val audit: AuditLog,
+    private val ids: IdGenerator,
+    private val clock: Clock,
+) {
+    private fun now() = clock.instant().truncatedTo(ChronoUnit.MILLIS)
+
+    private fun requireWrite(p: Principal) {
+        if (!Policy.canManageShoots(p.user.role)) forbidden()
+    }
+
+    private fun requireShoot(
+        p: Principal,
+        shootId: ShootId,
+    ) {
+        if (!p.allowsShoot(shootId)) notFound("shoot.not_found")
+        shoots.find(p.user.orgId, shootId) ?: notFound("shoot.not_found")
+    }
+
+    private fun visibleAsset(
+        p: Principal,
+        id: AssetId,
+    ): Asset {
+        val a = assets.findForOrg(p.user.orgId, id) ?: notFound("asset.not_found")
+        if (!p.allowsShoot(a.shootId)) notFound("asset.not_found")
+        return a
+    }
+
+    /** Sets part of the review state, whatever its current version. Setting the same value again changes nothing. */
+    fun set(
+        p: Principal,
+        assetId: AssetId,
+        change: ReviewChange,
+    ): ReviewRecord {
+        requireWrite(p)
+        val asset = visibleAsset(p, assetId)
+        val result = write(p, asset, ReviewChangeRequest(asset.id, Long.MAX_VALUE, change), Resolution.REPORT)
+        val done = result as Written.Done
+        val record = done.record
+        if (done.changed) {
+            record(p, asset, "review.changed", mapOf("version" to record.state.version.toString()))
+        }
+        return record
+    }
+
+    fun pull(
+        p: Principal,
+        shootId: ShootId,
+        sinceMs: Long?,
+        filter: ReviewPullFilter,
+    ): ReviewPull {
+        if (!Policy.canViewShoots(p.user.role)) forbidden()
+        requireShoot(p, shootId)
+        val rows = reviews.changedSince(shootId, TEAM_ACTOR, sinceMs, filter)
+        val cursor = rows.mapNotNull { it.record.updatedAt?.toEpochMilli() }.maxOrNull() ?: sinceMs ?: 0L
+        return ReviewPull(rows, cursor)
+    }
+
+    fun apply(
+        p: Principal,
+        shootId: ShootId,
+        resolution: Resolution,
+        changes: List<ReviewChangeRequest>,
+    ): ReviewApplyOutcome {
+        requireWrite(p)
+        requireShoot(p, shootId)
+        val byId = validate(shootId, changes)
+        val applied = mutableListOf<ReviewRecord>()
+        val conflicts = mutableListOf<ReviewConflict>()
+        var changed = 0
+        for (request in changes) {
+            when (val r = write(p, byId.getValue(request.assetId), request, resolution)) {
+                is Written.Done -> {
+                    applied += r.record
+                    if (r.changed) changed++
+                }
+                is Written.Stale ->
+                    if (resolution == Resolution.PREFER_REMOTE) {
+                        applied += r.remote
+                    } else {
+                        conflicts += ReviewConflict(request, r.remote)
+                    }
+            }
+        }
+        audit.record(
+            AuditEntry(
+                ids.newId(),
+                p.user.orgId,
+                shootId,
+                p.actor,
+                "review.applied",
+                mapOf(
+                    "changes" to changes.size.toString(),
+                    "changed" to changed.toString(),
+                    "conflicts" to conflicts.size.toString(),
+                    "resolution" to resolution.name.lowercase().replace('_', '-'),
+                ),
+                now(),
+            ),
+        )
+        return ReviewApplyOutcome(applied, conflicts)
+    }
+
+    private fun validate(
+        shootId: ShootId,
+        changes: List<ReviewChangeRequest>,
+    ): Map<AssetId, Asset> {
+        if (changes.size >
+            MAX_CHANGES
+        ) {
+            throw ValidationException(listOf(FieldError("changes", "review.changes.too_many")))
+        }
+        val errors = mutableListOf<FieldError>()
+        val found = mutableMapOf<AssetId, Asset>()
+        changes.forEachIndexed { i, c ->
+            when {
+                c.assetId in found -> errors += FieldError("changes[$i].assetId", "review.asset.duplicate")
+                else ->
+                    assets.find(shootId, c.assetId)?.let { found[c.assetId] = it }
+                        ?: run { errors += FieldError("changes[$i].assetId", "review.asset.unknown") }
+            }
+            if (c.baseVersion < 0) errors += FieldError("changes[$i].baseVersion", "review.base_version.invalid")
+        }
+        if (errors.isNotEmpty()) throw ValidationException(errors)
+        return found
+    }
+
+    private sealed interface Written {
+        data class Done(
+            val record: ReviewRecord,
+            val changed: Boolean,
+        ) : Written
+
+        data class Stale(
+            val remote: ReviewRecord,
+        ) : Written
+    }
+
+    /** Decides with the domain rules and stores with a compare-and-set. If another writer is faster, decide again. */
+    private fun write(
+        p: Principal,
+        asset: Asset,
+        request: ReviewChangeRequest,
+        resolution: Resolution,
+    ): Written {
+        repeat(MAX_ATTEMPTS) {
+            val stored = reviews.find(asset.id, TEAM_ACTOR)
+            val current = stored?.state ?: ReviewState()
+            when (val r = current.apply(request.change, request.baseVersion, resolution)) {
+                is ApplyResult.Conflict -> return Written.Stale(stored ?: ReviewRecord(asset.id, current))
+                is ApplyResult.Applied -> {
+                    if (r.state == current) return Written.Done(stored ?: ReviewRecord(asset.id, current), false)
+                    val record = ReviewRecord(asset.id, r.state, now(), p.actor)
+                    if (reviews.save(TEAM_ACTOR, record, current.version)) return Written.Done(record, true)
+                }
+            }
+        }
+        conflict("review.busy")
+    }
+
+    private fun record(
+        p: Principal,
+        asset: Asset,
+        action: String,
+        data: Map<String, String>,
+    ) = audit.record(
+        AuditEntry(
+            ids.newId(),
+            p.user.orgId,
+            asset.shootId,
+            p.actor,
+            action,
+            data + ("asset" to asset.filename),
+            now(),
+        ),
+    )
+
+    companion object {
+        const val MAX_CHANGES = 1000
+        private const val MAX_ATTEMPTS = 5
+    }
+}

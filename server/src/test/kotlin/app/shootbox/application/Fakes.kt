@@ -284,6 +284,19 @@ class FakeAssets : AssetRepository {
         limit: Int,
     ) = AssetPage(rows.values.filter { it.shootId == shootId }.take(limit), null)
 
+    override fun counts(shootId: ShootId) =
+        AssetCounts(
+            rows.values.count {
+                it.shootId == shootId
+            },
+            0,
+            emptyMap(),
+            emptyMap(),
+            0,
+            0,
+            0,
+        )
+
     override fun update(asset: Asset) {
         rows[asset.id] = asset
     }
@@ -432,4 +445,52 @@ class FakeProcessor : MediaProcessor {
             )
         return MediaResult(1200, 800, null, "sRGB", listOf(r))
     }
+}
+
+class FakeReviews(
+    private val assets: FakeAssets,
+) : ReviewRepository {
+    val rows = linkedMapOf<Pair<AssetId, String>, ReviewRecord>()
+
+    /** Runs just before every [save], to let a test play a second writer. */
+    var beforeSave: (() -> Unit)? = null
+
+    override fun find(
+        assetId: AssetId,
+        actor: String,
+    ) = rows[assetId to actor]
+
+    override fun findMany(
+        assetIds: Collection<AssetId>,
+        actor: String,
+    ) = assetIds.mapNotNull { id -> rows[id to actor]?.let { id to it } }.toMap()
+
+    override fun save(
+        actor: String,
+        record: ReviewRecord,
+        expectedVersion: Long,
+    ): Boolean {
+        beforeSave?.invoke()
+        if ((rows[record.assetId to actor]?.state?.version ?: 0L) != expectedVersion) return false
+        rows[record.assetId to actor] = record
+        return true
+    }
+
+    override fun changedSince(
+        shootId: ShootId,
+        actor: String,
+        sinceMs: Long?,
+        filter: ReviewPullFilter,
+    ) = rows
+        .filter { (k, r) ->
+            k.second == actor &&
+                assets.rows[k.first]?.shootId == shootId &&
+                (sinceMs == null || r.updatedAt!!.toEpochMilli() >= sinceMs)
+        }.values
+        .filter { r ->
+            (filter.minStars == null || r.state.stars.value >= filter.minStars) &&
+                (filter.label == null || r.state.label == filter.label) &&
+                (filter.flag == null || r.state.flag == filter.flag)
+        }.sortedWith(compareBy({ it.updatedAt }, { it.assetId.value }))
+        .map { ReviewDeltaRow(it, assets.rows.getValue(it.assetId).filename, assets.rows.getValue(it.assetId).sha256) }
 }

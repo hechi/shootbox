@@ -2,6 +2,8 @@
 package app.shootbox.adapters.inbound.http
 
 import app.shootbox.application.ApiKey
+import app.shootbox.application.AssetCounts
+import app.shootbox.application.AssetView
 import app.shootbox.application.CreatedApiKey
 import app.shootbox.application.NewApiKey
 import app.shootbox.application.NewShoot
@@ -259,8 +261,85 @@ data class AssetDto(
     val colorProfile: String? = null,
     val capturedAt: String? = null,
     val currentRevision: Int,
+    val review: ReviewSummaryDto? = null,
     val createdAt: String,
 )
+
+@Serializable
+data class ReviewSummaryDto(
+    val stars: Double,
+    val label: String? = null,
+    val flag: String? = null,
+    val likes: Int,
+    val comments: Int,
+    val mine: ReviewStateDto? = null,
+)
+
+@Serializable
+data class ReviewStateDto(
+    val assetId: String,
+    val stars: Int,
+    val label: String? = null,
+    val flag: String? = null,
+    val liked: Boolean,
+    val version: Long,
+    val updatedAt: String? = null,
+    val updatedBy: String? = null,
+)
+
+@Serializable
+data class AssetCountsDto(
+    val all: Int,
+    val starsFourUp: Int,
+    val labels: Map<String, Int>,
+    val flags: Map<String, Int>,
+    val liked: Int,
+    val withComments: Int,
+    val video: Int,
+)
+
+fun AssetCounts.toDto() =
+    AssetCountsDto(
+        all,
+        starsFourUp,
+        labels.mapKeys { it.key.name.lowercase() },
+        flags.mapKeys { it.key.name.lowercase() },
+        liked,
+        withComments,
+        video,
+    )
+
+/** Until clients can mark, the summary is the team state. Nothing is commented on yet. */
+fun AssetView.toDto(): AssetDto {
+    val state = review?.state
+    return asset.toDto().copy(
+        review =
+            ReviewSummaryDto(
+                stars = (state?.stars?.value ?: 0).toDouble(),
+                label = state?.label?.name?.lowercase(),
+                flag = state?.flag?.name?.lowercase(),
+                likes = if (state?.liked == true) 1 else 0,
+                comments = 0,
+                mine =
+                    review?.let {
+                        ReviewStateDto(
+                            it.assetId.value,
+                            it.state.stars.value,
+                            it.state.label
+                                ?.name
+                                ?.lowercase(),
+                            it.state.flag
+                                ?.name
+                                ?.lowercase(),
+                            it.state.liked,
+                            it.state.version,
+                            it.updatedAt?.toString(),
+                            it.updatedBy,
+                        )
+                    },
+            ),
+    )
+}
 
 fun Asset.toDto() =
     AssetDto(
@@ -284,6 +363,7 @@ fun Asset.toDto() =
 data class AssetPageDto(
     val items: List<AssetDto>,
     val nextCursor: String? = null,
+    val counts: AssetCountsDto? = null,
 )
 
 @Serializable
