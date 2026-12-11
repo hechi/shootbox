@@ -9,7 +9,7 @@ Open-source, self-hosted client proofing and delivery for photographers. Clients
 
 - `references/*.png` (19 screens, 00–18) and `references/shootbox-dark.figcraft`. Dark theme, yellow accent `#FFD84D`, Inter, radius 12.
 - Copy of the figcraft file for the MCP: `/home/poxy/Projects/figcraft/the earlier reference product/shootbox-dark.figcraft` (FigCraft can only read from that folder).
-- The existing screens were modeled on an existing client-gallery product (hearts/likes, Lightroom/Capture One export, no-login guests). The product brief differs in places, see section 2.
+- The first screens used hearts/likes, a third-party editor export dialog and no-login guests. The product brief differs in places, see section 2.
 
 Screens in references: 00 product analysis, 01 user flow, 02 design system, 03 dashboard, 04 new shoot + upload, 05 gallery editor, 06 share settings, 07 client gallery, 08 lightbox + scribble, 09 presentation, 10 export selects, 11 activity, 12 mobile client, 13 photo versions.
 
@@ -18,7 +18,7 @@ Screens in references: 00 product analysis, 01 user flow, 02 design system, 03 d
 | Brief | Current screens | Change needed |
 |---|---|---|
 | 1–5 stars + 5 color labels + flag yes/no/maybe | Colors (green/yellow/red/blue/purple) + heart likes | Add star rating. Decide whether "like" stays (see questions) |
-| Darktable / LightCraft sync | Lightroom / Capture One export dialog (10) | Replace with Darktable + LightCraft sync and API key screen. Keep file-name list as fallback |
+| Darktable / LightCraft sync | Export dialog for another editor (10) | Replace with Darktable + LightCraft sync and API key screen. Keep file-name list as fallback |
 | Light, dark, light-gray proofing theme, background brightness slider | Dark only | Add theme switcher, neutral gray canvas, brightness control |
 | Soft-proof / ICC | none | Add ICC indicator in lightbox |
 | Maritime palette, per-brand colors | yellow only | Add theme preset picker in Settings |
@@ -34,7 +34,7 @@ Added to the figcraft file (`/home/poxy/Projects/figcraft/the earlier reference 
 - 16 Appearance: Dark, Light, Light gray proofing, Maritime. Brightness, ICC and soft-proof toggles, branding.
 - 17 Share to people: invite as collaborator or client, guest-to-account prompt, per-link review tools.
 - 18 Video playback and clip review: player with scrub track, section selection, time-coded comments and annotations, clip strip, same rating/label/flag/heart controls.
-- Updated to the new model: 05 gallery editor (stars, label and flag filters, video badge), 07 client gallery, 08 lightbox, 10 Darktable CLI sync (replaces the Lightroom export), 12 mobile client, plus text on 00, 01, 04, 06.
+- Updated to the new model: 05 gallery editor (stars, label and flag filters, video badge), 07 client gallery, 08 lightbox, 10 Darktable CLI sync (replaces the old export dialog), 12 mobile client, plus text on 00, 01, 04, 06.
 - Not changed: 03, 09, 11, 13 (no conflicting content).
 - Exports: `references/`. The updated design file is also copied over `references/shootbox-dark.figcraft`.
 
