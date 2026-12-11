@@ -4,16 +4,12 @@ package app.shootbox.adapters.inbound.http
 import app.shootbox.application.CheckHealth
 import app.shootbox.application.HealthReport
 import app.shootbox.application.Status
-import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.response.respond
-import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 
 @Serializable
 enum class StatusDto {
@@ -29,15 +25,6 @@ data class HealthDto(
     val status: StatusDto,
     val version: String,
     val checks: Map<String, StatusDto>,
-)
-
-@Serializable
-data class ProblemDto(
-    val type: String,
-    val title: String,
-    val status: Int,
-    val code: String,
-    val detail: String? = null,
 )
 
 private fun Status.toDto() = if (this == Status.UP) StatusDto.UP else StatusDto.DOWN
@@ -57,24 +44,8 @@ fun Route.healthRoutes(
         if (report.status == Status.UP) {
             call.respond(report.toDto(version))
         } else {
-            val down =
-                report.checks
-                    .filterValues { it == Status.DOWN }
-                    .keys
-                    .joinToString()
-            val problem =
-                ProblemDto(
-                    type = "about:blank",
-                    title = "Service not ready",
-                    status = HttpStatusCode.ServiceUnavailable.value,
-                    code = "health.not_ready",
-                    detail = "Failing checks: $down",
-                )
-            call.respondText(
-                Json.encodeToString(problem),
-                ContentType.parse("application/problem+json"),
-                HttpStatusCode.ServiceUnavailable,
-            )
+            // The failing check names are not sent to unauthenticated callers.
+            call.respondProblem(HttpStatusCode.ServiceUnavailable, "Service not ready", "health.not_ready")
         }
     }
 }

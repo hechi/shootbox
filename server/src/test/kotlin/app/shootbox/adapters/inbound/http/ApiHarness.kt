@@ -1,0 +1,191 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package app.shootbox.adapters.inbound.http
+
+import app.shootbox.adapters.outbound.persistence.DbConfig
+import app.shootbox.adapters.outbound.persistence.ExposedAuditLog
+import app.shootbox.adapters.outbound.persistence.ExposedSessionRepository
+import app.shootbox.adapters.outbound.persistence.ExposedShootRepository
+import app.shootbox.adapters.outbound.persistence.ExposedUserRepository
+import app.shootbox.adapters.outbound.persistence.Persistence
+import app.shootbox.adapters.outbound.security.Argon2idHasher
+import app.shootbox.adapters.outbound.security.InMemoryRateLimiter
+import app.shootbox.adapters.outbound.security.SecureIds
+import app.shootbox.application.AuthService
+import app.shootbox.application.CheckHealth
+import app.shootbox.application.MutableClock
+import app.shootbox.application.ShootService
+import app.shootbox.domain.OrgId
+import app.shootbox.domain.Organization
+import app.shootbox.domain.Role
+import app.shootbox.domain.User
+import app.shootbox.domain.UserId
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.shouldBe
+import io.ktor.client.HttpClient
+import io.ktor.client.request.header
+import io.ktor.client.request.request
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.contentType
+import io.ktor.server.testing.testApplication
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.nio.file.Files
+import java.time.Duration
+
+/** A real SQLite database, real services and the real HTTP module. Only hashing is cheap, and time is controlled. */
+class ApiHarness : AutoCloseable {
+    val clock = MutableClock()
+    private val file = Files.createTempFile("shootbox-api", ".db").also { it.toFile().deleteOnExit() }
+    val persistence: Persistence = Persistence.connect(DbConfig(Persistence.sqliteUrl(file.toString())))
+    private val hasher = Argon2idHasher(memoryKiB = 8, iterations = 1)
+    private val ids = SecureIds()
+    val users = ExposedUserRepository(persistence.db)
+    private val sessions = ExposedSessionRepository(persistence.db)
+    private val audit = ExposedAuditLog(persistence.db)
+    val limiter =
+        InMemoryRateLimiter(
+            max = 5,
+            maxByPrefix = mapOf("login:ip:" to 100),
+            window = Duration.ofMinutes(15),
+            clock = clock,
+        )
+    val deps =
+        Dependencies(
+            health = CheckHealth(emptyList()),
+            auth = AuthService(users, sessions, hasher, limiter, ids, audit, clock),
+            shoots = ShootService(ExposedShootRepository(persistence.db), audit, ids, clock),
+            version = "test",
+            settings = HttpSettings(cookieSecure = true),
+        )
+
+    val org1 = OrgId("00000000-0000-4000-8000-000000000001")
+    val org2 = OrgId("00000000-0000-4000-8000-000000000002")
+
+    init {
+        users.createOrganization(Organization(org1, "Rebel Photo", clock.now))
+        users.createOrganization(Organization(org2, "Other Org", clock.now))
+        addUser("han", "Han Solo", Role.OWNER, org1)
+        addUser("rey", "Rey P.", Role.COLLABORATOR, org1)
+        addUser("leia", "Leia O.", Role.CLIENT, org1)
+        addUser("lando", "Lando C.", Role.OWNER, org2)
+    }
+
+    fun addUser(
+        key: String,
+        name: String,
+        role: Role,
+        org: OrgId,
+    ) {
+        users.create(
+            User(
+                UserId(
+                    java.util.UUID
+                        .nameUUIDFromBytes(key.toByteArray())
+                        .toString(),
+                ),
+                org,
+                "$key@rebels.example",
+                name,
+                role,
+                createdAt = clock.now,
+            ),
+            hasher.hash(PASSWORD),
+        )
+    }
+
+    override fun close() = persistence.close()
+
+    companion object {
+        const val PASSWORD = "correct horse battery"
+    }
+}
+
+class Api(
+    private val client: HttpClient,
+    val harness: ApiHarness,
+) {
+    var last: HttpResponse? = null
+        private set
+
+    suspend fun call(
+        method: HttpMethod,
+        path: String,
+        body: String? = null,
+        cookie: String? = null,
+        headers: Map<String, String> = emptyMap(),
+    ): HttpResponse {
+        val r =
+            client.request("/v1$path") {
+                this.method = method
+                cookie?.let { header(HttpHeaders.Cookie, "$SESSION_COOKIE=$it") }
+                headers.forEach { (k, v) -> header(k, v) }
+                if (body != null) {
+                    contentType(ContentType.Application.Json)
+                    setBody(body)
+                }
+            }
+        last = r
+        return r
+    }
+
+    suspend fun login(
+        key: String,
+        password: String = ApiHarness.PASSWORD,
+        ip: String = "10.0.0.1",
+    ): HttpResponse =
+        call(
+            HttpMethod.Post,
+            "/auth/login",
+            """{"email":"$key@rebels.example","password":"$password"}""",
+            headers = mapOf("X-Test-Ip" to ip),
+        )
+
+    /** Signs in and returns the session token from the Set-Cookie header. */
+    suspend fun token(key: String): String {
+        val r = login(key)
+        r.status.value shouldBe 200
+        return r.headers[HttpHeaders.SetCookie]!!.substringAfter("$SESSION_COOKIE=").substringBefore(';')
+    }
+
+    /** Checks that the status is declared for the operation and the JSON body matches the schema. */
+    suspend fun conforms(
+        specPath: String,
+        method: String,
+        response: HttpResponse,
+        schema: String?,
+    ) {
+        OpenApiContract.declares(specPath, method, response.status.value) shouldBe true
+        if (schema != null) OpenApiContract.validate(schema, response.bodyAsText()).shouldBeEmpty()
+    }
+}
+
+val json = Json { ignoreUnknownKeys = true }
+
+fun JsonElement.str(vararg path: String): String? {
+    var e: JsonElement = this
+    for (p in path) e = e.jsonObject[p] ?: return null
+    return e.jsonPrimitive.contentOrNullSafe()
+}
+
+private fun kotlinx.serialization.json.JsonPrimitive.contentOrNullSafe(): String? = if (isString) content else content
+
+fun parse(text: String): JsonElement = json.parseToJsonElement(text)
+
+fun JsonElement.items(): List<JsonElement> = jsonObject["items"]!!.jsonArray
+
+fun apiTest(block: suspend Api.() -> Unit) {
+    ApiHarness().use { h ->
+        testApplication {
+            application { shootboxModule(h.deps) }
+            block(Api(client, h))
+        }
+    }
+}

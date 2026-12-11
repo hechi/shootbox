@@ -3,3 +3,11 @@ style:
     ignorePropertyDeclaration: true
     ignoreCompanionObjectPropertyDeclaration: true
     excludes: ['**/test/**']
+  ReturnCount:
+    max: 4
+    excludeGuardClauses: true
+  MaxLineLength:
+    excludes: ['**/test/**']
+complexity:
+  ComplexCondition:
+    allowedConditions: 4

@@ -31,12 +31,25 @@ dependencies {
     implementation(libs.ktor.server.status.pages)
     implementation(libs.ktor.serialization.json)
     implementation(libs.logback)
+    implementation(libs.exposed.core)
+    implementation(libs.exposed.jdbc)
+    implementation(libs.flyway.core)
+    implementation(libs.flyway.mysql)
+    implementation(libs.flyway.postgresql)
+    implementation(libs.hikari)
+    implementation(libs.bouncycastle)
+    runtimeOnly(libs.sqlite.jdbc)
+    runtimeOnly(libs.mariadb.jdbc)
+    runtimeOnly(libs.postgres.jdbc)
 
     testImplementation(kotlin("test-junit5"))
+    testImplementation("org.junit.jupiter:junit-jupiter-params:5.10.1")
     testImplementation(libs.kotest.assertions)
     testImplementation(libs.ktor.server.test.host)
     testImplementation(libs.json.schema.validator)
     testImplementation(libs.jackson.yaml)
+    testImplementation(libs.testcontainers.mariadb)
+    testImplementation(libs.testcontainers.postgresql)
 }
 
 tasks.test {

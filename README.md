@@ -18,3 +18,22 @@ Status: early development. See `PROJECT.md` for scope and decisions, `AGENTS.md`
 | `references/` | Design exports and the figcraft file | n/a |
 
 Licenses: the root `LICENSE` (AGPL-3.0) covers everything except the directories with their own `LICENSE` (MIT).
+
+## Running the server
+
+```
+cd server && ./gradlew installDist
+SHOOTBOX_ADMIN_EMAIL=you@example.com SHOOTBOX_ADMIN_PASSWORD='a long passphrase' \
+SHOOTBOX_COOKIE_SECURE=false build/install/shootbox-server/bin/shootbox-server
+```
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SHOOTBOX_PORT` | `8080` | HTTP port |
+| `SHOOTBOX_DATA_DIR` | `data` | Local files and the SQLite database |
+| `SHOOTBOX_DB_URL` | SQLite in the data dir | `jdbc:mariadb://...` or `jdbc:postgresql://...` for the other databases |
+| `SHOOTBOX_DB_USER`, `SHOOTBOX_DB_PASSWORD` | none | Credentials for MariaDB or PostgreSQL |
+| `SHOOTBOX_ADMIN_EMAIL`, `SHOOTBOX_ADMIN_PASSWORD` | none | Creates the first owner when the instance has no users. Password: 12 characters or more |
+| `SHOOTBOX_ADMIN_NAME`, `SHOOTBOX_ORG_NAME` | `Owner`, `My Studio` | Names for that first account |
+| `SHOOTBOX_COOKIE_SECURE` | `true` | Send the session cookie over HTTPS only. Set `false` for plain HTTP |
+| `SHOOTBOX_TRUST_PROXY` | `false` | Use `X-Forwarded-For` for the client address. Only behind your own reverse proxy |

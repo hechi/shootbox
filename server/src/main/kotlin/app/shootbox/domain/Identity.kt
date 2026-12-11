@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package app.shootbox.domain
+
+import java.time.Instant
+
+@JvmInline
+value class OrgId(
+    val value: String,
+)
+
+@JvmInline
+value class UserId(
+    val value: String,
+)
+
+enum class Role { OWNER, ADMIN, COLLABORATOR, CLIENT }
+
+data class Organization(
+    val id: OrgId,
+    val name: String,
+    val createdAt: Instant,
+)
+
+data class User(
+    val id: UserId,
+    val orgId: OrgId,
+    val email: String,
+    val displayName: String,
+    val role: Role,
+    val locale: String = "en",
+    val disabled: Boolean = false,
+    val createdAt: Instant,
+)
+
+object Email {
+    private val pattern = Regex("^[^@\\s]{1,64}@[^@\\s]{1,255}$")
+
+    fun normalize(raw: String): String = raw.trim().lowercase()
+
+    fun isValid(raw: String): Boolean = normalize(raw).length <= MAX_LENGTH && pattern.matches(normalize(raw))
+
+    private const val MAX_LENGTH = 254
+}

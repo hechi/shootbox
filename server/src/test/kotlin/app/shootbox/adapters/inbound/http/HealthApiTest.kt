@@ -30,8 +30,14 @@ class HealthApiTest {
         vararg probes: HealthProbe,
         block: suspend ApplicationTestBuilder.() -> Unit,
     ) = testApplication {
-        application { shootboxModule(CheckHealth(probes.toList()), "test") }
-        block()
+        ApiHarness().use { h ->
+            application {
+                shootboxModule(
+                    Dependencies(CheckHealth(probes.toList()), h.deps.auth, h.deps.shoots, "test"),
+                )
+            }
+            block()
+        }
     }
 
     @Test

@@ -1,23 +1,54 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package app.shootbox.adapters.inbound.http
 
+import app.shootbox.application.AuthService
 import app.shootbox.application.CheckHealth
+import app.shootbox.application.ShootService
+import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationCallPipeline
+import io.ktor.server.application.call
 import io.ktor.server.application.install
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.server.response.header
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
+import kotlinx.serialization.json.Json
+
+val apiJson =
+    Json {
+        explicitNulls = false
+        encodeDefaults = true
+        ignoreUnknownKeys = true
+    }
+
+/** Everything the HTTP adapter calls. Built once in the composition root. */
+class Dependencies(
+    val health: CheckHealth,
+    val auth: AuthService,
+    val shoots: ShootService,
+    val version: String,
+    val settings: HttpSettings = HttpSettings(),
+)
 
 /** The HTTP adapter. All routes live under /v1, as declared in api/openapi.yaml. */
-fun Application.shootboxModule(
-    health: CheckHealth,
-    version: String,
-) {
-    install(ContentNegotiation) { json() }
+fun Application.shootboxModule(deps: Dependencies) {
+    install(ContentNegotiation) { json(apiJson) }
+    installErrorHandling()
     routing {
         route("/v1") {
-            healthRoutes(health, version)
+            intercept(ApplicationCallPipeline.Plugins) {
+                call.response.header("X-Content-Type-Options", "nosniff")
+                call.response.header("Referrer-Policy", "no-referrer")
+                if (call.isCrossOriginWrite()) {
+                    call.respondProblem(HttpStatusCode.Forbidden, "Forbidden", "auth.cross_origin")
+                    finish()
+                }
+            }
+            healthRoutes(deps.health, deps.version)
+            authRoutes(deps.auth, deps.settings)
+            shootRoutes(deps.auth, deps.shoots)
         }
     }
 }

@@ -41,4 +41,14 @@ object OpenApiContract {
             .fieldNames()
             .asSequence()
             .toSet()
+
+    /** True when the spec declares [status] for the operation, directly or as a range such as 4XX. */
+    fun declares(
+        path: String,
+        method: String,
+        status: Int,
+    ): Boolean {
+        val codes = responseCodes(path, method)
+        return status.toString() in codes || "${status / 100}XX" in codes || "default" in codes
+    }
 }

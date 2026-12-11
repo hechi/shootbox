@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package app.shootbox.adapters.outbound.persistence
+
+import org.jetbrains.exposed.v1.core.Table
+
+// These mirror db/migration. Flyway owns the schema, Exposed only reads and writes it.
+
+object Organizations : Table("organizations") {
+    val id = varchar("id", 36)
+    val name = varchar("name", 200)
+    val createdAt = long("created_at")
+    override val primaryKey = PrimaryKey(id)
+}
+
+object Users : Table("users") {
+    val id = varchar("id", 36)
+    val orgId = varchar("org_id", 36)
+    val email = varchar("email", 254)
+    val displayName = varchar("display_name", 100)
+    val passwordHash = varchar("password_hash", 255).nullable()
+    val role = varchar("role", 20)
+    val locale = varchar("locale", 10)
+    val disabled = bool("disabled")
+    val createdAt = long("created_at")
+    override val primaryKey = PrimaryKey(id)
+}
+
+object Sessions : Table("sessions") {
+    val tokenHash = varchar("token_hash", 64)
+    val userId = varchar("user_id", 36)
+    val createdAt = long("created_at")
+    val expiresAt = long("expires_at")
+    override val primaryKey = PrimaryKey(tokenHash)
+}
+
+object Shoots : Table("shoots") {
+    val id = varchar("id", 36)
+    val orgId = varchar("org_id", 36)
+    val name = varchar("name", 200)
+    val clientName = varchar("client_name", 200).nullable()
+    val mode = varchar("mode", 20)
+    val status = varchar("status", 20)
+    val coverAssetId = varchar("cover_asset_id", 36).nullable()
+    val tools = text("tools")
+    val tags = text("tags")
+    val createdAt = long("created_at")
+    val updatedAt = long("updated_at")
+    override val primaryKey = PrimaryKey(id)
+}
+
+object Assets : Table("assets") {
+    val id = varchar("id", 36)
+    val shootId = varchar("shoot_id", 36)
+    val kind = varchar("kind", 10)
+    val filename = varchar("filename", 255)
+    val state = varchar("state", 20)
+    val mimeType = varchar("mime_type", 100).nullable()
+    val size = long("size").nullable()
+    val width = integer("width").nullable()
+    val height = integer("height").nullable()
+    val durationMs = long("duration_ms").nullable()
+    val colorProfile = varchar("color_profile", 200).nullable()
+    val capturedAt = long("captured_at").nullable()
+    val currentRevision = integer("current_revision")
+    val createdAt = long("created_at")
+    override val primaryKey = PrimaryKey(id)
+}
+
+object ReviewStates : Table("review_states") {
+    val assetId = varchar("asset_id", 36)
+    val actorId = varchar("actor_id", 36)
+    val stars = integer("stars")
+    val label = varchar("label", 10).nullable()
+    val flag = varchar("flag", 10).nullable()
+    val liked = bool("liked")
+    val version = long("version")
+    val updatedAt = long("updated_at")
+    val updatedBy = varchar("updated_by", 100)
+    override val primaryKey = PrimaryKey(assetId, actorId)
+}
+
+object AuditLogs : Table("audit_log") {
+    val id = varchar("id", 36)
+    val orgId = varchar("org_id", 36)
+    val shootId = varchar("shoot_id", 36).nullable()
+    val actor = varchar("actor", 100)
+    val action = varchar("action", 60)
+    val data = text("data")
+    val at = long("at")
+    override val primaryKey = PrimaryKey(id)
+}

@@ -78,4 +78,5 @@ web:    pnpm install && pnpm lint && pnpm test   # not scaffolded yet
 stack:  docker compose -f deploy/docker-compose.yml up   # not scaffolded yet
 ```
 
-Server env: `SHOOTBOX_PORT` (default 8080), `SHOOTBOX_DATA_DIR` (default `data`).
+Server env (see `README.md` for the full list): `SHOOTBOX_PORT`, `SHOOTBOX_DATA_DIR`, `SHOOTBOX_DB_URL`, `SHOOTBOX_ADMIN_EMAIL`, `SHOOTBOX_ADMIN_PASSWORD`.
+Server tests start MariaDB and PostgreSQL containers, so Docker must be running.

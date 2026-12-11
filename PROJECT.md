@@ -116,9 +116,14 @@ None open. Answered 2026-12-11, see decisions log.
 - 2026-12-11: Review state (stars, label, flag, like) uses PUT set-semantics plus a version number. Integrations pull with `GET /reviews?since=` and push with `POST /reviews:apply` (conflicts returned, resolution `report`, `prefer-local`, `prefer-remote`). This differs from the brief's illustrative `POST /ratings`.
 - Open: `/metrics` is in the spec but not implemented. Auth and everything else in the spec is not implemented yet.
 
+- 2026-12-11: Step 2 built. Flyway V1 migration (portable SQL: UUID strings, epoch-millisecond BIGINT times, JSON as TEXT), Exposed repositories, argon2id (Bouncy Castle, 19 MiB, 2 passes), server sessions (token stored as SHA-256 hash, 14 days), in-memory login rate limit (5 per email, 30 per address per 15 min), audit log. Endpoints: `POST /auth/login`, `POST /auth/logout`, `GET /me`, shoots list/create/get/patch/delete (archive, `?purge=true` for owner and admin). Same repository and migration tests run on SQLite, MariaDB and PostgreSQL via Testcontainers. 150 server tests green.
+- 2026-12-11: Cookie sessions rely on SameSite=Lax plus an Origin vs Host check on state-changing requests. API keys, share sessions and 2FA are in the spec but not implemented yet. Users with the `client` role get 403 on `/shoots` until shoot memberships exist.
+- 2026-12-11: Every operation in `api/openapi.yaml` also declares `4XX`, so validation (422), rate limit (429) and bad-request (400) responses are covered by the contract tests.
+
 ## 9. Next steps
 
-1. Server: Flyway + Exposed on SQLite (users, orgs, shoots, assets, review state), then handlers one tag at a time, each with contract tests.
-2. Domain and ports, DB migrations (SQLite first, then MariaDB/PostgreSQL).
-3. CLI (pull/push), then web UI against the reference screens.
-4. Darktable Lua plugin later.
+1. API keys (`/api-keys`) and bearer auth, so the CLI can authenticate.
+2. Assets: upload flow, content-type checks, libvips renditions, storage port with local adapter.
+3. Review state endpoints (stars, label, flag, like), `reviews` pull and `reviews:apply`.
+4. Share links and guest sessions, comments and annotations.
+5. CLI (pull/push), then the web UI against the reference screens. Darktable Lua plugin later.

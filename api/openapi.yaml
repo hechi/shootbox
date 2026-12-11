@@ -118,6 +118,8 @@ paths:
             schema:
               $ref: "#/components/schemas/LoginRequest"
       responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
         "200":
           description: Signed in. Sets the `sb_session` cookie.
           content:
@@ -144,6 +146,8 @@ paths:
       operationId: getMe
       summary: Current user
       responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
         "200":
           description: The signed-in user.
           content:
@@ -183,6 +187,8 @@ paths:
             schema:
               $ref: "#/components/schemas/ApiKeyCreate"
       responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
         "201":
           description: Created. The secret is shown once.
           content:
@@ -199,6 +205,8 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ApiKeyId"
       responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
         "204":
           description: Revoked.
         "404":
@@ -246,6 +254,8 @@ paths:
             schema:
               $ref: "#/components/schemas/ShootCreate"
       responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
         "201":
           description: Created.
           content:
@@ -262,6 +272,8 @@ paths:
       operationId: getShoot
       summary: Get a shoot
       responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
         "200":
           description: The shoot.
           content:
@@ -281,6 +293,8 @@ paths:
             schema:
               $ref: "#/components/schemas/ShootUpdate"
       responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
         "200":
           description: Updated.
           content:
@@ -303,6 +317,8 @@ paths:
             type: boolean
             default: false
       responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
         "204":
           description: Archived or purged.
         "404":
@@ -340,6 +356,8 @@ paths:
             schema:
               $ref: "#/components/schemas/MemberInvite"
       responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
         "201":
           description: Invited.
           content:
@@ -454,6 +472,8 @@ paths:
             schema:
               $ref: "#/components/schemas/UploadInit"
       responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
         "201":
           description: Upload created.
           content:
@@ -472,6 +492,8 @@ paths:
       operationId: getUpload
       summary: Upload status (for resuming)
       responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
         "200":
           description: Status and received parts.
           content:
@@ -502,6 +524,8 @@ paths:
               type: string
               format: binary
       responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
         "200":
           description: Part stored.
           content:
@@ -527,6 +551,8 @@ paths:
       parameters:
         - $ref: "#/components/parameters/UploadId"
       responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
         "202":
           description: Accepted. Renditions are generated in the background.
           content:
@@ -545,6 +571,8 @@ paths:
       operationId: getAsset
       summary: Get an asset
       responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
         "200":
           description: The asset.
           content:
@@ -597,6 +625,8 @@ paths:
             type: integer
             minimum: 1
       responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
         "302":
           description: Redirect to a short-lived signed URL.
           headers:
@@ -889,6 +919,8 @@ paths:
             schema:
               $ref: "#/components/schemas/CommentCreate"
       responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
         "201":
           description: Created.
           content:
@@ -1065,6 +1097,8 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ShareToken"
       responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
         "200":
           description: Public link info. No asset data.
           content:
@@ -1091,6 +1125,8 @@ paths:
             schema:
               $ref: "#/components/schemas/ShareSessionRequest"
       responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
         "200":
           description: Session. Send `sessionToken` as `X-Share-Session`.
           content:
