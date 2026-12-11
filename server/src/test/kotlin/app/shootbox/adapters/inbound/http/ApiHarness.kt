@@ -10,6 +10,7 @@ import app.shootbox.adapters.outbound.persistence.ExposedJobQueue
 import app.shootbox.adapters.outbound.persistence.ExposedRenditionRepository
 import app.shootbox.adapters.outbound.persistence.ExposedReviewRepository
 import app.shootbox.adapters.outbound.persistence.ExposedSessionRepository
+import app.shootbox.adapters.outbound.persistence.ExposedShareRepository
 import app.shootbox.adapters.outbound.persistence.ExposedShootRepository
 import app.shootbox.adapters.outbound.persistence.ExposedUploadRepository
 import app.shootbox.adapters.outbound.persistence.ExposedUserRepository
@@ -23,10 +24,12 @@ import app.shootbox.application.ApiKeyService
 import app.shootbox.application.AssetService
 import app.shootbox.application.AuthService
 import app.shootbox.application.CheckHealth
+import app.shootbox.application.GuestService
 import app.shootbox.application.MediaAccess
 import app.shootbox.application.MediaProcessing
 import app.shootbox.application.MutableClock
 import app.shootbox.application.ReviewService
+import app.shootbox.application.ShareService
 import app.shootbox.application.ShootService
 import app.shootbox.application.UploadLimits
 import app.shootbox.application.UploadService
@@ -66,6 +69,13 @@ class ApiHarness : AutoCloseable {
     val users = ExposedUserRepository(persistence.db)
     private val sessions = ExposedSessionRepository(persistence.db)
     private val audit = ExposedAuditLog(persistence.db)
+    val shareLimiter =
+        InMemoryRateLimiter(
+            max = 3,
+            maxByPrefix = mapOf("share:ip:" to 100),
+            window = Duration.ofMinutes(15),
+            clock = clock,
+        )
     val limiter =
         InMemoryRateLimiter(
             max = 5,
@@ -76,6 +86,7 @@ class ApiHarness : AutoCloseable {
     private val shootRepo = ExposedShootRepository(persistence.db)
     private val assetRepo = ExposedAssetRepository(persistence.db)
     private val reviewRepo = ExposedReviewRepository(persistence.db)
+    private val shareRepo = ExposedShareRepository(persistence.db)
     private val uploadRepo = ExposedUploadRepository(persistence.db)
     val filesDir = Files.createTempDirectory("shootbox-files")
     val storage = LocalStorage(filesDir)
@@ -121,8 +132,10 @@ class ApiHarness : AutoCloseable {
                     limits = UploadLimits(partSize = PART_SIZE),
                 ),
             assets = AssetService(assetRepo, shootRepo, storage, audit, ids, clock, reviewRepo),
-            media = MediaAccess(assetRepo, renditionRepo, storage, signer, audit, ids, clock),
+            media = MediaAccess(assetRepo, shootRepo, renditionRepo, storage, signer, audit, ids, clock),
             reviews = ReviewService(reviewRepo, assetRepo, shootRepo, audit, ids, clock),
+            shares = ShareService(shareRepo, shootRepo, hasher, ids, audit, clock),
+            guests = GuestService(shareRepo, shootRepo, hasher, shareLimiter, ids, audit, clock),
             storage = storage,
             apiKeys = ApiKeyService(ExposedApiKeyRepository(persistence.db), users, shootRepo, audit, ids, clock),
             version = "test",
@@ -176,6 +189,8 @@ class ApiHarness : AutoCloseable {
             deps.assets,
             deps.media,
             deps.reviews,
+            deps.shares,
+            deps.guests,
             deps.storage,
             "test",
             deps.settings,

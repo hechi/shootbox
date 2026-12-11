@@ -142,13 +142,14 @@ class CountingIds : IdGenerator {
 
 class SimpleLimiter(
     private val max: Int,
+    private val maxByPrefix: Map<String, Int> = emptyMap(),
 ) : RateLimiter {
     private val counts = mutableMapOf<String, Int>()
 
     override fun tryAcquire(key: String): Boolean {
         val c = (counts[key] ?: 0) + 1
         counts[key] = c
-        return c <= max
+        return c <= (maxByPrefix.entries.firstOrNull { key.startsWith(it.key) }?.value ?: max)
     }
 
     override fun reset(key: String) {
@@ -284,18 +285,21 @@ class FakeAssets : AssetRepository {
         limit: Int,
     ) = AssetPage(rows.values.filter { it.shootId == shootId }.take(limit), null)
 
-    override fun counts(shootId: ShootId) =
-        AssetCounts(
-            rows.values.count {
-                it.shootId == shootId
-            },
-            0,
-            emptyMap(),
-            emptyMap(),
-            0,
-            0,
-            0,
-        )
+    override fun counts(
+        shootId: ShootId,
+        reviewActor: String,
+        readyOnly: Boolean,
+    ) = AssetCounts(
+        rows.values.count {
+            it.shootId == shootId
+        },
+        0,
+        emptyMap(),
+        emptyMap(),
+        0,
+        0,
+        0,
+    )
 
     override fun update(asset: Asset) {
         rows[asset.id] = asset
@@ -493,4 +497,40 @@ class FakeReviews(
                 (filter.flag == null || r.state.flag == filter.flag)
         }.sortedWith(compareBy({ it.updatedAt }, { it.assetId.value }))
         .map { ReviewDeltaRow(it, assets.rows.getValue(it.assetId).filename, assets.rows.getValue(it.assetId).sha256) }
+}
+
+class FakeShares : ShareRepository {
+    val links = linkedMapOf<String, ShareLink>()
+    val sessions = linkedMapOf<String, GuestSession>()
+
+    override fun create(link: ShareLink) {
+        links[link.id] = link
+    }
+
+    override fun find(id: String) = links[id]
+
+    override fun findByToken(token: String) = links.values.firstOrNull { it.token == token }
+
+    override fun listForShoot(shootId: ShootId) =
+        links.values
+            .filter {
+                it.shootId == shootId
+            }.sortedByDescending { it.createdAt }
+
+    override fun update(link: ShareLink) {
+        links[link.id] = link
+    }
+
+    override fun createSession(session: GuestSession) {
+        sessions[session.tokenHash] = session
+    }
+
+    override fun findSession(tokenHash: String) = sessions[tokenHash]
+
+    override fun deleteExpiredSessions(now: Instant) =
+        sessions.values
+            .filter {
+                !it.expiresAt.isAfter(now)
+            }.also { l -> l.forEach { sessions.remove(it.tokenHash) } }
+            .size
 }

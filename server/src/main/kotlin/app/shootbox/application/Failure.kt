@@ -10,6 +10,7 @@ enum class FailureKind {
     PAYLOAD_TOO_LARGE,
     UNSUPPORTED_MEDIA,
     TOO_MANY_REQUESTS,
+    GONE,
 }
 
 class AppException(
@@ -24,6 +25,8 @@ fun forbidden(code: String = "auth.forbidden"): Nothing = throw AppException(Fai
 fun notFound(code: String): Nothing = throw AppException(FailureKind.NOT_FOUND, code)
 
 fun tooManyRequests(code: String): Nothing = throw AppException(FailureKind.TOO_MANY_REQUESTS, code)
+
+fun gone(code: String): Nothing = throw AppException(FailureKind.GONE, code)
 
 fun conflict(code: String): Nothing = throw AppException(FailureKind.CONFLICT, code)
 

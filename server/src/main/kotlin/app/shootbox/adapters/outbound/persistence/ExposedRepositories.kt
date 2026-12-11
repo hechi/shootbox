@@ -292,6 +292,9 @@ class ExposedShootRepository(
         transaction(db) {
             val owned = Shoots.select(Shoots.id).where { (Shoots.id eq id.value) and (Shoots.orgId eq orgId.value) }
             val assets = Assets.select(Assets.id).where { Assets.shootId inSubQuery owned }
+            val links = ShareLinks.select(ShareLinks.id).where { ShareLinks.shootId inSubQuery owned }
+            ShareSessions.deleteWhere { shareId inSubQuery links }
+            ShareLinks.deleteWhere { shootId inSubQuery owned }
             ReviewStates.deleteWhere { assetId inSubQuery assets }
             Renditions.deleteWhere { assetId inSubQuery assets }
             Jobs.deleteWhere { assetId inSubQuery assets }
@@ -332,41 +335,6 @@ class ExposedShootRepository(
         const val ESCAPE = '!'
 
         fun escapeLike(s: String) = s.replace("!", "!!").replace("%", "!%").replace("_", "!_")
-
-        fun ReviewTools.toJson(): String =
-            JsonObject(
-                mapOf(
-                    "stars" to JsonPrimitive(stars),
-                    "colorLabels" to JsonPrimitive(colorLabels),
-                    "flags" to JsonPrimitive(flags),
-                    "likes" to JsonPrimitive(likes),
-                    "comments" to JsonPrimitive(comments),
-                    "annotations" to JsonPrimitive(annotations),
-                    "clientUploads" to JsonPrimitive(clientUploads),
-                    "downloads" to JsonPrimitive(downloads),
-                ),
-            ).toString()
-
-        /** Keys missing in old rows fall back to the defaults, so new tools can be added without a migration. */
-        fun toolsFromJson(text: String): ReviewTools {
-            val o = Json.parseToJsonElement(text).jsonObject
-            val d = ReviewTools()
-
-            fun b(
-                key: String,
-                default: Boolean,
-            ) = o[key]?.jsonPrimitive?.booleanOrNull ?: default
-            return ReviewTools(
-                stars = b("stars", d.stars),
-                colorLabels = b("colorLabels", d.colorLabels),
-                flags = b("flags", d.flags),
-                likes = b("likes", d.likes),
-                comments = b("comments", d.comments),
-                annotations = b("annotations", d.annotations),
-                clientUploads = b("clientUploads", d.clientUploads),
-                downloads = b("downloads", d.downloads),
-            )
-        }
     }
 }
 
@@ -452,4 +420,39 @@ class ExposedApiKeyRepository(
             lastUsedAt = this[ApiKeys.lastUsedAt]?.toInstant(),
             revokedAt = this[ApiKeys.revokedAt]?.toInstant(),
         )
+}
+
+internal fun ReviewTools.toJson(): String =
+    JsonObject(
+        mapOf(
+            "stars" to JsonPrimitive(stars),
+            "colorLabels" to JsonPrimitive(colorLabels),
+            "flags" to JsonPrimitive(flags),
+            "likes" to JsonPrimitive(likes),
+            "comments" to JsonPrimitive(comments),
+            "annotations" to JsonPrimitive(annotations),
+            "clientUploads" to JsonPrimitive(clientUploads),
+            "downloads" to JsonPrimitive(downloads),
+        ),
+    ).toString()
+
+/** Keys missing in old rows fall back to the defaults, so new tools can be added without a migration. */
+internal fun toolsFromJson(text: String): ReviewTools {
+    val o = Json.parseToJsonElement(text).jsonObject
+    val d = ReviewTools()
+
+    fun b(
+        key: String,
+        default: Boolean,
+    ) = o[key]?.jsonPrimitive?.booleanOrNull ?: default
+    return ReviewTools(
+        stars = b("stars", d.stars),
+        colorLabels = b("colorLabels", d.colorLabels),
+        flags = b("flags", d.flags),
+        likes = b("likes", d.likes),
+        comments = b("comments", d.comments),
+        annotations = b("annotations", d.annotations),
+        clientUploads = b("clientUploads", d.clientUploads),
+        downloads = b("downloads", d.downloads),
+    )
 }

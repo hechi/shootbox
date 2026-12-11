@@ -55,7 +55,7 @@ private fun Route.markRoutes(
 ) {
     for ((path, field) in listOf("rating" to "stars", "label" to "label", "flag" to "flag", "like" to "liked")) {
         put("/assets/{assetId}/$path") {
-            val p = authn.principal(call, writeScopes)
+            val p = authn.actor(call, writeScopes)
             val body = call.receive<JsonObject>()
             val errors = mutableListOf<FieldError>()
             val change = parseChange(body, "", errors, only = field)

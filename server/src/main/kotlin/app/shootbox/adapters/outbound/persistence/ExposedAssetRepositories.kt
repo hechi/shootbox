@@ -19,7 +19,6 @@ import app.shootbox.domain.ColorLabel
 import app.shootbox.domain.Flag
 import app.shootbox.domain.OrgId
 import app.shootbox.domain.ShootId
-import app.shootbox.domain.TEAM_ACTOR
 import org.jetbrains.exposed.v1.core.Case
 import org.jetbrains.exposed.v1.core.Coalesce
 import org.jetbrains.exposed.v1.core.ColumnSet
@@ -121,6 +120,7 @@ class ExposedAssetRepository(
         transaction(db) {
             val rank = rankOf(filter.sort)
             var where: Op<Boolean> = (Assets.shootId eq shootId.value) and reviewFilter(filter)
+            if (filter.readyOnly) where = where and (Assets.state eq "ready")
             filter.kind?.let { where = where and (Assets.kind eq it.name.lowercase()) }
             after?.let { where = where and keyset(filter.sort, rank, it) }
             val order: List<Pair<Expression<*>, SortOrder>> =
@@ -139,7 +139,7 @@ class ExposedAssetRepository(
                     else -> listOf(Assets.createdAt to SortOrder.DESC, Assets.id to SortOrder.DESC)
                 }
             val rows =
-                withTeamReview(Assets)
+                withReviewOf(Assets, filter.reviewActor)
                     .selectAll()
                     .where { where }
                     .orderBy(*order.toTypedArray())
@@ -150,10 +150,14 @@ class ExposedAssetRepository(
             AssetPage(page.map { it.toAsset() }, next)
         }
 
-    override fun counts(shootId: ShootId): AssetCounts =
+    override fun counts(
+        shootId: ShootId,
+        reviewActor: String,
+        readyOnly: Boolean,
+    ): AssetCounts =
         transaction(db) {
-            val inShoot = Assets.shootId eq shootId.value
-            val team = ReviewStates.actorId eq TEAM_ACTOR
+            val inShoot = (Assets.shootId eq shootId.value) and (if (readyOnly) Assets.state eq "ready" else Op.TRUE)
+            val team = ReviewStates.actorId eq reviewActor
 
             fun reviewed(extra: Op<Boolean>) =
                 Assets
@@ -185,8 +189,10 @@ class ExposedAssetRepository(
             )
         }
 
-    private fun withTeamReview(base: ColumnSet): Join =
-        base.join(ReviewStates, JoinType.LEFT, Assets.id, ReviewStates.assetId) { ReviewStates.actorId eq TEAM_ACTOR }
+    private fun withReviewOf(
+        base: ColumnSet,
+        actor: String,
+    ): Join = base.join(ReviewStates, JoinType.LEFT, Assets.id, ReviewStates.assetId) { ReviewStates.actorId eq actor }
 
     private fun reviewFilter(f: AssetFilter): Op<Boolean> {
         var op: Op<Boolean> = Op.TRUE

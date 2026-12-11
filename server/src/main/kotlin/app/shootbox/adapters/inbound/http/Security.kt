@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package app.shootbox.adapters.inbound.http
 
+import app.shootbox.application.Actor
 import app.shootbox.application.ApiKeyService
 import app.shootbox.application.AuthService
+import app.shootbox.application.GuestService
 import app.shootbox.application.Principal
 import app.shootbox.application.forbidden
 import app.shootbox.application.unauthorized
@@ -27,6 +29,8 @@ data class HttpSettings(
     val publicUrl: String? = null,
     val sessionMaxAgeSeconds: Int = SESSION_SECONDS,
 )
+
+const val SHARE_SESSION_HEADER = "X-Share-Session"
 
 private val safeMethods = setOf(HttpMethod.Get, HttpMethod.Head, HttpMethod.Options)
 
@@ -89,7 +93,27 @@ private fun withoutDefaultPort(host: String) = host.removeSuffix(":80").removeSu
 class Authn(
     private val auth: AuthService,
     private val keys: ApiKeyService,
+    private val guests: GuestService,
 ) {
+    /**
+     * For routes that guests may call too. A guest sends `X-Share-Session`. A bearer key wins over it, and it wins
+     * over the cookie. Routes that call [principal] never accept a guest.
+     */
+    fun actor(
+        call: ApplicationCall,
+        needs: Set<ApiScope>? = null,
+    ): Actor {
+        val token =
+            call.request
+                .header(SHARE_SESSION_HEADER)
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+        if (token != null && call.bearer() == null) {
+            return Actor.Guest(guests.authenticate(token) ?: unauthorized("share.session_invalid"))
+        }
+        return Actor.Staff(principal(call, needs))
+    }
+
     fun principal(
         call: ApplicationCall,
         needs: Set<ApiScope>? = null,

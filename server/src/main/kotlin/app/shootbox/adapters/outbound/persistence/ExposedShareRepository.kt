@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package app.shootbox.adapters.outbound.persistence
+
+import app.shootbox.application.GuestSession
+import app.shootbox.application.ShareLink
+import app.shootbox.application.ShareRepository
+import app.shootbox.domain.ShareRole
+import app.shootbox.domain.ShootId
+import org.jetbrains.exposed.v1.core.ResultRow
+import org.jetbrains.exposed.v1.core.SortOrder
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.lessEq
+import org.jetbrains.exposed.v1.jdbc.Database
+import org.jetbrains.exposed.v1.jdbc.deleteWhere
+import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.selectAll
+import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import org.jetbrains.exposed.v1.jdbc.update
+import java.time.Instant
+
+class ExposedShareRepository(
+    private val db: Database,
+) : ShareRepository {
+    override fun create(link: ShareLink) {
+        transaction(db) {
+            ShareLinks.insert {
+                it[id] = link.id
+                it[shootId] = link.shootId.value
+                it[token] = link.token
+                it[role] = link.role.name.lowercase()
+                it[permissions] = link.permissions.toJson()
+                it[passwordHash] = link.passwordHash
+                it[watermark] = link.watermark
+                it[useBranding] = link.useBranding
+                it[notify] = link.notifyOnActivity
+                it[expiresAt] = link.expiresAt?.toEpochMilli()
+                it[revokedAt] = link.revokedAt?.toEpochMilli()
+                it[createdAt] = link.createdAt.toEpochMilli()
+                it[createdBy] = link.createdBy
+            }
+        }
+    }
+
+    override fun find(id: String): ShareLink? =
+        transaction(db) {
+            ShareLinks
+                .selectAll()
+                .where { ShareLinks.id eq id }
+                .singleOrNull()
+                ?.toLink()
+        }
+
+    override fun findByToken(token: String): ShareLink? =
+        transaction(db) {
+            ShareLinks
+                .selectAll()
+                .where { ShareLinks.token eq token }
+                .singleOrNull()
+                ?.toLink()
+        }
+
+    override fun listForShoot(shootId: ShootId): List<ShareLink> =
+        transaction(db) {
+            ShareLinks
+                .selectAll()
+                .where { ShareLinks.shootId eq shootId.value }
+                .orderBy(ShareLinks.createdAt to SortOrder.DESC, ShareLinks.id to SortOrder.DESC)
+                .map { it.toLink() }
+        }
+
+    override fun update(link: ShareLink) {
+        transaction(db) {
+            ShareLinks.update({ ShareLinks.id eq link.id }) {
+                it[permissions] = link.permissions.toJson()
+                it[passwordHash] = link.passwordHash
+                it[watermark] = link.watermark
+                it[useBranding] = link.useBranding
+                it[notify] = link.notifyOnActivity
+                it[expiresAt] = link.expiresAt?.toEpochMilli()
+                it[revokedAt] = link.revokedAt?.toEpochMilli()
+            }
+        }
+    }
+
+    override fun createSession(session: GuestSession) {
+        transaction(db) {
+            ShareSessions.insert {
+                it[id] = session.id
+                it[shareId] = session.shareId
+                it[tokenHash] = session.tokenHash
+                it[displayName] = session.displayName
+                it[createdAt] = session.createdAt.toEpochMilli()
+                it[expiresAt] = session.expiresAt.toEpochMilli()
+            }
+        }
+    }
+
+    override fun findSession(tokenHash: String): GuestSession? =
+        transaction(db) {
+            ShareSessions
+                .selectAll()
+                .where { ShareSessions.tokenHash eq tokenHash }
+                .singleOrNull()
+                ?.let {
+                    GuestSession(
+                        it[ShareSessions.id],
+                        it[ShareSessions.shareId],
+                        it[ShareSessions.tokenHash],
+                        it[ShareSessions.displayName],
+                        Instant.ofEpochMilli(it[ShareSessions.createdAt]),
+                        Instant.ofEpochMilli(it[ShareSessions.expiresAt]),
+                    )
+                }
+        }
+
+    override fun deleteExpiredSessions(now: Instant): Int =
+        transaction(db) { ShareSessions.deleteWhere { expiresAt lessEq now.toEpochMilli() } }
+
+    private fun ResultRow.toLink() =
+        ShareLink(
+            id = this[ShareLinks.id],
+            shootId = ShootId(this[ShareLinks.shootId]),
+            token = this[ShareLinks.token],
+            role = ShareRole.valueOf(this[ShareLinks.role].uppercase()),
+            permissions = toolsFromJson(this[ShareLinks.permissions]),
+            passwordHash = this[ShareLinks.passwordHash],
+            watermark = this[ShareLinks.watermark],
+            useBranding = this[ShareLinks.useBranding],
+            notifyOnActivity = this[ShareLinks.notify],
+            expiresAt = this[ShareLinks.expiresAt]?.let(Instant::ofEpochMilli),
+            revokedAt = this[ShareLinks.revokedAt]?.let(Instant::ofEpochMilli),
+            createdAt = Instant.ofEpochMilli(this[ShareLinks.createdAt]),
+            createdBy = this[ShareLinks.createdBy],
+        )
+}

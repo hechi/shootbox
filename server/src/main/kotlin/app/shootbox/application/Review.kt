@@ -7,10 +7,12 @@ import app.shootbox.domain.AssetId
 import app.shootbox.domain.ColorLabel
 import app.shootbox.domain.FieldError
 import app.shootbox.domain.Flag
+import app.shootbox.domain.Optional
 import app.shootbox.domain.Policy
 import app.shootbox.domain.Resolution
 import app.shootbox.domain.ReviewChange
 import app.shootbox.domain.ReviewState
+import app.shootbox.domain.ReviewTools
 import app.shootbox.domain.ShootId
 import app.shootbox.domain.TEAM_ACTOR
 import app.shootbox.domain.ValidationException
@@ -106,6 +108,8 @@ class ReviewService(
     private val ids: IdGenerator,
     private val clock: Clock,
 ) {
+    private val gate = AccessGate(assets, shoots)
+
     private fun now() = clock.instant().truncatedTo(ChronoUnit.MILLIS)
 
     private fun requireWrite(p: Principal) {
@@ -120,30 +124,51 @@ class ReviewService(
         shoots.find(p.user.orgId, shootId) ?: notFound("shoot.not_found")
     }
 
-    private fun visibleAsset(
-        p: Principal,
-        id: AssetId,
-    ): Asset {
-        val a = assets.findForOrg(p.user.orgId, id) ?: notFound("asset.not_found")
-        if (!p.allowsShoot(a.shootId)) notFound("asset.not_found")
-        return a
-    }
-
-    /** Sets part of the review state, whatever its current version. Setting the same value again changes nothing. */
     fun set(
         p: Principal,
         assetId: AssetId,
         change: ReviewChange,
+    ): ReviewRecord = set(Actor.Staff(p), assetId, change)
+
+    /**
+     * Sets part of the review state, whatever its current version. Setting the same value again changes nothing.
+     * Staff write the shared team state. A guest writes their own, and only with the tools their link allows.
+     */
+    fun set(
+        actor: Actor,
+        assetId: AssetId,
+        change: ReviewChange,
     ): ReviewRecord {
-        requireWrite(p)
-        val asset = visibleAsset(p, assetId)
-        val result = write(p, asset, ReviewChangeRequest(asset.id, Long.MAX_VALUE, change), Resolution.REPORT)
+        if (actor is Actor.Staff) requireWrite(actor.principal)
+        val (asset, access) = gate.asset(actor, assetId)
+        access.guest?.let { requireTools(it.tools, change) }
+        val result = write(access, asset, ReviewChangeRequest(asset.id, Long.MAX_VALUE, change), Resolution.REPORT)
         val done = result as Written.Done
-        val record = done.record
         if (done.changed) {
-            record(p, asset, "review.changed", mapOf("version" to record.state.version.toString()))
+            record(
+                access,
+                asset,
+                "review.changed",
+                mapOf(
+                    "version" to
+                        done.record.state.version
+                            .toString(),
+                ),
+            )
         }
-        return record
+        return done.record
+    }
+
+    private fun requireTools(
+        tools: ReviewTools,
+        change: ReviewChange,
+    ) {
+        val allowed =
+            (change.stars == null || tools.stars) &&
+                (change.label is Optional.Unchanged || tools.colorLabels) &&
+                (change.flag is Optional.Unchanged || tools.flags) &&
+                (change.liked == null || tools.likes)
+        if (!allowed) forbidden("share.tool_disabled")
     }
 
     fun pull(
@@ -168,11 +193,12 @@ class ReviewService(
         requireWrite(p)
         requireShoot(p, shootId)
         val byId = validate(shootId, changes)
+        val staff = Access(p.user.orgId, p.actor, TEAM_ACTOR, null)
         val applied = mutableListOf<ReviewRecord>()
         val conflicts = mutableListOf<ReviewConflict>()
         var changed = 0
         for (request in changes) {
-            when (val r = write(p, byId.getValue(request.assetId), request, resolution)) {
+            when (val r = write(staff, byId.getValue(request.assetId), request, resolution)) {
                 is Written.Done -> {
                     applied += r.record
                     if (r.changed) changed++
@@ -241,20 +267,20 @@ class ReviewService(
 
     /** Decides with the domain rules and stores with a compare-and-set. If another writer is faster, decide again. */
     private fun write(
-        p: Principal,
+        access: Access,
         asset: Asset,
         request: ReviewChangeRequest,
         resolution: Resolution,
     ): Written {
         repeat(MAX_ATTEMPTS) {
-            val stored = reviews.find(asset.id, TEAM_ACTOR)
+            val stored = reviews.find(asset.id, access.reviewActor)
             val current = stored?.state ?: ReviewState()
             when (val r = current.apply(request.change, request.baseVersion, resolution)) {
                 is ApplyResult.Conflict -> return Written.Stale(stored ?: ReviewRecord(asset.id, current))
                 is ApplyResult.Applied -> {
                     if (r.state == current) return Written.Done(stored ?: ReviewRecord(asset.id, current), false)
-                    val record = ReviewRecord(asset.id, r.state, now(), p.actor)
-                    if (reviews.save(TEAM_ACTOR, record, current.version)) return Written.Done(record, true)
+                    val record = ReviewRecord(asset.id, r.state, now(), access.name)
+                    if (reviews.save(access.reviewActor, record, current.version)) return Written.Done(record, true)
                 }
             }
         }
@@ -262,16 +288,16 @@ class ReviewService(
     }
 
     private fun record(
-        p: Principal,
+        access: Access,
         asset: Asset,
         action: String,
         data: Map<String, String>,
     ) = audit.record(
         AuditEntry(
             ids.newId(),
-            p.user.orgId,
+            access.orgId,
             asset.shootId,
-            p.actor,
+            access.name,
             action,
             data + ("asset" to asset.filename),
             now(),

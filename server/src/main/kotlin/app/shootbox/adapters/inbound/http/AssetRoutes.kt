@@ -55,7 +55,7 @@ fun Route.assetRoutes(
     assets: AssetService,
 ) {
     get("/shoots/{shootId}/assets") {
-        val p = authn.principal(call)
+        val p = authn.actor(call)
         val q = call.request.queryParameters
         val limit =
             q["limit"]?.let {
@@ -128,7 +128,7 @@ private fun Route.assetItemRoutes(
     assets: AssetService,
 ) {
     get("/assets/{assetId}") {
-        val p = authn.principal(call)
+        val p = authn.actor(call)
         call.respond(assets.view(p, AssetId(uuidOr404(call.parameters["assetId"], "asset.not_found"))).toDto())
     }
     delete("/assets/{assetId}") {

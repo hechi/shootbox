@@ -94,6 +94,10 @@ data class AssetFilter(
     val flag: Flag? = null,
     val liked: Boolean? = null,
     val hasComments: Boolean? = null,
+    /** Whose review marks the filters and sorts look at. */
+    val reviewActor: String = TEAM_ACTOR,
+    /** Guests only see assets that are ready. */
+    val readyOnly: Boolean = false,
 )
 
 /** NAME is A to Z. DATE is newest first. STARS and LIKES put the most rated and the liked assets first. */
@@ -133,7 +137,11 @@ interface AssetRepository {
         limit: Int,
     ): AssetPage
 
-    fun counts(shootId: ShootId): AssetCounts
+    fun counts(
+        shootId: ShootId,
+        reviewActor: String = TEAM_ACTOR,
+        readyOnly: Boolean = false,
+    ): AssetCounts
 
     fun update(asset: Asset)
 
@@ -445,6 +453,8 @@ class AssetService(
     private val clock: Clock,
     private val reviews: ReviewRepository,
 ) {
+    private val gate = AccessGate(assets, shoots)
+
     private fun now() = clock.instant().truncatedTo(ChronoUnit.MILLIS)
 
     fun list(
@@ -453,33 +463,43 @@ class AssetService(
         filter: AssetFilter,
         after: AssetPageKey?,
         limit: Int,
+    ): AssetListing = list(Actor.Staff(p), shootId, filter, after, limit)
+
+    fun list(
+        actor: Actor,
+        shootId: ShootId,
+        filter: AssetFilter,
+        after: AssetPageKey?,
+        limit: Int,
     ): AssetListing {
-        if (!Policy.canViewShoots(p.user.role)) forbidden()
-        if (!p.allowsShoot(shootId)) notFound("shoot.not_found")
-        shoots.find(p.user.orgId, shootId) ?: notFound("shoot.not_found")
-        val page = assets.list(shootId, filter, after, limit.coerceIn(1, MAX_LIMIT))
-        val marks = reviews.findMany(page.items.map { it.id }, TEAM_ACTOR)
+        val access = gate.shoot(actor, shootId)
+        val scoped = filter.copy(reviewActor = access.reviewActor, readyOnly = access.guest != null)
+        val page = assets.list(shootId, scoped, after, limit.coerceIn(1, MAX_LIMIT))
+        val marks = reviews.findMany(page.items.map { it.id }, access.reviewActor)
         return AssetListing(
             page.items.map { AssetView(it, marks[it.id]) },
             page.next,
-            if (after == null) assets.counts(shootId) else null,
+            if (after == null) assets.counts(shootId, access.reviewActor, access.guest != null) else null,
         )
     }
 
     fun get(
         p: Principal,
         id: AssetId,
-    ): Asset {
-        if (!Policy.canViewShoots(p.user.role)) forbidden()
-        val a = assets.findForOrg(p.user.orgId, id) ?: notFound("asset.not_found")
-        if (!p.allowsShoot(a.shootId)) notFound("asset.not_found")
-        return a
-    }
+    ): Asset = gate.asset(Actor.Staff(p), id).first
 
     fun view(
         p: Principal,
         id: AssetId,
-    ): AssetView = get(p, id).let { AssetView(it, reviews.find(it.id, TEAM_ACTOR)) }
+    ): AssetView = view(Actor.Staff(p), id)
+
+    fun view(
+        actor: Actor,
+        id: AssetId,
+    ): AssetView {
+        val (asset, access) = gate.asset(actor, id)
+        return AssetView(asset, reviews.find(asset.id, access.reviewActor))
+    }
 
     fun delete(
         p: Principal,

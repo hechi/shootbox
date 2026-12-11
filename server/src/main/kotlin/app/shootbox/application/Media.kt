@@ -4,7 +4,6 @@ package app.shootbox.application
 import app.shootbox.domain.Asset
 import app.shootbox.domain.AssetId
 import app.shootbox.domain.AssetState
-import app.shootbox.domain.Policy
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -221,6 +220,7 @@ data class MediaFile(
 
 class MediaAccess(
     private val assets: AssetRepository,
+    private val shoots: ShootRepository,
     private val renditions: RenditionRepository,
     private val storage: ObjectStorage,
     private val signer: UrlSigner,
@@ -229,6 +229,8 @@ class MediaAccess(
     private val clock: Clock,
     private val linkLifetime: Duration = Duration.ofMinutes(LINK_MINUTES),
 ) {
+    private val gate = AccessGate(assets, shoots)
+
     private fun now() = clock.instant().truncatedTo(ChronoUnit.MILLIS)
 
     private fun payload(
@@ -247,47 +249,45 @@ class MediaAccess(
         return SignedRef(assetId, kind, revision, exp, signer.sign(payload(assetId, kind, revision, exp)))
     }
 
-    private fun visibleAsset(
-        p: Principal,
-        id: AssetId,
-    ): Asset {
-        if (!Policy.canViewShoots(p.user.role)) forbidden()
-        val a = assets.findForOrg(p.user.orgId, id) ?: notFound("asset.not_found")
-        if (!p.allowsShoot(a.shootId)) notFound("asset.not_found")
-        return a
-    }
-
     fun list(
         p: Principal,
         id: AssetId,
+    ): List<RenditionLink> = list(Actor.Staff(p), id)
+
+    fun list(
+        actor: Actor,
+        id: AssetId,
     ): List<RenditionLink> {
-        val a = visibleAsset(p, id)
+        val (a, _) = gate.asset(actor, id)
         return renditions
-            .list(
-                a.id,
-                a.currentRevision,
-            ).map { RenditionLink(it, ref(a.id, it.kind.wire, a.currentRevision)) }
+            .list(a.id, a.currentRevision)
+            .map { RenditionLink(it, ref(a.id, it.kind.wire, a.currentRevision)) }
     }
 
-    /** A signed link to the original. Writing the audit entry here records who asked for the file. */
     fun download(
         p: Principal,
         id: AssetId,
         revision: Int?,
+    ): SignedRef = download(Actor.Staff(p), id, revision)
+
+    /** A signed link to the original. Writing the audit entry here records who asked for the file. */
+    fun download(
+        actor: Actor,
+        id: AssetId,
+        revision: Int?,
     ): SignedRef {
-        val a = visibleAsset(p, id)
+        val (a, access) = gate.asset(actor, id)
+        if (access.guest != null && !access.guest.tools.downloads) forbidden("share.downloads_disabled")
         if (revision != null && revision != a.currentRevision) notFound("revision.not_found")
         if (a.originalKey == null || a.state == AssetState.UPLOADING) notFound("asset.not_ready")
         audit.record(
             AuditEntry(
                 ids.newId(),
-                p.user.orgId,
+                access.orgId,
                 a.shootId,
-                p.actor,
+                access.name,
                 "asset.downloaded",
-                mapOf(
-                    "filename" to a.filename,
-                ),
+                mapOf("filename" to a.filename),
                 now(),
             ),
         )

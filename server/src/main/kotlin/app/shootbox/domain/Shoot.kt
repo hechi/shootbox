@@ -114,3 +114,16 @@ object Policy {
 
     fun canViewShoots(role: Role) = role != Role.CLIENT
 }
+
+/** What both [this] and [other] allow. A link can only narrow what the shoot allows. */
+fun ReviewTools.limitedBy(other: ReviewTools) =
+    ReviewTools(
+        stars = stars && other.stars,
+        colorLabels = colorLabels && other.colorLabels,
+        flags = flags && other.flags,
+        likes = likes && other.likes,
+        comments = comments && other.comments,
+        annotations = annotations && other.annotations,
+        clientUploads = clientUploads && other.clientUploads,
+        downloads = downloads && other.downloads,
+    )

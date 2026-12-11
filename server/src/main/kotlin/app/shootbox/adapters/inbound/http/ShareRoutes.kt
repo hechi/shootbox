@@ -1,0 +1,261 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package app.shootbox.adapters.inbound.http
+
+import app.shootbox.application.Change
+import app.shootbox.application.GuestService
+import app.shootbox.application.ShareCreate
+import app.shootbox.application.ShareLink
+import app.shootbox.application.ShareService
+import app.shootbox.application.ShareUpdate
+import app.shootbox.domain.FieldError
+import app.shootbox.domain.ReviewToolsPatch
+import app.shootbox.domain.ShareRole
+import app.shootbox.domain.ShootId
+import app.shootbox.domain.ValidationException
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.ApplicationCall
+import io.ktor.server.request.receive
+import io.ktor.server.response.header
+import io.ktor.server.response.respond
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.delete
+import io.ktor.server.routing.get
+import io.ktor.server.routing.patch
+import io.ktor.server.routing.post
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import java.time.Instant
+import java.time.format.DateTimeParseException
+
+/** The page a person with a link opens. The web app serves it. */
+private fun ShareLink.url(base: String) = "$base/s/$token"
+
+@Serializable
+data class ShareLinkDto(
+    val id: String,
+    val shootId: String,
+    val role: String,
+    val url: String,
+    val permissions: ReviewToolsDto,
+    val passwordProtected: Boolean,
+    val watermark: Boolean,
+    val useBranding: Boolean,
+    val notifyOnActivity: Boolean,
+    val expiresAt: String? = null,
+    val revokedAt: String? = null,
+    val createdAt: String,
+)
+
+private fun ShareLink.toDto(base: String) =
+    ShareLinkDto(
+        id,
+        shootId.value,
+        role.name.lowercase(),
+        url(base),
+        permissions.toDto(),
+        passwordHash != null,
+        watermark,
+        useBranding,
+        notifyOnActivity,
+        expiresAt?.toString(),
+        revokedAt?.toString(),
+        createdAt.toString(),
+    )
+
+@Serializable
+data class SharePublicDto(
+    val shootName: String,
+    val mode: String,
+    val passwordRequired: Boolean,
+    val guestsMayRegister: Boolean,
+    val theme: String,
+)
+
+@Serializable
+data class ShareSessionDto(
+    val sessionToken: String,
+    val shootId: String,
+    val role: String,
+    val permissions: ReviewToolsDto,
+    val expiresAt: String,
+    val displayName: String,
+)
+
+fun Route.shareRoutes(
+    authn: Authn,
+    shares: ShareService,
+    guests: GuestService,
+    settings: HttpSettings,
+) {
+    get("/shoots/{shootId}/shares") {
+        val p = authn.principal(call)
+        val base = call.baseUrl(settings)
+        val items = shares.list(p, ShootId(uuidOr404(call.parameters["shootId"], "shoot.not_found")))
+        call.response.header("Cache-Control", "no-store")
+        call.respond(mapOf("items" to items.map { it.toDto(base) }))
+    }
+    post("/shoots/{shootId}/shares") {
+        val p = authn.principal(call)
+        val input = parseCreate(call.receive<JsonObject>())
+        val link = shares.create(p, ShootId(uuidOr404(call.parameters["shootId"], "shoot.not_found")), input)
+        call.respond(HttpStatusCode.Created, link.toDto(call.baseUrl(settings)))
+    }
+    patch("/shares/{shareId}") {
+        val p = authn.principal(call)
+        val update = parseUpdate(call.receive<JsonObject>())
+        val link = shares.update(p, uuidOr404(call.parameters["shareId"], "share.not_found"), update)
+        call.respond(link.toDto(call.baseUrl(settings)))
+    }
+    delete("/shares/{shareId}") {
+        val p = authn.principal(call)
+        shares.revoke(p, uuidOr404(call.parameters["shareId"], "share.not_found"))
+        call.respond(HttpStatusCode.NoContent)
+    }
+    publicShareRoutes(guests, settings)
+}
+
+private fun Route.publicShareRoutes(
+    guests: GuestService,
+    settings: HttpSettings,
+) {
+    get("/share/{token}") {
+        val info = guests.publicInfo(call.token(), call.remoteAddress(settings))
+        call.response.header("Cache-Control", "no-store")
+        call.respond(SharePublicDto(info.shootName, info.mode.name.lowercase(), info.passwordRequired, false, "dark"))
+    }
+    post("/share/{token}/session") {
+        val body = call.receive<JsonObject>()
+        val name = (body["displayName"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        val password =
+            when (val el = body["password"]) {
+                null, JsonNull -> null
+                is JsonPrimitive -> el.takeIf { it.isString }?.content ?: invalid("password", "share.password.invalid")
+                else -> invalid("password", "share.password.invalid")
+            }
+        val r = guests.openSession(call.token(), call.remoteAddress(settings), name, password)
+        call.response.header("Cache-Control", "no-store")
+        call.respond(
+            ShareSessionDto(
+                r.token,
+                r.principal.shootId.value,
+                r.principal.role.name
+                    .lowercase(),
+                r.principal.tools.toDto(),
+                r.session.expiresAt.toString(),
+                r.session.displayName,
+            ),
+        )
+    }
+}
+
+private fun ApplicationCall.token() = parameters["token"].orEmpty().take(MAX_TOKEN)
+
+private const val MAX_TOKEN = 128
+
+private fun invalid(
+    field: String,
+    code: String,
+): Nothing = throw ValidationException(listOf(FieldError(field, code)))
+
+private fun JsonObject.string(
+    name: String,
+    errors: MutableList<FieldError>,
+): String? =
+    (this[name] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        ?: if (this[name] == null ||
+            this[name] == JsonNull
+        ) {
+            null
+        } else {
+            null.also { errors += FieldError(name, "share.$name.invalid") }
+        }
+
+private fun JsonObject.bool(
+    name: String,
+    errors: MutableList<FieldError>,
+): Boolean? =
+    (this[name] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
+        ?: if (this[name] == null) null else null.also { errors += FieldError(name, "share.$name.invalid") }
+
+private fun parseInstant(
+    el: JsonElement,
+    errors: MutableList<FieldError>,
+): Instant? =
+    (el as? JsonPrimitive)?.takeIf { it.isString }?.let {
+        try {
+            Instant.parse(it.content)
+        } catch (_: DateTimeParseException) {
+            null
+        }
+    } ?: null.also { errors += FieldError("expiresAt", "share.expires_at.invalid") }
+
+private fun JsonObject.tools(errors: MutableList<FieldError>): ReviewToolsPatch? {
+    val el = this["permissions"] ?: return null
+    val o = el as? JsonObject ?: return null.also { errors += FieldError("permissions", "share.permissions.invalid") }
+    val sub = mutableListOf<FieldError>()
+    val patch =
+        ReviewToolsPatch(
+            o.bool("stars", sub),
+            o.bool("colorLabels", sub),
+            o.bool("flags", sub),
+            o.bool("likes", sub),
+            o.bool("comments", sub),
+            o.bool("annotations", sub),
+            o.bool("clientUploads", sub),
+            o.bool("downloads", sub),
+        )
+    errors += sub.map { FieldError("permissions.${it.field}", it.code) }
+    return patch
+}
+
+private fun parseCreate(body: JsonObject): ShareCreate {
+    val errors = mutableListOf<FieldError>()
+    val role =
+        when (body.string("role", errors)) {
+            null -> null
+            "collaborator" -> ShareRole.COLLABORATOR
+            "client" -> ShareRole.CLIENT
+            else -> null.also { errors += FieldError("role", "share.role.invalid") }
+        }
+    val expires = body["expiresAt"]?.takeIf { it != JsonNull }?.let { parseInstant(it, errors) }
+    val input =
+        ShareCreate(
+            role,
+            body.tools(errors),
+            body.string("password", errors),
+            body.bool("watermark", errors),
+            body.bool("useBranding", errors),
+            body.bool("notifyOnActivity", errors),
+            expires,
+        )
+    if (errors.isNotEmpty()) throw ValidationException(errors)
+    return input
+}
+
+private fun parseUpdate(body: JsonObject): ShareUpdate {
+    val errors = mutableListOf<FieldError>()
+    val password =
+        if ("password" in body) Change.Value(body.string("password", errors)) else Change.Absent
+    val expires =
+        when (val el = body["expiresAt"]) {
+            null -> Change.Absent
+            JsonNull -> Change.Value<Instant>(null)
+            else -> Change.Value(parseInstant(el, errors))
+        }
+    val update =
+        ShareUpdate(
+            permissions = body.tools(errors),
+            password = password,
+            watermark = body.bool("watermark", errors),
+            useBranding = body.bool("useBranding", errors),
+            notifyOnActivity = body.bool("notifyOnActivity", errors),
+            expiresAt = expires,
+            revoked = body.bool("revoked", errors),
+        )
+    if (errors.isNotEmpty()) throw ValidationException(errors)
+    return update
+}

@@ -66,7 +66,7 @@ fun Route.mediaRoutes(
     settings: HttpSettings,
 ) {
     get("/assets/{assetId}/renditions") {
-        val p = authn.principal(call)
+        val p = authn.actor(call)
         val base = call.baseUrl(settings)
         val items =
             media.list(p, assetIdOr404(call.parameters["assetId"])).map {
@@ -83,7 +83,7 @@ fun Route.mediaRoutes(
         call.respond(RenditionListDto(items))
     }
     get("/assets/{assetId}/download") {
-        val p = authn.principal(call)
+        val p = authn.actor(call)
         val revision =
             call.request.queryParameters["revision"]?.let {
                 it.toIntOrNull()?.takeIf { n -> n >= 1 }

@@ -11,6 +11,7 @@ info:
     - Web UI: session cookie `sb_session`.
     - CLI and plugins: API key as `Authorization: Bearer sbk_...`.
     - Clients with a link: `X-Share-Session` header, obtained from `POST /share/{token}/session`.
+      A guest sees only the shoot of the link and only assets that are ready. They may use the review tools and downloads the link allows, never more than the shoot allows. A guest cannot pull or push reviews and cannot use staff endpoints.
 
     Review state (stars, color label, flag, like) is set per actor and asset with PUT. Setting the same value twice is a no-op.
     Integrations pull deltas with `GET /shoots/{shootId}/reviews?since=` and push with `POST /shoots/{shootId}/reviews:apply`.
@@ -413,6 +414,10 @@ paths:
     get:
       tags: [Assets]
       operationId: listAssets
+      security:
+        - sessionCookie: []
+        - apiKey: []
+        - shareSession: []
       summary: List assets with review filters
       description: |
         Review filters and the `stars` and `likes` sorts use the team review state, the one editors sync with. `stars` and `likes` put the most rated or liked assets first, then by name. Assets nobody has marked count as 0 stars and not liked.
@@ -571,6 +576,10 @@ paths:
     get:
       tags: [Assets]
       operationId: getAsset
+      security:
+        - sessionCookie: []
+        - apiKey: []
+        - shareSession: []
       summary: Get an asset
       responses:
         "4XX":
@@ -596,6 +605,10 @@ paths:
     get:
       tags: [Assets]
       operationId: listRenditions
+      security:
+        - sessionCookie: []
+        - apiKey: []
+        - shareSession: []
       summary: Renditions of an asset
       parameters:
         - $ref: "#/components/parameters/AssetId"
@@ -618,6 +631,10 @@ paths:
     get:
       tags: [Delivery]
       operationId: downloadAsset
+      security:
+        - sessionCookie: []
+        - apiKey: []
+        - shareSession: []
       summary: Signed download of the original or a revision
       parameters:
         - $ref: "#/components/parameters/AssetId"
@@ -805,6 +822,10 @@ paths:
     put:
       tags: [Review]
       operationId: setRating
+      security:
+        - sessionCookie: []
+        - apiKey: []
+        - shareSession: []
       summary: Set the star rating (0 clears it)
       parameters:
         - $ref: "#/components/parameters/AssetId"
@@ -829,6 +850,10 @@ paths:
     put:
       tags: [Review]
       operationId: setLabel
+      security:
+        - sessionCookie: []
+        - apiKey: []
+        - shareSession: []
       summary: Set the color label (null clears it)
       parameters:
         - $ref: "#/components/parameters/AssetId"
@@ -853,6 +878,10 @@ paths:
     put:
       tags: [Review]
       operationId: setFlag
+      security:
+        - sessionCookie: []
+        - apiKey: []
+        - shareSession: []
       summary: Set the flag (null clears it)
       parameters:
         - $ref: "#/components/parameters/AssetId"
@@ -877,6 +906,10 @@ paths:
     put:
       tags: [Review]
       operationId: setLike
+      security:
+        - sessionCookie: []
+        - apiKey: []
+        - shareSession: []
       summary: Like or unlike
       parameters:
         - $ref: "#/components/parameters/AssetId"
@@ -2417,6 +2450,9 @@ components:
       properties:
         sessionToken:
           type: string
+        displayName:
+          type: string
+          description: The name the guest gave. It shows next to their marks and comments.
         shootId:
           $ref: "#/components/schemas/Id"
         role:

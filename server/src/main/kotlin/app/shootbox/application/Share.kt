@@ -1,0 +1,379 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+package app.shootbox.application
+
+import app.shootbox.domain.FieldError
+import app.shootbox.domain.Policy
+import app.shootbox.domain.ReviewTools
+import app.shootbox.domain.ReviewToolsPatch
+import app.shootbox.domain.ShareRole
+import app.shootbox.domain.Shoot
+import app.shootbox.domain.ShootId
+import app.shootbox.domain.ShootMode
+import app.shootbox.domain.ShootStatus
+import app.shootbox.domain.ValidationException
+import app.shootbox.domain.limitedBy
+import app.shootbox.domain.merge
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.temporal.ChronoUnit
+
+data class ShareLink(
+    val id: String,
+    val shootId: ShootId,
+    /** The secret in the link. It is stored as is, so the owner can copy the link again. */
+    val token: String,
+    val role: ShareRole,
+    val permissions: ReviewTools,
+    val passwordHash: String?,
+    val watermark: Boolean,
+    val useBranding: Boolean,
+    val notifyOnActivity: Boolean,
+    val expiresAt: Instant?,
+    val revokedAt: Instant?,
+    val createdAt: Instant,
+    val createdBy: String,
+)
+
+data class GuestSession(
+    val id: String,
+    val shareId: String,
+    val tokenHash: String,
+    val displayName: String,
+    val createdAt: Instant,
+    val expiresAt: Instant,
+)
+
+interface ShareRepository {
+    fun create(link: ShareLink)
+
+    fun find(id: String): ShareLink?
+
+    fun findByToken(token: String): ShareLink?
+
+    fun listForShoot(shootId: ShootId): List<ShareLink>
+
+    fun update(link: ShareLink)
+
+    fun createSession(session: GuestSession)
+
+    fun findSession(tokenHash: String): GuestSession?
+
+    fun deleteExpiredSessions(now: Instant): Int
+}
+
+data class ShareCreate(
+    val role: ShareRole?,
+    val permissions: ReviewToolsPatch?,
+    val password: String?,
+    val watermark: Boolean?,
+    val useBranding: Boolean?,
+    val notifyOnActivity: Boolean?,
+    val expiresAt: Instant?,
+)
+
+/** A field the caller sent explicitly. [Absent] leaves it alone, [Value] with null clears it. */
+sealed interface Change<out T> {
+    data object Absent : Change<Nothing>
+
+    data class Value<T>(
+        val value: T?,
+    ) : Change<T>
+}
+
+data class ShareUpdate(
+    val permissions: ReviewToolsPatch? = null,
+    val password: Change<String> = Change.Absent,
+    val watermark: Boolean? = null,
+    val useBranding: Boolean? = null,
+    val notifyOnActivity: Boolean? = null,
+    val expiresAt: Change<Instant> = Change.Absent,
+    val revoked: Boolean? = null,
+)
+
+data class SharePublicInfo(
+    val shootName: String,
+    val mode: ShootMode,
+    val passwordRequired: Boolean,
+)
+
+data class GuestSessionResult(
+    val token: String,
+    val session: GuestSession,
+    val principal: GuestPrincipal,
+)
+
+class ShareService(
+    private val shares: ShareRepository,
+    private val shoots: ShootRepository,
+    private val hasher: PasswordHasher,
+    private val ids: IdGenerator,
+    private val audit: AuditLog,
+    private val clock: Clock,
+) {
+    private fun now() = clock.instant().truncatedTo(ChronoUnit.MILLIS)
+
+    // ---- for the photographer ----
+
+    private fun manageable(
+        p: Principal,
+        shootId: ShootId,
+    ): Shoot {
+        if (!Policy.canManageShoots(p.user.role)) forbidden()
+        if (!p.allowsShoot(shootId)) notFound("shoot.not_found")
+        return shoots.find(p.user.orgId, shootId)?.shoot ?: notFound("shoot.not_found")
+    }
+
+    private fun manageableLink(
+        p: Principal,
+        id: String,
+    ): Pair<ShareLink, Shoot> {
+        if (!Policy.canManageShoots(p.user.role)) forbidden()
+        val link = shares.find(id) ?: notFound("share.not_found")
+        return link to manageable(p, link.shootId)
+    }
+
+    fun create(
+        p: Principal,
+        shootId: ShootId,
+        input: ShareCreate,
+    ): ShareLink {
+        val shoot = manageable(p, shootId)
+        val errors = validate(input.password, input.expiresAt)
+        if (errors.isNotEmpty()) throw ValidationException(errors)
+        if (input.role == null) throw ValidationException(listOf(FieldError("role", "share.role.required")))
+        val link =
+            ShareLink(
+                id = ids.newId(),
+                shootId = shootId,
+                token = ids.newToken(),
+                role = input.role,
+                permissions = shoot.tools.merge(input.permissions),
+                passwordHash = input.password?.let(hasher::hash),
+                watermark = input.watermark ?: false,
+                useBranding = input.useBranding ?: true,
+                notifyOnActivity = input.notifyOnActivity ?: true,
+                expiresAt = input.expiresAt,
+                revokedAt = null,
+                createdAt = now(),
+                createdBy = p.user.id.value,
+            )
+        shares.create(link)
+        record(p, link, "share.created", mapOf("role" to link.role.name.lowercase()))
+        return link
+    }
+
+    fun list(
+        p: Principal,
+        shootId: ShootId,
+    ): List<ShareLink> {
+        if (!Policy.canViewShoots(p.user.role)) forbidden()
+        if (!p.allowsShoot(shootId)) notFound("shoot.not_found")
+        shoots.find(p.user.orgId, shootId) ?: notFound("shoot.not_found")
+        return shares.listForShoot(shootId)
+    }
+
+    fun update(
+        p: Principal,
+        id: String,
+        change: ShareUpdate,
+    ): ShareLink {
+        val (link, shoot) = manageableLink(p, id)
+        val errors = validate((change.password as? Change.Value)?.value, (change.expiresAt as? Change.Value)?.value)
+        if (errors.isNotEmpty()) throw ValidationException(errors)
+        val next = link.changedBy(change, hasher, now())
+        if (next == link) return link
+        shares.update(next)
+        val revoked = link.revokedAt == null && next.revokedAt != null
+        audit.record(
+            AuditEntry(
+                ids.newId(),
+                p.user.orgId,
+                shoot.id,
+                p.actor,
+                if (revoked) "share.revoked" else "share.updated",
+                mapOf("share" to link.id),
+                now(),
+            ),
+        )
+        return next
+    }
+
+    /** Revoking twice is fine. */
+    fun revoke(
+        p: Principal,
+        id: String,
+    ) {
+        update(p, id, ShareUpdate(revoked = true))
+    }
+
+    private fun validate(
+        password: String?,
+        expiresAt: Instant?,
+    ): List<FieldError> =
+        buildList {
+            if (password != null && password.length !in MIN_PASSWORD..MAX_PASSWORD) {
+                add(FieldError("password", "share.password.length"))
+            }
+            if (expiresAt != null && !expiresAt.isAfter(now())) add(FieldError("expiresAt", "share.expires_at.past"))
+        }
+
+    private fun record(
+        p: Principal,
+        link: ShareLink,
+        action: String,
+        data: Map<String, String> = emptyMap(),
+    ) = audit.record(
+        AuditEntry(ids.newId(), p.user.orgId, link.shootId, p.actor, action, data + ("share" to link.id), now()),
+    )
+
+    companion object {
+        const val MIN_PASSWORD = 6
+        const val MAX_PASSWORD = 256
+    }
+}
+
+private fun ShareLink.changedBy(
+    change: ShareUpdate,
+    hasher: PasswordHasher,
+    now: Instant,
+) = copy(
+    permissions = change.permissions?.let { permissions.merge(it) } ?: permissions,
+    passwordHash =
+        when (val c = change.password) {
+            Change.Absent -> passwordHash
+            is Change.Value -> c.value?.let(hasher::hash)
+        },
+    watermark = change.watermark ?: watermark,
+    useBranding = change.useBranding ?: useBranding,
+    notifyOnActivity = change.notifyOnActivity ?: notifyOnActivity,
+    expiresAt =
+        when (val c = change.expiresAt) {
+            Change.Absent -> expiresAt
+            is Change.Value -> c.value
+        },
+    revokedAt =
+        when (change.revoked) {
+            true -> revokedAt ?: now
+            false -> null
+            null -> revokedAt
+        },
+)
+
+/** The side of people with a link: what they may see before they join, joining, and recognizing their session. */
+class GuestService(
+    private val shares: ShareRepository,
+    private val shoots: ShootRepository,
+    private val hasher: PasswordHasher,
+    private val limiter: RateLimiter,
+    private val ids: IdGenerator,
+    private val audit: AuditLog,
+    private val clock: Clock,
+    private val sessionLifetime: Duration = Duration.ofDays(SESSION_DAYS),
+) {
+    private fun now() = clock.instant().truncatedTo(ChronoUnit.MILLIS)
+
+    private fun usable(link: ShareLink): Shoot {
+        if (link.revokedAt != null) gone("share.revoked")
+        if (link.expiresAt != null && !link.expiresAt.isAfter(now())) gone("share.expired")
+        val org = shoots.orgOf(link.shootId) ?: gone("share.unavailable")
+        val shoot = shoots.find(org, link.shootId)?.shoot ?: gone("share.unavailable")
+        if (shoot.status == ShootStatus.ARCHIVED) gone("share.unavailable")
+        return shoot
+    }
+
+    private fun linkByToken(
+        token: String,
+        address: String,
+    ): ShareLink {
+        if (!limiter.tryAcquire("share:ip:$address")) tooManyRequests("share.too_many_attempts")
+        return shares.findByToken(token) ?: notFound("share.not_found")
+    }
+
+    fun publicInfo(
+        token: String,
+        address: String,
+    ): SharePublicInfo {
+        val link = linkByToken(token, address)
+        val shoot = usable(link)
+        return SharePublicInfo(shoot.name, shoot.mode, link.passwordHash != null)
+    }
+
+    fun openSession(
+        token: String,
+        address: String,
+        displayName: String?,
+        password: String?,
+    ): GuestSessionResult {
+        val link = linkByToken(token, address)
+        val shoot = usable(link)
+        val name = cleanName(displayName)
+        if (link.passwordHash != null) checkPassword(link, password)
+        val now = now()
+        val secret = ids.newToken()
+        val expires = listOfNotNull(now.plus(sessionLifetime), link.expiresAt).min()
+        val session = GuestSession(ids.newId(), link.id, TokenHash.of(secret), name, now, expires)
+        shares.createSession(session)
+        audit.record(
+            AuditEntry(
+                ids.newId(),
+                shoot.orgId,
+                shoot.id,
+                name,
+                "guest.joined",
+                mapOf("share" to link.id),
+                now,
+            ),
+        )
+        return GuestSessionResult(secret, session, principal(session, link, shoot))
+    }
+
+    private fun checkPassword(
+        link: ShareLink,
+        password: String?,
+    ) {
+        if (password.isNullOrEmpty()) unauthorized("share.password_required")
+        val key = "share:pw:${link.id}"
+        if (!limiter.tryAcquire(key)) tooManyRequests("share.too_many_attempts")
+        if (!hasher.verify(password, link.passwordHash.orEmpty())) unauthorized("share.password_invalid")
+        limiter.reset(key)
+    }
+
+    private fun cleanName(raw: String?): String {
+        val name = raw?.trim().orEmpty()
+        if (name.isEmpty() || name.length > MAX_NAME || name.any { it.isISOControl() }) {
+            throw ValidationException(listOf(FieldError("displayName", "share.display_name.invalid")))
+        }
+        return name
+    }
+
+    /** Resolves a guest session token. Null if unknown or expired, or its link is revoked, expired or archived. */
+    fun authenticate(token: String): GuestPrincipal? {
+        val session = shares.findSession(TokenHash.of(token)) ?: return null
+        if (!session.expiresAt.isAfter(now())) return null
+        val link = shares.find(session.shareId) ?: return null
+        val shoot = runCatching { usable(link) }.getOrNull() ?: return null
+        return principal(session, link, shoot)
+    }
+
+    private fun principal(
+        session: GuestSession,
+        link: ShareLink,
+        shoot: Shoot,
+    ) = GuestPrincipal(
+        session.id,
+        link.id,
+        link.shootId,
+        shoot.orgId,
+        session.displayName,
+        link.role,
+        link.permissions.limitedBy(shoot.tools),
+    )
+
+    fun sweep() = shares.deleteExpiredSessions(now())
+
+    companion object {
+        const val SESSION_DAYS = 30L
+        const val MAX_NAME = 80
+    }
+}

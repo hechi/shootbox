@@ -50,6 +50,7 @@ class RepositoryTest {
         val renditions = ExposedRenditionRepository(p.db)
         val jobs = ExposedJobQueue(p.db)
         val reviews = ExposedReviewRepository(p.db)
+        val shares = ExposedShareRepository(p.db)
     }
 
     private fun withDb(
@@ -959,6 +960,185 @@ class RepositoryTest {
             found.keys shouldBe setOf(all.getValue(1).id, all.getValue(2).id, all.getValue(3).id, all.getValue(5).id)
             reviews.findMany(emptyList(), "team") shouldBe emptyMap()
             reviews.findMany(listOf(all.getValue(4).id), "team") shouldBe emptyMap()
+        }
+
+    // ---- share links and guest sessions ----
+
+    private fun link(
+        shootId: ShootId,
+        n: Int,
+        role: app.shootbox.domain.ShareRole = app.shootbox.domain.ShareRole.CLIENT,
+    ) = app.shootbox.application.ShareLink(
+        id = "00000000-0000-4000-8000-%012d".format(9000 + n),
+        shootId = shootId,
+        token = "token-%02d-".format(n) + "x".repeat(40),
+        role = role,
+        permissions = ReviewTools(stars = true, colorLabels = false, downloads = true),
+        passwordHash = if (n % 2 == 0) "hash-$n" else null,
+        watermark = n % 2 == 1,
+        useBranding = true,
+        notifyOnActivity = false,
+        expiresAt = if (n == 3) t0.plusSeconds(3600) else null,
+        revokedAt = null,
+        createdAt = t0.plusSeconds(n.toLong()),
+        createdBy = "00000000-0000-4000-8000-0000000000a1",
+    )
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `share link round trip, lookup by token, update and listing newest first`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            val other = shoot()
+            shoots.create(other)
+            val a = link(s.id, 1)
+            val b = link(s.id, 2, app.shootbox.domain.ShareRole.COLLABORATOR)
+            val c = link(s.id, 3)
+            listOf(b, a, c, link(other.id, 4)).forEach { shares.create(it) }
+
+            shares.find(a.id) shouldBe a
+            shares.find(c.id) shouldBe c
+            shares.findByToken(b.token) shouldBe b
+            shares.findByToken("unknown") shouldBe null
+            shares.find("missing") shouldBe null
+            shares.listForShoot(s.id).map { it.id } shouldContainExactly listOf(c.id, b.id, a.id)
+
+            val changed =
+                a.copy(
+                    permissions = ReviewTools(),
+                    passwordHash = "new",
+                    watermark = false,
+                    useBranding = false,
+                    notifyOnActivity = true,
+                    expiresAt = t0.plusSeconds(99),
+                    revokedAt = t0.plusSeconds(50),
+                )
+            shares.update(changed)
+            shares.find(a.id) shouldBe changed
+            shares.find(b.id) shouldBe b
+            shares.update(changed.copy(passwordHash = null, expiresAt = null, revokedAt = null))
+            shares.find(a.id)!!.let {
+                it.passwordHash shouldBe null
+                it.expiresAt shouldBe null
+                it.revokedAt shouldBe null
+            }
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `share tokens are unique`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            val a = link(s.id, 1)
+            shares.create(a)
+            shouldThrow<Exception> { shares.create(link(s.id, 2).copy(token = a.token)) }
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `guest sessions are found by token hash and expired ones are swept`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            val l = link(s.id, 1)
+            shares.create(l)
+
+            fun session(
+                n: Int,
+                expires: Instant,
+            ) = app.shootbox.application.GuestSession(
+                "00000000-0000-4000-8000-%012d".format(9500 + n),
+                l.id,
+                "hash-$n",
+                "Guest $n",
+                t0,
+                expires,
+            )
+            val live = session(1, t0.plusSeconds(100))
+            val old = session(2, t0.plusSeconds(10))
+            shares.createSession(live)
+            shares.createSession(old)
+            shares.findSession("hash-1") shouldBe live
+            shares.findSession("hash-9") shouldBe null
+            shares.deleteExpiredSessions(t0.plusSeconds(10)) shouldBe 1
+            shares.findSession("hash-2") shouldBe null
+            shares.findSession("hash-1") shouldBe live
+            shouldThrow<Exception> { shares.createSession(session(3, t0.plusSeconds(5)).copy(tokenHash = "hash-1")) }
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `purging a shoot removes its links and sessions but not those of other shoots`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            val keep = shoot()
+            shoots.create(s)
+            shoots.create(keep)
+            val l = link(s.id, 1)
+            val k = link(keep.id, 2)
+            shares.create(l)
+            shares.create(k)
+            shares.createSession(
+                app.shootbox.application.GuestSession(
+                    "00000000-0000-4000-8000-000000009501",
+                    l.id,
+                    "h1",
+                    "A",
+                    t0,
+                    t0.plusSeconds(60),
+                ),
+            )
+            shares.createSession(
+                app.shootbox.application.GuestSession(
+                    "00000000-0000-4000-8000-000000009502",
+                    k.id,
+                    "h2",
+                    "B",
+                    t0,
+                    t0.plusSeconds(60),
+                ),
+            )
+            shoots.purge(org1, s.id)
+            shares.find(l.id) shouldBe null
+            shares.findSession("h1") shouldBe null
+            shares.find(k.id) shouldBe k
+            shares.findSession("h2")!!.displayName shouldBe "B"
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `guest review marks are separate from the team state, in lists and counts`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            val a1 = newAsset(s.id, 1)
+            val a2 = newAsset(s.id, 2)
+            val pending = newAsset(s.id, 3).copy(state = app.shootbox.domain.AssetState.PROCESSING)
+            listOf(a1, a2, pending).forEach { assets.create(it) }
+            reviews.save("team", rec(a1, 1, 5, liked = true), 0)
+            reviews.save("guest-1", rec(a2, 1, 4, app.shootbox.domain.ColorLabel.RED), 0)
+
+            fun names(f: AssetFilter) = assets.list(s.id, f, null, 10).items.map { it.filename }
+            names(AssetFilter(minStars = 4)) shouldContainExactly listOf(a1.filename)
+            names(AssetFilter(minStars = 4, reviewActor = "guest-1")) shouldContainExactly listOf(a2.filename)
+            names(AssetFilter(reviewActor = "guest-1", sort = AssetSort.STARS)) shouldContainExactly
+                listOf(a2.filename, a1.filename, pending.filename)
+            names(AssetFilter(readyOnly = true)) shouldContainExactly listOf(a1.filename, a2.filename)
+            names(AssetFilter()) shouldContainExactly listOf(a1.filename, a2.filename, pending.filename)
+
+            assets.counts(s.id).let {
+                it.all shouldBe 3
+                it.starsFourUp shouldBe 1
+                it.liked shouldBe 1
+            }
+            assets.counts(s.id, "guest-1", readyOnly = true).let {
+                it.all shouldBe 2
+                it.starsFourUp shouldBe 1
+                it.liked shouldBe 0
+                it.labels.getValue(app.shootbox.domain.ColorLabel.RED) shouldBe 1
+            }
         }
 }
 

@@ -154,3 +154,30 @@ object Jobs : Table("jobs") {
     val updatedAt = long("updated_at")
     override val primaryKey = PrimaryKey(id)
 }
+
+object ShareLinks : Table("share_links") {
+    val id = varchar("id", 36)
+    val shootId = varchar("shoot_id", 36)
+    val token = varchar("token", 64)
+    val role = varchar("role", 20)
+    val permissions = text("permissions")
+    val passwordHash = varchar("password_hash", 255).nullable()
+    val watermark = bool("watermark")
+    val useBranding = bool("use_branding")
+    val notify = bool("notify")
+    val expiresAt = long("expires_at").nullable()
+    val revokedAt = long("revoked_at").nullable()
+    val createdAt = long("created_at")
+    val createdBy = varchar("created_by", 36)
+    override val primaryKey = PrimaryKey(id)
+}
+
+object ShareSessions : Table("share_sessions") {
+    val id = varchar("id", 36)
+    val shareId = varchar("share_id", 36)
+    val tokenHash = varchar("token_hash", 64)
+    val displayName = varchar("display_name", 80)
+    val createdAt = long("created_at")
+    val expiresAt = long("expires_at")
+    override val primaryKey = PrimaryKey(id)
+}

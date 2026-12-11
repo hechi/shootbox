@@ -39,6 +39,7 @@ private fun FailureKind.status() =
         FailureKind.PAYLOAD_TOO_LARGE -> HttpStatusCode.PayloadTooLarge
         FailureKind.UNSUPPORTED_MEDIA -> HttpStatusCode.UnsupportedMediaType
         FailureKind.TOO_MANY_REQUESTS -> HttpStatusCode.TooManyRequests
+        FailureKind.GONE -> HttpStatusCode.Gone
     }
 
 /** Maps every failure to RFC 9457 problem+json with a stable message code. Internal details are only logged. */
