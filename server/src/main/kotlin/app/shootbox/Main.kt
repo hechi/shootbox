@@ -153,6 +153,8 @@ private fun assemble(
             ids,
             clock,
         )
+    val rebuilt = r.reviews.rebuildMissingSummaries()
+    if (rebuilt > 0) log.info("Worked out the review summary of {} assets", rebuilt)
     val worker = WorkerLoop(processing).also { it.start() }
     val guests = GuestService(r.shares, r.shoots, hasher, limiters.share, ids, audit, clock)
     val sweeper: Timer =

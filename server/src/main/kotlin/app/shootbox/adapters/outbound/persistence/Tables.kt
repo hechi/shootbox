@@ -104,6 +104,20 @@ object ReviewStates : Table("review_states") {
     override val primaryKey = PrimaryKey(assetId, actorId)
 }
 
+object ReviewSummaries : Table("review_summary") {
+    val assetId = varchar("asset_id", 36)
+    val stars = integer("stars")
+    val ratedBy = integer("rated_by")
+    val starsSum = integer("stars_sum")
+    val averageX100 = integer("average_x100")
+    val label = varchar("label", 10).nullable()
+    val flag = varchar("flag", 10).nullable()
+    val likes = integer("likes")
+    val updatedAt = long("updated_at")
+    val updatedBy = varchar("updated_by", 100)
+    override val primaryKey = PrimaryKey(assetId)
+}
+
 object AuditLogs : Table("audit_log") {
     val id = varchar("id", 36)
     val orgId = varchar("org_id", 36)

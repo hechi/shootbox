@@ -11,6 +11,7 @@ import app.shootbox.domain.Optional
 import app.shootbox.domain.Policy
 import app.shootbox.domain.Resolution
 import app.shootbox.domain.ReviewChange
+import app.shootbox.domain.ReviewRollup
 import app.shootbox.domain.ReviewState
 import app.shootbox.domain.ReviewTools
 import app.shootbox.domain.ShootId
@@ -63,14 +64,31 @@ interface ReviewRepository {
         expectedVersion: Long,
     ): Boolean
 
-    /** Rows of the shoot changed at or after [sinceMs] (all if null), oldest first. */
+    /**
+     * The effective state of the shoot's assets that were marked by anybody at or after [sinceMs] (all if null),
+     * oldest first. The version is the team's, which is what [save] checks. Filters apply to the effective state.
+     */
     fun changedSince(
         shootId: ShootId,
-        actor: String,
         sinceMs: Long?,
         filter: ReviewPullFilter,
     ): List<ReviewDeltaRow>
+
+    /** What the assets look like to the photographer. Assets nobody marked are missing from the map. */
+    fun rollups(assetIds: Collection<AssetId>): Map<AssetId, ReviewRollup>
+
+    /** Everybody's marks on one asset, newest first. */
+    fun picks(assetId: AssetId): List<ReviewPick>
+
+    /** Works out the rollup of assets that have marks but no rollup yet. Returns how many it made. */
+    fun rebuildMissingSummaries(): Int
 }
+
+/** One person's marks on an asset. [actorId] is [TEAM_ACTOR] for the photographer's team, else a guest session. */
+data class ReviewPick(
+    val actorId: String,
+    val record: ReviewRecord,
+)
 
 /** One change pushed by an editor. */
 data class ReviewChangeRequest(
@@ -160,6 +178,15 @@ class ReviewService(
         if (!allowed) forbidden("share.tool_disabled")
     }
 
+    /** Who marked this asset how: the team's own marks and each client's. For team members. */
+    fun picks(
+        p: Principal,
+        assetId: AssetId,
+    ): List<ReviewPick> {
+        val (asset, _) = gate.asset(Actor.Staff(p), assetId)
+        return reviews.picks(asset.id)
+    }
+
     fun pull(
         p: Principal,
         shootId: ShootId,
@@ -168,7 +195,7 @@ class ReviewService(
     ): ReviewPull {
         if (!Policy.canViewShoots(p.user.role)) forbidden()
         requireShoot(p, shootId)
-        val rows = reviews.changedSince(shootId, TEAM_ACTOR, sinceMs, filter)
+        val rows = reviews.changedSince(shootId, sinceMs, filter)
         val cursor = rows.mapNotNull { it.record.updatedAt?.toEpochMilli() }.maxOrNull() ?: sinceMs ?: 0L
         return ReviewPull(rows, cursor)
     }

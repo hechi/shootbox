@@ -473,11 +473,14 @@ class ShareApiTest {
                 call(get, "/shoots/${w.shoot}/assets?minStars=4", headers = guest(han)).bodyAsText(),
             ).items().size shouldBe
                 0
-            parse(call(get, "/shoots/${w.shoot}/reviews", cookie = w.t).bodyAsText()).items().size shouldBe 0
-            parse(
-                call(get, "/shoots/${w.shoot}/assets", cookie = w.t).bodyAsText(),
-            ).items().first().str("review", "stars") shouldBe
-                "0.0"
+            // the photographer sees what the clients chose, but the team's own marks stay untouched
+            val pulled = parse(call(get, "/shoots/${w.shoot}/reviews", cookie = w.t).bodyAsText()).items().single()
+            pulled.str("state", "stars") shouldBe "4"
+            pulled.str("state", "label") shouldBe "green"
+            pulled.str("state", "version") shouldBe "0"
+            val staffView = parse(call(get, "/shoots/${w.shoot}/assets", cookie = w.t).bodyAsText()).items().first()
+            staffView.str("review", "stars") shouldBe "4.0"
+            staffView.str("review", "mine") shouldBe null
             parse(
                 call(get, "/shoots/${w.shoot}/assets", headers = guest(rey)).bodyAsText(),
             ).str("counts", "starsFourUp") shouldBe

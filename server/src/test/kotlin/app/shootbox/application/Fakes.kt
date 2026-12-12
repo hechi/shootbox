@@ -7,11 +7,16 @@ import app.shootbox.domain.AssetId
 import app.shootbox.domain.Comment
 import app.shootbox.domain.OrgId
 import app.shootbox.domain.Organization
+import app.shootbox.domain.Pick
+import app.shootbox.domain.ReviewRollup
+import app.shootbox.domain.ReviewState
 import app.shootbox.domain.Revision
 import app.shootbox.domain.RevisionState
 import app.shootbox.domain.Role
 import app.shootbox.domain.Shoot
 import app.shootbox.domain.ShootId
+import app.shootbox.domain.Stars
+import app.shootbox.domain.TEAM_ACTOR
 import app.shootbox.domain.User
 import app.shootbox.domain.UserId
 import java.time.Clock
@@ -486,23 +491,61 @@ class FakeReviews(
         return true
     }
 
+    private fun pickOf(r: ReviewRecord) = Pick(r.state, r.updatedAt ?: Instant.EPOCH, r.updatedBy.orEmpty())
+
+    private fun rollupOf(assetId: AssetId): ReviewRollup? {
+        val mine = rows.filterKeys { it.first == assetId }
+        if (mine.isEmpty()) return null
+        val team =
+            mine.entries
+                .firstOrNull { it.key.second == TEAM_ACTOR }
+                ?.value
+                ?.let(::pickOf)
+        return ReviewRollup.of(team, mine.filterKeys { it.second != TEAM_ACTOR }.values.map(::pickOf))
+    }
+
     override fun changedSince(
         shootId: ShootId,
-        actor: String,
         sinceMs: Long?,
         filter: ReviewPullFilter,
-    ) = rows
-        .filter { (k, r) ->
-            k.second == actor &&
-                assets.rows[k.first]?.shootId == shootId &&
-                (sinceMs == null || r.updatedAt!!.toEpochMilli() >= sinceMs)
-        }.values
-        .filter { r ->
-            (filter.minStars == null || r.state.stars.value >= filter.minStars) &&
-                (filter.label == null || r.state.label == filter.label) &&
-                (filter.flag == null || r.state.flag == filter.flag)
-        }.sortedWith(compareBy({ it.updatedAt }, { it.assetId.value }))
-        .map { ReviewDeltaRow(it, assets.rows.getValue(it.assetId).filename, assets.rows.getValue(it.assetId).sha256) }
+    ) = rows.keys
+        .map { it.first }
+        .distinct()
+        .filter { assets.rows[it]?.shootId == shootId }
+        .mapNotNull { id -> rollupOf(id)?.let { id to it } }
+        .filter { (_, r) -> sinceMs == null || r.updatedAt!!.toEpochMilli() >= sinceMs }
+        .filter { (_, r) ->
+            (filter.minStars == null || r.stars >= filter.minStars) &&
+                (filter.label == null || r.label == filter.label) &&
+                (filter.flag == null || r.flag == filter.flag)
+        }.sortedWith(compareBy({ it.second.updatedAt }, { it.first.value }))
+        .map { (id, r) ->
+            val version = rows[id to TEAM_ACTOR]?.state?.version ?: 0L
+            val record =
+                ReviewRecord(
+                    id,
+                    ReviewState(Stars(r.stars), r.label, r.flag, r.likes > 0, version),
+                    r.updatedAt,
+                    r.updatedBy,
+                )
+            ReviewDeltaRow(record, assets.rows.getValue(id).filename, assets.rows.getValue(id).sha256)
+        }
+
+    override fun rollups(assetIds: Collection<AssetId>) =
+        assetIds
+            .mapNotNull { id ->
+                rollupOf(id)?.let {
+                    id to it
+                }
+            }.toMap()
+
+    override fun picks(assetId: AssetId) =
+        rows
+            .filterKeys { it.first == assetId }
+            .map { (k, r) -> ReviewPick(k.second, r) }
+            .sortedByDescending { it.record.updatedAt }
+
+    override fun rebuildMissingSummaries() = 0
 }
 
 class FakeShares : ShareRepository {

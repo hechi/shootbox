@@ -12,10 +12,11 @@ import app.shootbox.domain.FileType
 import app.shootbox.domain.Filenames
 import app.shootbox.domain.Flag
 import app.shootbox.domain.Policy
+import app.shootbox.domain.ROLLUP_ACTOR
+import app.shootbox.domain.ReviewRollup
 import app.shootbox.domain.Revision
 import app.shootbox.domain.RevisionState
 import app.shootbox.domain.ShootId
-import app.shootbox.domain.TEAM_ACTOR
 import app.shootbox.domain.ValidationException
 import app.shootbox.domain.atRevision
 import java.io.InputStream
@@ -101,7 +102,7 @@ data class AssetFilter(
     val liked: Boolean? = null,
     val hasComments: Boolean? = null,
     /** Whose review marks the filters and sorts look at. */
-    val reviewActor: String = TEAM_ACTOR,
+    val reviewActor: String = ROLLUP_ACTOR,
     /** Guests only see assets that are ready. */
     val readyOnly: Boolean = false,
 )
@@ -145,7 +146,7 @@ interface AssetRepository {
 
     fun counts(
         shootId: ShootId,
-        reviewActor: String = TEAM_ACTOR,
+        reviewActor: String = ROLLUP_ACTOR,
         readyOnly: Boolean = false,
     ): AssetCounts
 
@@ -561,6 +562,8 @@ data class AssetView(
     val asset: Asset,
     val review: ReviewRecord?,
     val comments: Int = 0,
+    /** What the team and the clients chose together. Only for team members. */
+    val rollup: ReviewRollup? = null,
 )
 
 data class AssetListing(
@@ -602,20 +605,23 @@ class AssetService(
         limit: Int,
     ): AssetListing {
         val access = gate.shoot(actor, shootId)
-        val scoped = filter.copy(reviewActor = access.reviewActor, readyOnly = access.guest != null)
+        // The team looks at what everybody chose. A guest only sees their own marks.
+        val lens = if (access.guest == null) ROLLUP_ACTOR else access.reviewActor
+        val scoped = filter.copy(reviewActor = lens, readyOnly = access.guest != null)
         val page = assets.list(shootId, scoped, after, limit.coerceIn(1, MAX_LIMIT))
         val ids = page.items.map { it.id }
         val marks = reviews.findMany(ids, access.reviewActor)
+        val rollups = if (access.guest == null) reviews.rollups(ids) else emptyMap()
         val counts = if (access.guest?.tools?.comments == false) emptyMap() else comments.countByAssets(ids)
         // A guest sees each asset as it was in the newest revision shown to clients.
         val shown = if (access.guest != null) revisions.latestVisible(ids) else emptyMap()
         return AssetListing(
             page.items.map { a ->
                 val asOfGuest = shown[a.id]?.takeIf { it.number != a.currentRevision }?.let { a.atRevision(it) } ?: a
-                AssetView(asOfGuest, marks[a.id], counts[a.id] ?: 0)
+                AssetView(asOfGuest, marks[a.id], counts[a.id] ?: 0, rollups[a.id])
             },
             page.next,
-            if (after == null) assets.counts(shootId, access.reviewActor, access.guest != null) else null,
+            if (after == null) assets.counts(shootId, lens, access.guest != null) else null,
         )
     }
 
@@ -637,7 +643,8 @@ class AssetService(
         val count = if (access.guest?.tools?.comments == false) 0 else comments.countForAsset(asset.id)
         val shown = if (access.guest != null) seen.current(asset, access) else null
         val visible = if (shown != null && shown.number != asset.currentRevision) asset.atRevision(shown) else asset
-        return AssetView(visible, reviews.find(asset.id, access.reviewActor), count)
+        val rollup = if (access.guest == null) reviews.rollups(listOf(asset.id))[asset.id] else null
+        return AssetView(visible, reviews.find(asset.id, access.reviewActor), count, rollup)
     }
 
     fun delete(

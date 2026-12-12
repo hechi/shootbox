@@ -15,6 +15,7 @@ import app.shootbox.domain.Resolution
 import app.shootbox.domain.ReviewChange
 import app.shootbox.domain.ShootId
 import app.shootbox.domain.Stars
+import app.shootbox.domain.TEAM_ACTOR
 import app.shootbox.domain.ValidationException
 import io.ktor.http.Parameters
 import io.ktor.server.request.receive
@@ -45,6 +46,7 @@ fun Route.reviewRoutes(
     reviews: ReviewService,
 ) {
     markRoutes(authn, reviews)
+    picksRoute(authn, reviews)
     pullRoute(authn, reviews)
     applyRoute(authn, reviews)
 }
@@ -64,6 +66,34 @@ private fun Route.markRoutes(
             val id = AssetId(uuidOr404(call.parameters["assetId"], "asset.not_found"))
             call.respond(reviews.set(p, id, change).toJson())
         }
+    }
+}
+
+private fun Route.picksRoute(
+    authn: Authn,
+    reviews: ReviewService,
+) {
+    get("/assets/{assetId}/picks") {
+        val p = authn.principal(call, readScopes)
+        val items = reviews.picks(p, AssetId(uuidOr404(call.parameters["assetId"], "asset.not_found")))
+        call.respond(
+            buildJsonObject {
+                put(
+                    "items",
+                    buildJsonArray {
+                        items.forEach { pick ->
+                            add(
+                                buildJsonObject {
+                                    put("actor", pick.record.updatedBy.orEmpty())
+                                    put("actorKind", if (pick.actorId == TEAM_ACTOR) "team" else "client")
+                                    put("state", pick.record.toJson())
+                                },
+                            )
+                        }
+                    },
+                )
+            },
+        )
     }
 }
 

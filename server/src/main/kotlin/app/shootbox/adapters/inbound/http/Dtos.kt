@@ -310,16 +310,21 @@ fun AssetCounts.toDto() =
         video,
     )
 
-/** The summary is the caller's own state: the team state for staff, a guest's own marks for a guest. */
+/**
+ * The summary. For the team it is what the team and the clients chose together, and `mine` is the team's own marks.
+ * A guest sees only their own marks.
+ */
 fun AssetView.toDto(): AssetDto {
     val state = review?.state
     return asset.toDto().copy(
         review =
             ReviewSummaryDto(
-                stars = (state?.stars?.value ?: 0).toDouble(),
-                label = state?.label?.name?.lowercase(),
-                flag = state?.flag?.name?.lowercase(),
-                likes = if (state?.liked == true) 1 else 0,
+                stars =
+                    rollup?.starsAverage?.let { Math.round(it * TENTH) / TENTH }
+                        ?: (state?.stars?.value ?: 0).toDouble(),
+                label = (if (rollup != null) rollup.label else state?.label)?.name?.lowercase(),
+                flag = (if (rollup != null) rollup.flag else state?.flag)?.name?.lowercase(),
+                likes = rollup?.likes ?: if (state?.liked == true) 1 else 0,
                 comments = comments,
                 mine =
                     review?.let {
@@ -341,6 +346,8 @@ fun AssetView.toDto(): AssetDto {
             ),
     )
 }
+
+private const val TENTH = 10.0
 
 fun Asset.toDto() =
     AssetDto(

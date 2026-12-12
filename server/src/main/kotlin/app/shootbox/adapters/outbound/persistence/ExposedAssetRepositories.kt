@@ -18,9 +18,11 @@ import app.shootbox.domain.AssetState
 import app.shootbox.domain.ColorLabel
 import app.shootbox.domain.Flag
 import app.shootbox.domain.OrgId
+import app.shootbox.domain.ROLLUP_ACTOR
 import app.shootbox.domain.ShootId
 import org.jetbrains.exposed.v1.core.Case
 import org.jetbrains.exposed.v1.core.Coalesce
+import org.jetbrains.exposed.v1.core.Column
 import org.jetbrains.exposed.v1.core.ColumnSet
 import org.jetbrains.exposed.v1.core.Expression
 import org.jetbrains.exposed.v1.core.ExpressionWithColumnType
@@ -29,13 +31,13 @@ import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
+import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.inSubQuery
 import org.jetbrains.exposed.v1.core.intLiteral
-import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.notInSubQuery
 import org.jetbrains.exposed.v1.core.or
@@ -121,8 +123,9 @@ class ExposedAssetRepository(
         limit: Int,
     ): AssetPage =
         transaction(db) {
-            val rank = rankOf(filter.sort)
-            var where: Op<Boolean> = (Assets.shootId eq shootId.value) and reviewFilter(filter)
+            val cols = colsFor(filter.reviewActor)
+            val rank = rankOf(filter.sort, cols)
+            var where: Op<Boolean> = (Assets.shootId eq shootId.value) and reviewFilter(filter, cols)
             if (filter.readyOnly) where = where and (Assets.state eq "ready")
             filter.kind?.let { where = where and (Assets.kind eq it.name.lowercase()) }
             after?.let { where = where and keyset(filter.sort, rank, it) }
@@ -142,14 +145,15 @@ class ExposedAssetRepository(
                     else -> listOf(Assets.createdAt to SortOrder.DESC, Assets.id to SortOrder.DESC)
                 }
             val rows =
-                withReviewOf(Assets, filter.reviewActor)
+                cols
+                    .join(Assets)
                     .selectAll()
                     .where { where }
                     .orderBy(*order.toTypedArray())
                     .limit(limit + 1)
                     .toList()
             val page = rows.take(limit)
-            val next = if (rows.size > limit) nextKey(filter.sort, page.last()) else null
+            val next = if (rows.size > limit) nextKey(filter.sort, page.last(), cols) else null
             AssetPage(page.map { it.toAsset() }, next)
         }
 
@@ -160,13 +164,13 @@ class ExposedAssetRepository(
     ): AssetCounts =
         transaction(db) {
             val inShoot = (Assets.shootId eq shootId.value) and (if (readyOnly) Assets.state eq "ready" else Op.TRUE)
-            val team = ReviewStates.actorId eq reviewActor
+            val cols = colsFor(reviewActor)
 
             fun reviewed(extra: Op<Boolean>) =
-                Assets
-                    .join(ReviewStates, JoinType.INNER, Assets.id, ReviewStates.assetId)
+                cols
+                    .reviewedJoin(Assets)
                     .selectAll()
-                    .where { inShoot and team and extra }
+                    .where { inShoot and cols.only and extra }
             AssetCounts(
                 all =
                     Assets
@@ -174,14 +178,14 @@ class ExposedAssetRepository(
                         .where { inShoot }
                         .count()
                         .toInt(),
-                starsFourUp = reviewed(ReviewStates.stars greaterEq FOUR_STARS).count().toInt(),
+                starsFourUp = reviewed(cols.stars greaterEq FOUR_STARS).count().toInt(),
                 labels =
                     ColorLabel.entries
-                        .associateWith { l -> reviewed(ReviewStates.label eq l.name.lowercase()).count().toInt() },
+                        .associateWith { l -> reviewed(cols.label eq l.name.lowercase()).count().toInt() },
                 flags =
                     Flag.entries
-                        .associateWith { f -> reviewed(ReviewStates.flag eq f.name.lowercase()).count().toInt() },
-                liked = reviewed(ReviewStates.liked eq true).count().toInt(),
+                        .associateWith { f -> reviewed(cols.flag eq f.name.lowercase()).count().toInt() },
+                liked = reviewed(cols.likes greater 0).count().toInt(),
                 withComments =
                     Assets
                         .selectAll()
@@ -199,19 +203,65 @@ class ExposedAssetRepository(
             )
         }
 
-    private fun withReviewOf(
-        base: ColumnSet,
-        actor: String,
-    ): Join = base.join(ReviewStates, JoinType.LEFT, Assets.id, ReviewStates.assetId) { ReviewStates.actorId eq actor }
+    /**
+     * The columns a list looks at for the marks: one person's own (a guest looking at their marks), or the rollup
+     * (the photographer looking at what the team and the clients chose).
+     */
+    private class ReviewCols(
+        val join: (ColumnSet) -> Join,
+        val reviewedJoin: (ColumnSet) -> Join,
+        val only: Op<Boolean>,
+        val stars: Column<Int>,
+        val label: Column<String?>,
+        val flag: Column<String?>,
+        val likes: ExpressionWithColumnType<Int>,
+        val likesOf: (ResultRow) -> Int,
+    ) {
+        fun join(base: Table) = join.invoke(base)
+    }
 
-    private fun reviewFilter(f: AssetFilter): Op<Boolean> {
+    private fun colsFor(actor: String): ReviewCols =
+        if (actor == ROLLUP_ACTOR) {
+            ReviewCols(
+                join = { it.join(ReviewSummaries, JoinType.LEFT, Assets.id, ReviewSummaries.assetId) },
+                reviewedJoin = { it.join(ReviewSummaries, JoinType.INNER, Assets.id, ReviewSummaries.assetId) },
+                only = Op.TRUE,
+                stars = ReviewSummaries.stars,
+                label = ReviewSummaries.label,
+                flag = ReviewSummaries.flag,
+                likes = ReviewSummaries.likes,
+                likesOf = { it.getOrNull(ReviewSummaries.likes) ?: 0 },
+            )
+        } else {
+            ReviewCols(
+                join = {
+                    it.join(ReviewStates, JoinType.LEFT, Assets.id, ReviewStates.assetId) {
+                        ReviewStates.actorId eq
+                            actor
+                    }
+                },
+                reviewedJoin = { it.join(ReviewStates, JoinType.INNER, Assets.id, ReviewStates.assetId) },
+                only = ReviewStates.actorId eq actor,
+                stars = ReviewStates.stars,
+                label = ReviewStates.label,
+                flag = ReviewStates.flag,
+                likes = Case().When(ReviewStates.liked eq true, intLiteral(1)).Else(intLiteral(0)),
+                likesOf = { if (it.getOrNull(ReviewStates.liked) == true) 1 else 0 },
+            )
+        }
+
+    private fun reviewFilter(
+        f: AssetFilter,
+        cols: ReviewCols,
+    ): Op<Boolean> {
         var op: Op<Boolean> = Op.TRUE
-        f.minStars?.let { op = op and (ReviewStates.stars greaterEq it) }
-        f.label?.let { op = op and (ReviewStates.label eq it.name.lowercase()) }
-        f.flag?.let { op = op and (ReviewStates.flag eq it.name.lowercase()) }
+        f.minStars?.let { op = op and (cols.stars greaterEq it) }
+        f.label?.let { op = op and (cols.label eq it.name.lowercase()) }
+        f.flag?.let { op = op and (cols.flag eq it.name.lowercase()) }
+        val likes = Coalesce(cols.likes, intLiteral(0))
         when (f.liked) {
-            true -> op = op and (ReviewStates.liked eq true)
-            false -> op = op and ((ReviewStates.liked eq false) or ReviewStates.liked.isNull())
+            true -> op = op and (likes greater 0)
+            false -> op = op and (likes eq 0)
             null -> Unit
         }
         val commented = Comments.select(Comments.assetId)
@@ -224,10 +274,13 @@ class ExposedAssetRepository(
     }
 
     /** What STARS and LIKES sort by. Assets nobody marked count as 0. */
-    private fun rankOf(sort: AssetSort): ExpressionWithColumnType<Int>? =
+    private fun rankOf(
+        sort: AssetSort,
+        cols: ReviewCols,
+    ): ExpressionWithColumnType<Int>? =
         when (sort) {
-            AssetSort.STARS -> Coalesce(ReviewStates.stars, intLiteral(0))
-            AssetSort.LIKES -> Case().When(ReviewStates.liked eq true, intLiteral(1)).Else(intLiteral(0))
+            AssetSort.STARS -> Coalesce(cols.stars, intLiteral(0))
+            AssetSort.LIKES -> Coalesce(cols.likes, intLiteral(0))
             else -> null
         }
 
@@ -258,18 +311,16 @@ class ExposedAssetRepository(
     private fun nextKey(
         sort: AssetSort,
         last: ResultRow,
+        cols: ReviewCols,
     ): AssetPageKey {
         val id = last[Assets.id]
         return when (sort) {
             AssetSort.NAME -> AssetPageKey(last[Assets.filename], id)
             AssetSort.DATE -> AssetPageKey(last[Assets.createdAt].toString(), id)
             AssetSort.STARS ->
-                AssetPageKey("${last.getOrNull(ReviewStates.stars) ?: 0}$KEY_SEPARATOR${last[Assets.filename]}", id)
+                AssetPageKey("${last.getOrNull(cols.stars) ?: 0}$KEY_SEPARATOR${last[Assets.filename]}", id)
             AssetSort.LIKES ->
-                AssetPageKey(
-                    "${if (last.getOrNull(ReviewStates.liked) == true) 1 else 0}$KEY_SEPARATOR${last[Assets.filename]}",
-                    id,
-                )
+                AssetPageKey("${cols.likesOf(last)}$KEY_SEPARATOR${last[Assets.filename]}", id)
         }
     }
 
@@ -295,6 +346,7 @@ class ExposedAssetRepository(
 
     override fun delete(id: AssetId) {
         transaction(db) {
+            ReviewSummaries.deleteWhere { assetId eq id.value }
             ReviewStates.deleteWhere { assetId eq id.value }
             Comments.deleteWhere { assetId eq id.value }
             Annotations.deleteWhere { assetId eq id.value }

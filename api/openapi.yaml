@@ -420,7 +420,7 @@ paths:
         - shareSession: []
       summary: List assets with review filters
       description: |
-        Review filters and the `stars` and `likes` sorts use the team review state, the one editors sync with. `stars` and `likes` put the most rated or liked assets first, then by name. Assets nobody has marked count as 0 stars and not liked.
+        Review filters, the `stars` and `likes` sorts and the `counts` use what the team and the clients chose together (see `ReviewSummary`). A client sees them for their own marks only. `stars` puts the most rated assets first and `likes` the ones with the most likes, then by name. Assets nobody has marked count as 0 stars and no likes.
       parameters:
         - name: minStars
           in: query
@@ -984,13 +984,46 @@ paths:
           $ref: "#/components/responses/Error"
         "200":
           $ref: "#/components/responses/ReviewState"
+  /assets/{assetId}/picks:
+    get:
+      tags: [Review]
+      operationId: listPicks
+      summary: Who marked an asset how
+      description: The team's own marks and the marks of each client on a share link, newest first. For team members.
+      parameters:
+        - $ref: "#/components/parameters/AssetId"
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: One entry per person who marked the asset.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [actor, actorKind, state]
+                      properties:
+                        actor:
+                          type: string
+                          description: The name when they last marked it.
+                        actorKind:
+                          type: string
+                          enum: [team, client]
+                        state:
+                          $ref: "#/components/schemas/ReviewState"
   /shoots/{shootId}/reviews:
     get:
       tags: [Integrations]
       operationId: pullReviews
       summary: Pull review changes since a cursor
       description: |
-        Returns the review state of assets that were marked, with the file name so editors can match files. Use `nextCursor` as `since` on the next call.
+        Returns the effective review state of assets that were marked by the team or by anybody on a share link, with the file name so editors can match files: the team's rating, label and flag, or where the team has none, what the clients chose (see `ReviewSummary`). `liked` is true if anybody liked it. `version` is the team's, and it is the one to send as `baseVersion` when pushing. An asset appears again when a client marks it. Use `nextCursor` as `since` on the next call.
         The newest items can come again on the next call. Compare `version` to skip them. Filters apply to the returned state, not to what changed. `label` and `flag` are `null` when not set.
       parameters:
         - $ref: "#/components/parameters/ShootId"
@@ -2303,7 +2336,7 @@ components:
     ReviewSummary:
       type: object
       description: |
-        State shown in grids. For now it is the team review state, the same one editors sync with. `stars` is 0 when unrated. `mine` is left out for assets nobody has marked.
+        State shown in grids. For team members it is what the team and the clients chose together: the team's rating, or the average of the clients' ratings if the team has none (one decimal, 0 when nobody rated), the team's label and flag or the clients' most common ones (a tie goes to the first in the list of values), and `likes` counts everybody who liked it. `mine` is the team's own marks and is left out for assets nobody has marked. A client sees only their own marks here.
       properties:
         stars:
           type: number

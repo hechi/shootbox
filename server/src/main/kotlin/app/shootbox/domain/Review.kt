@@ -87,3 +87,68 @@ data class ReviewState(
  * Guests and clients get their own rows under their own ids once they exist.
  */
 const val TEAM_ACTOR = "team"
+
+/** Stands for the combined state of an asset in lists, filters and counts, as opposed to one person's own marks. */
+const val ROLLUP_ACTOR = "rollup"
+
+/** One person's marks, for combining. */
+data class Pick(
+    val state: ReviewState,
+    val at: java.time.Instant,
+    val by: String,
+)
+
+/**
+ * What an asset looks like to the photographer: their own marks, and where they have none, what the clients chose.
+ * The team's rating wins over the clients' average, the team's label and flag over the clients' most common ones.
+ * Likes are counted over everybody.
+ */
+data class ReviewRollup(
+    /** The rating that counts, a whole number from 0 to 5. */
+    val stars: Int,
+    /** The rating as shown: the team's, else the clients' average. 0 if nobody rated. */
+    val starsAverage: Double,
+    /** How many clients rated, and the sum of their ratings. Kept to show and to recompute averages. */
+    val ratedBy: Int,
+    val starsSum: Int,
+    val label: ColorLabel?,
+    val flag: Flag?,
+    val likes: Int,
+    val updatedAt: java.time.Instant?,
+    val updatedBy: String?,
+) {
+    companion object {
+        /** Combines the team's marks (if any) with the marks of the clients. */
+        fun of(
+            team: Pick?,
+            clients: List<Pick>,
+        ): ReviewRollup {
+            val rated = clients.map { it.state.stars.value }.filter { it > 0 }
+            val sum = rated.sum()
+            val average = if (rated.isEmpty()) 0.0 else sum.toDouble() / rated.size
+            val teamStars = team?.state?.stars?.value ?: 0
+            val newest = (listOfNotNull(team) + clients).maxByOrNull { it.at }
+            return ReviewRollup(
+                stars = if (teamStars > 0) teamStars else Math.round(average).toInt(),
+                starsAverage = if (teamStars > 0) teamStars.toDouble() else average,
+                ratedBy = rated.size,
+                starsSum = sum,
+                label = team?.state?.label ?: mostCommon(clients.mapNotNull { it.state.label }),
+                flag = team?.state?.flag ?: mostCommon(clients.mapNotNull { it.state.flag }),
+                likes = (listOfNotNull(team) + clients).count { it.state.liked },
+                updatedAt = newest?.at,
+                updatedBy = newest?.by,
+            )
+        }
+
+        /** The value that appears most often. A tie goes to the one that comes first in the enum. */
+        private fun <T : Enum<T>> mostCommon(values: List<T>): T? =
+            values
+                .groupingBy { it }
+                .eachCount()
+                .entries
+                .sortedWith(compareByDescending<Map.Entry<T, Int>> { it.value }.thenBy { it.key.ordinal })
+                .firstOrNull()
+                ?.key
+    }
+}

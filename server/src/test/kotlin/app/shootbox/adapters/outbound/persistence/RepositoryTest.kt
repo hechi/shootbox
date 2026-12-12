@@ -792,45 +792,207 @@ class RepositoryTest {
 
     @ParameterizedTest
     @EnumSource(DbKind::class)
-    fun `changed since lists marked assets of one shoot with filters, oldest first`(kind: DbKind) =
+    fun `changed since lists marked assets of one shoot with their effective state, filtered, oldest first`(
+        kind: DbKind,
+    ) = withDb(kind) {
+        val s1 = shoot()
+        val s2 = shoot()
+        shoots.create(s1)
+        shoots.create(s2)
+        val a1 = newAsset(s1.id, 1)
+        val a2 = newAsset(s1.id, 2)
+        val a3 = newAsset(s1.id, 3)
+        val a4 = newAsset(s1.id, 4)
+        val other = newAsset(s2.id, 5)
+        listOf(a1, a2, a3, a4, other).forEach { assets.create(it) }
+        val red = app.shootbox.domain.ColorLabel.RED
+        val yes = app.shootbox.domain.Flag.YES
+        reviews.save("team", rec(a2, 1, 2, red, null, false, t0.plusSeconds(20)), 0)
+        reviews.save("team", rec(a1, 3, 5, null, yes, false, t0.plusSeconds(10)), 0)
+        reviews.save("team", rec(other, 1, 5, at = t0.plusSeconds(30)), 0)
+        reviews.save(
+            "guest-1",
+            rec(a3, 1, 4, app.shootbox.domain.ColorLabel.GREEN, liked = true, at = t0.plusSeconds(30)),
+            0,
+        )
+        reviews.save("guest-2", rec(a3, 1, 5, at = t0.plusSeconds(31)), 0)
+        reviews.save("guest-1", rec(a2, 1, 5, liked = true, at = t0.plusSeconds(40)), 0) // the team's rating still wins
+        val none = app.shootbox.application.ReviewPullFilter()
+
+        fun names(
+            since: Long? = null,
+            f: app.shootbox.application.ReviewPullFilter = none,
+        ) = reviews.changedSince(s1.id, since, f).map { it.filename }
+
+        names() shouldContainExactly listOf(a1.filename, a3.filename, a2.filename)
+        val byName = reviews.changedSince(s1.id, null, none).associateBy { it.filename }
+        byName.getValue(a1.filename).let {
+            it.contentHash shouldBe a1.sha256
+            it.record.state shouldBe
+                app.shootbox.domain.ReviewState(app.shootbox.domain.Stars(5), null, yes, false, 3)
+            it.record.updatedBy shouldBe "Han Solo"
+        }
+        // only clients marked a3: their average (4.5 rounds up), their label, the team's version is 0
+        byName.getValue(a3.filename).record.let {
+            it.state shouldBe
+                app.shootbox.domain.ReviewState(
+                    app.shootbox.domain.Stars(5),
+                    app.shootbox.domain.ColorLabel.GREEN,
+                    null,
+                    true,
+                    0,
+                )
+            it.updatedAt shouldBe t0.plusSeconds(31)
+        }
+        // a2: the team's rating, and a like from a client that the team did not give
+        byName.getValue(a2.filename).record.let {
+            it.state shouldBe app.shootbox.domain.ReviewState(app.shootbox.domain.Stars(2), red, null, true, 1)
+            it.updatedAt shouldBe t0.plusSeconds(40)
+        }
+        // the time is inclusive
+        names(t0.plusSeconds(10).toEpochMilli()) shouldContainExactly listOf(a1.filename, a3.filename, a2.filename)
+        names(t0.plusSeconds(11).toEpochMilli()) shouldContainExactly listOf(a3.filename, a2.filename)
+        names(t0.plusSeconds(41).toEpochMilli()) shouldBe emptyList()
+        names(f = app.shootbox.application.ReviewPullFilter(minStars = 5)) shouldContainExactly
+            listOf(a1.filename, a3.filename)
+        names(f = app.shootbox.application.ReviewPullFilter(label = red)) shouldContainExactly listOf(a2.filename)
+        names(f = app.shootbox.application.ReviewPullFilter(flag = yes)) shouldContainExactly listOf(a1.filename)
+        names(
+            f = app.shootbox.application.ReviewPullFilter(label = app.shootbox.domain.ColorLabel.GREEN),
+        ) shouldContainExactly
+            listOf(a3.filename)
+    }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `the rollup follows every write, and rollups and picks can be read`(kind: DbKind) =
         withDb(kind) {
-            val s1 = shoot()
-            val s2 = shoot()
-            shoots.create(s1)
-            shoots.create(s2)
-            val a1 = newAsset(s1.id, 1)
-            val a2 = newAsset(s1.id, 2)
-            val a3 = newAsset(s1.id, 3)
-            val other = newAsset(s2.id, 4)
-            listOf(a1, a2, a3, other).forEach { assets.create(it) }
-            reviews.save("team", rec(a2, 1, 2, app.shootbox.domain.ColorLabel.RED, null, false, t0.plusSeconds(20)), 0)
-            reviews.save("team", rec(a1, 1, 5, null, app.shootbox.domain.Flag.YES, false, t0.plusSeconds(10)), 0)
-            reviews.save("team", rec(other, 1, 5, at = t0.plusSeconds(30)), 0)
-            reviews.save("guest", rec(a3, 1, 5, at = t0.plusSeconds(30)), 0)
-            val none = app.shootbox.application.ReviewPullFilter()
+            val s = shoot()
+            shoots.create(s)
+            val a = newAsset(s.id, 1)
+            val b = newAsset(s.id, 2)
+            listOf(a, b).forEach { assets.create(it) }
+            reviews.rollups(listOf(a.id)) shouldBe emptyMap()
 
-            fun names(
-                since: Long? = null,
-                f: app.shootbox.application.ReviewPullFilter = none,
-            ) = reviews.changedSince(s1.id, "team", since, f).map { it.filename }
-
-            names() shouldContainExactly listOf(a1.filename, a2.filename)
-            reviews.changedSince(s1.id, "team", null, none).first().let {
-                it.contentHash shouldBe a1.sha256
-                it.record.state.flag shouldBe app.shootbox.domain.Flag.YES
+            reviews.save("guest-1", rec(a, 1, 4, liked = true, at = t0.plusSeconds(1)), 0)
+            reviews.rollups(listOf(a.id, b.id)).keys shouldBe setOf(a.id)
+            reviews.rollups(listOf(a.id)).getValue(a.id).let {
+                it.stars shouldBe 4
+                it.starsAverage shouldBe 4.0
+                it.ratedBy shouldBe 1
+                it.likes shouldBe 1
+                it.updatedBy shouldBe "Han Solo"
             }
-            names(t0.plusSeconds(10).toEpochMilli()) shouldContainExactly listOf(a1.filename, a2.filename) // inclusive
-            names(t0.plusSeconds(11).toEpochMilli()) shouldContainExactly listOf(a2.filename)
-            names(t0.plusSeconds(21).toEpochMilli()) shouldBe emptyList()
-            names(f = app.shootbox.application.ReviewPullFilter(minStars = 3)) shouldContainExactly listOf(a1.filename)
-            names(
-                f = app.shootbox.application.ReviewPullFilter(label = app.shootbox.domain.ColorLabel.RED),
-            ) shouldContainExactly
-                listOf(a2.filename)
-            names(
-                f = app.shootbox.application.ReviewPullFilter(flag = app.shootbox.domain.Flag.YES),
-            ) shouldContainExactly
-                listOf(a1.filename)
+            reviews.save("guest-2", rec(a, 1, 3, at = t0.plusSeconds(2)), 0)
+            reviews.rollups(listOf(a.id)).getValue(a.id).let {
+                it.stars shouldBe 4 // 3.5 rounds up
+                it.starsAverage shouldBe 3.5
+                it.starsSum shouldBe 7
+            }
+            reviews.save("guest-1", rec(a, 2, 1, liked = false, at = t0.plusSeconds(3)), 1)
+            reviews.rollups(listOf(a.id)).getValue(a.id).let {
+                it.stars shouldBe 2
+                it.starsAverage shouldBe 2.0
+                it.likes shouldBe 0
+            }
+            reviews.save("team", rec(a, 1, 5, at = t0.plusSeconds(4)), 0)
+            reviews.rollups(listOf(a.id)).getValue(a.id).let {
+                it.stars shouldBe 5
+                it.starsAverage shouldBe 5.0
+                it.ratedBy shouldBe 2
+            }
+            reviews.picks(a.id).map { it.actorId } shouldContainExactly listOf("team", "guest-1", "guest-2")
+            reviews.picks(b.id) shouldBe emptyList()
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `many guests marking at once leave a rollup that matches all their marks`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            val a = newAsset(s.id, 1)
+            assets.create(a)
+            val pool =
+                java.util.concurrent.Executors
+                    .newFixedThreadPool(8)
+            val start = java.util.concurrent.CountDownLatch(1)
+            val jobs =
+                (1..16).map { n ->
+                    pool.submit {
+                        start.await()
+                        reviews.save(
+                            "guest-$n",
+                            rec(a, 1, n % 5 + 1, liked = n % 2 == 0, at = t0.plusSeconds(n.toLong())),
+                            0,
+                        )
+                    }
+                }
+            start.countDown()
+            jobs.forEach { it.get() }
+            pool.shutdown()
+            val ratings = (1..16).map { it % 5 + 1 }
+            reviews.rollups(listOf(a.id)).getValue(a.id).let {
+                it.ratedBy shouldBe 16
+                it.starsSum shouldBe ratings.sum()
+                it.likes shouldBe 8
+                it.updatedAt shouldBe t0.plusSeconds(16)
+            }
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `marks that were written before the rollup existed get one when the server starts`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            val a = newAsset(s.id, 1)
+            val b = newAsset(s.id, 2)
+            val c = newAsset(s.id, 3)
+            listOf(a, b, c).forEach { assets.create(it) }
+            // written around the repository, as old data would be
+            transaction(p.db) {
+                for ((asset, actor, stars) in listOf(
+                    Triple(a, "team", 2),
+                    Triple(a, "guest-1", 5),
+                    Triple(b, "guest-1", 4),
+                )) {
+                    ReviewStates.insert {
+                        it[assetId] = asset.id.value
+                        it[actorId] = actor
+                        it[ReviewStates.stars] = stars
+                        it[label] = null
+                        it[flag] = null
+                        it[liked] = false
+                        it[version] = 1
+                        it[updatedAt] = t0.toEpochMilli()
+                        it[updatedBy] = "Old"
+                    }
+                }
+            }
+            reviews.rollups(listOf(a.id, b.id)) shouldBe emptyMap()
+            reviews.rebuildMissingSummaries() shouldBe 2
+            reviews.rollups(listOf(a.id, b.id, c.id)).mapValues { it.value.stars } shouldBe mapOf(a.id to 2, b.id to 4)
+            reviews.rebuildMissingSummaries() shouldBe 0
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `the summary goes with the asset and with the shoot`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            val keep = shoot()
+            shoots.create(s)
+            shoots.create(keep)
+            val a = newAsset(s.id, 1)
+            val b = newAsset(s.id, 2)
+            val k = newAsset(keep.id, 3)
+            listOf(a, b, k).forEach { assets.create(it) }
+            listOf(a, b, k).forEach { reviews.save("guest-1", rec(it, 1, 3), 0) }
+            assets.delete(a.id)
+            reviews.rollups(listOf(a.id, b.id, k.id)).keys shouldBe setOf(b.id, k.id)
+            shoots.purge(org1, s.id)
+            reviews.rollups(listOf(b.id, k.id)).keys shouldBe setOf(k.id)
         }
 
     @ParameterizedTest
@@ -864,7 +1026,8 @@ class RepositoryTest {
         c.reviews.save("team", rec(all.getValue(2), 1, 5), 0)
         c.reviews.save("team", rec(all.getValue(3), 1, 2, red, liked = true), 0)
         c.reviews.save("team", rec(all.getValue(5), 1, 4, flag = yes), 0)
-        c.reviews.save("guest", rec(all.getValue(4), 1, 5, liked = true), 0) // not the team state: ignored
+        // a client: counts where the team has no mark
+        c.reviews.save("guest", rec(all.getValue(4), 1, 5, liked = true), 0)
         return s.id to all
     }
 
@@ -889,43 +1052,43 @@ class RepositoryTest {
         withDb(kind) {
             val (id, _) = markedShoot(this)
             val byStars =
-                listOf("IMG_0001.jpg", "IMG_0002.jpg", "IMG_0005.jpg", "IMG_0003.jpg", "CLIP_1.mp4", "IMG_0004.jpg")
+                listOf("IMG_0001.jpg", "IMG_0002.jpg", "IMG_0004.jpg", "IMG_0005.jpg", "IMG_0003.jpg", "CLIP_1.mp4")
             walk(id, AssetFilter(sort = AssetSort.STARS)) shouldContainExactly byStars
             walk(id, AssetFilter(sort = AssetSort.STARS), pageSize = 1) shouldContainExactly byStars
             walk(id, AssetFilter(sort = AssetSort.STARS), pageSize = 6) shouldContainExactly byStars
             val byLikes =
-                listOf("IMG_0001.jpg", "IMG_0003.jpg", "CLIP_1.mp4", "IMG_0002.jpg", "IMG_0004.jpg", "IMG_0005.jpg")
+                listOf("IMG_0001.jpg", "IMG_0003.jpg", "IMG_0004.jpg", "CLIP_1.mp4", "IMG_0002.jpg", "IMG_0005.jpg")
             walk(id, AssetFilter(sort = AssetSort.LIKES)) shouldContainExactly byLikes
             walk(id, AssetFilter(sort = AssetSort.LIKES), pageSize = 1) shouldContainExactly byLikes
-            walk(id, AssetFilter(sort = AssetSort.STARS, minStars = 4)) shouldContainExactly byStars.take(3)
+            walk(id, AssetFilter(sort = AssetSort.STARS, minStars = 4)) shouldContainExactly byStars.take(4)
         }
 
     @ParameterizedTest
     @EnumSource(DbKind::class)
-    fun `assets filter by the team review state`(kind: DbKind) =
+    fun `assets filter by what the team and the clients chose`(kind: DbKind) =
         withDb(kind) {
             val (id, _) = markedShoot(this)
 
             fun names(f: AssetFilter) = walk(id, f)
-            names(AssetFilter(minStars = 5)) shouldContainExactly listOf("IMG_0001.jpg", "IMG_0002.jpg")
-            names(AssetFilter(minStars = 4)) shouldContainExactly listOf("IMG_0001.jpg", "IMG_0002.jpg", "IMG_0005.jpg")
+            names(AssetFilter(minStars = 5)) shouldContainExactly listOf("IMG_0001.jpg", "IMG_0002.jpg", "IMG_0004.jpg")
+            names(AssetFilter(minStars = 4)) shouldContainExactly
+                listOf("IMG_0001.jpg", "IMG_0002.jpg", "IMG_0004.jpg", "IMG_0005.jpg")
             names(AssetFilter(label = app.shootbox.domain.ColorLabel.RED)) shouldContainExactly listOf("IMG_0003.jpg")
             names(AssetFilter(flag = app.shootbox.domain.Flag.YES)) shouldContainExactly listOf("IMG_0005.jpg")
-            names(AssetFilter(liked = true)) shouldContainExactly listOf("IMG_0001.jpg", "IMG_0003.jpg")
-            names(AssetFilter(liked = false)) shouldContainExactly
-                listOf("CLIP_1.mp4", "IMG_0002.jpg", "IMG_0004.jpg", "IMG_0005.jpg")
+            names(AssetFilter(liked = true)) shouldContainExactly listOf("IMG_0001.jpg", "IMG_0003.jpg", "IMG_0004.jpg")
+            names(AssetFilter(liked = false)) shouldContainExactly listOf("CLIP_1.mp4", "IMG_0002.jpg", "IMG_0005.jpg")
             names(AssetFilter(hasComments = true)) shouldBe emptyList()
             names(AssetFilter(hasComments = false)).size shouldBe 6
             names(
                 AssetFilter(minStars = 4, liked = true, kind = app.shootbox.domain.AssetKind.PHOTO),
             ) shouldContainExactly
-                listOf("IMG_0001.jpg")
+                listOf("IMG_0001.jpg", "IMG_0004.jpg")
             names(AssetFilter(minStars = 5, label = app.shootbox.domain.ColorLabel.RED)) shouldBe emptyList()
         }
 
     @ParameterizedTest
     @EnumSource(DbKind::class)
-    fun `counts for the filter panel cover the whole shoot and only the team state`(kind: DbKind) =
+    fun `counts for the filter panel cover the whole shoot and what everybody chose`(kind: DbKind) =
         withDb(kind) {
             val (id, _) = markedShoot(this)
             val other = shoot()
@@ -935,8 +1098,8 @@ class RepositoryTest {
 
             val c = assets.counts(id)
             c.all shouldBe 6
-            c.starsFourUp shouldBe 3
-            c.liked shouldBe 2
+            c.starsFourUp shouldBe 4
+            c.liked shouldBe 3
             c.video shouldBe 1
             c.withComments shouldBe 0
             c.labels shouldBe
@@ -1113,7 +1276,7 @@ class RepositoryTest {
 
     @ParameterizedTest
     @EnumSource(DbKind::class)
-    fun `guest review marks are separate from the team state, in lists and counts`(kind: DbKind) =
+    fun `the team sees what everybody chose, a guest only their own marks`(kind: DbKind) =
         withDb(kind) {
             val s = shoot()
             shoots.create(s)
@@ -1125,7 +1288,7 @@ class RepositoryTest {
             reviews.save("guest-1", rec(a2, 1, 4, app.shootbox.domain.ColorLabel.RED), 0)
 
             fun names(f: AssetFilter) = assets.list(s.id, f, null, 10).items.map { it.filename }
-            names(AssetFilter(minStars = 4)) shouldContainExactly listOf(a1.filename)
+            names(AssetFilter(minStars = 4)) shouldContainExactly listOf(a1.filename, a2.filename)
             names(AssetFilter(minStars = 4, reviewActor = "guest-1")) shouldContainExactly listOf(a2.filename)
             names(AssetFilter(reviewActor = "guest-1", sort = AssetSort.STARS)) shouldContainExactly
                 listOf(a2.filename, a1.filename, pending.filename)
@@ -1134,8 +1297,9 @@ class RepositoryTest {
 
             assets.counts(s.id).let {
                 it.all shouldBe 3
-                it.starsFourUp shouldBe 1
+                it.starsFourUp shouldBe 2
                 it.liked shouldBe 1
+                it.labels.getValue(app.shootbox.domain.ColorLabel.RED) shouldBe 1
             }
             assets.counts(s.id, "guest-1", readyOnly = true).let {
                 it.all shouldBe 2
