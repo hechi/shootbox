@@ -299,7 +299,8 @@ class RevisionService(
         if (r.state != RevisionState.READY) conflict("revision.not_ready")
         var current = r
         if (!r.approved) {
-            current = r.copy(approved = true, approvedAt = now(), approvedBy = access.name)
+            current =
+                r.copy(approved = true, approvedAt = now(), approvedBy = access.name, approvedById = access.author.id)
             revisions.update(current)
             audit.record(
                 access.entry(
@@ -314,6 +315,30 @@ class RevisionService(
                     now(),
                 ),
             )
+        }
+        return detail(current, comments.listForAsset(asset.id).filter { it.revision == number })
+    }
+
+    /**
+     * Takes an approval back. Team members may withdraw any approval. A client only their own, and only while they may
+     * approve. It is safe to repeat.
+     */
+    fun withdraw(
+        actor: Actor,
+        assetId: AssetId,
+        number: Int,
+    ): RevisionDetail {
+        val (asset, access) = gate.asset(actor, assetId)
+        if (actor is Actor.Staff && !Policy.canManageShoots(actor.principal.user.role)) forbidden()
+        if (access.guest != null && !access.guest.tools.approvals) forbidden("share.tool_disabled")
+        val r = seen.resolve(asset, access, number)
+        var current = r
+        if (r.approved) {
+            if (access.guest != null && r.approvedById != access.author.id) forbidden("revision.not_approver")
+            current = r.copy(approved = false, approvedAt = null, approvedBy = null, approvedById = null)
+            revisions.update(current)
+            val data = mapOf("asset" to asset.filename, "revision" to number.toString())
+            audit.record(access.entry(ids, asset.shootId, asset.id, "revision.approval_withdrawn", data, now()))
         }
         return detail(current, comments.listForAsset(asset.id).filter { it.revision == number })
     }

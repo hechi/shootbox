@@ -43,9 +43,9 @@ data class EventPageDto(
     val unread: Int,
 )
 
-private fun ActivityItem.toDto(): EventDto {
+internal fun ActivityItem.toDto(): EventDto {
     val row = latest
-    val type = ActivityService.TYPES.getValue(row.action)
+    val type = ActivityService.typeOf(row.action).orEmpty()
     val data: Map<String, JsonElement> =
         row.data.filterKeys { it !in HIDDEN_DATA }.mapValues<String, String, JsonElement> { JsonPrimitive(it.value) } +
             ("count" to JsonPrimitive(count))

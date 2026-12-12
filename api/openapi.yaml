@@ -16,7 +16,7 @@ info:
     Review state (stars, color label, flag, like) is set per actor and asset with PUT. Setting the same value twice is a no-op.
     Integrations pull deltas with `GET /shoots/{shootId}/reviews?since=` and push with `POST /shoots/{shootId}/reviews:apply`.
 
-    Realtime: `GET /shoots/{shootId}/events` is Server-Sent Events. The WebSocket channel at `/ws/shoots/{shootId}` carries the same `Event` objects as JSON text frames.
+    Realtime: `GET /shoots/{shootId}/events` is Server-Sent Events. Each message is one `Event` as a line of JSON. Browsers reconnect by themselves and send `Last-Event-ID`.
   license:
     name: AGPL-3.0-only
     identifier: AGPL-3.0-only
@@ -819,6 +819,33 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Revision"
+    delete:
+      tags: [Revisions]
+      operationId: withdrawApproval
+      security:
+        - sessionCookie: []
+        - apiKey: []
+        - shareSession: []
+      summary: Take an approval back
+      description: |
+        Team members may withdraw any approval. A client may withdraw their own approval, while they may still approve (403 `revision.not_approver` for another person's). Repeating it changes nothing.
+      parameters:
+        - $ref: "#/components/parameters/AssetId"
+        - name: revisionNumber
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: The revision, no longer approved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Revision"
   /assets/{assetId}/changelog:
     get:
       tags: [Revisions]
@@ -1349,6 +1376,11 @@ paths:
       tags: [Events]
       operationId: streamEvents
       summary: Live events as Server-Sent Events
+      description: |
+        The connection stays open and news arrives as it happens. Each message has `id` (the event id), `event` (the event type) and `data` (an `Event` as one line of JSON). A line `: ping` comes every 20 seconds while nothing happens, so proxies keep the connection open. Behind nginx, `X-Accel-Buffering: no` is already set.
+        Team members get all events of the shoot, and `asset.processed` when a file is ready. A client gets the news meant for clients, as in `GET /activity`.
+        After a reconnect, send `Last-Event-ID` with the last event id you saw. The events after it, up to 200, come first and then the live ones. A reader that is too slow loses the oldest queued events and can ask for them the same way.
+        Access is checked before anything is sent, so a wrong session gets a normal error response.
       parameters:
         - $ref: "#/components/parameters/ShootId"
         - name: Last-Event-ID
@@ -2647,6 +2679,7 @@ components:
             - annotation.created
             - revision.created
             - revision.approved
+            - revision.approval_withdrawn
             - share.created
             - share.revoked
             - delivery.ready

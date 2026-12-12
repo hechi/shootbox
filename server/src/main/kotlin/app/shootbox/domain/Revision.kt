@@ -33,6 +33,8 @@ data class Revision(
     val height: Int?,
     val durationMs: Long?,
     val colorProfile: String?,
+    /** Who approved it: a user id or a guest session id. */
+    val approvedById: String? = null,
 )
 
 /** The asset as it looks with [r] as its current file. */

@@ -50,6 +50,11 @@ interface ActivityRepository {
     /** Newest first. */
     fun events(query: ActivityQuery): List<ActivityRow>
 
+    fun find(
+        orgId: OrgId,
+        id: String,
+    ): ActivityRow?
+
     fun readAt(readerId: String): Instant?
 
     fun markRead(
@@ -111,9 +116,15 @@ class ActivityService(
             is Actor.Guest -> {
                 val g = actor.guest
                 if (shootId != null && shootId != g.shootId) notFound("shoot.not_found")
-                Scope(g.orgId, setOf(g.shootId), GUEST_ACTIONS, setOf(ActorKind.TEAM), g.sessionId, g.since) {
-                    it.data["notify"] == "true"
-                }
+                Scope(
+                    g.orgId,
+                    setOf(g.shootId),
+                    GUEST_ACTIONS,
+                    setOf(ActorKind.TEAM),
+                    g.sessionId,
+                    g.since,
+                    ::guestSees,
+                )
             }
         }
 
@@ -219,11 +230,22 @@ class ActivityService(
                 "annotation.created" to "annotation.created",
                 "revision.created" to "revision.created",
                 "revision.approved" to "revision.approved",
+                "revision.approval_withdrawn" to "revision.approval_withdrawn",
                 "share.created" to "share.created",
                 "share.revoked" to "share.revoked",
             )
-        private val TEAM_ACTIONS = TYPES.keys
-        private val GUEST_ACTIONS = setOf("revision.created")
+
+        /** Things that are announced live but are too small for the feed. */
+        val LIVE_ONLY = mapOf("asset.processed" to "asset.processed")
+        val TEAM_ACTIONS = TYPES.keys
+        val GUEST_ACTIONS = setOf("revision.created")
+
+        fun typeOf(action: String): String? = TYPES[action] ?: LIVE_ONLY[action]
+
+        /** What a client is told: a new revision that the photographer announced to clients. */
+        fun guestSees(row: ActivityRow) =
+            row.action in GUEST_ACTIONS && row.actorKind == ActorKind.TEAM && row.data["notify"] == "true"
+
         private val GROUP_WINDOW = Duration.ofMinutes(10)
         const val MAX_LIMIT = 100
         private const val BATCH = 200

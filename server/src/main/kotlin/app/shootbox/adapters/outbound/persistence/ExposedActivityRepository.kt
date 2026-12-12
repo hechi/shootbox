@@ -6,6 +6,7 @@ import app.shootbox.application.ActivityRepository
 import app.shootbox.application.ActivityRow
 import app.shootbox.application.ActorKind
 import app.shootbox.domain.AssetId
+import app.shootbox.domain.OrgId
 import app.shootbox.domain.ShootId
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -52,6 +53,19 @@ class ExposedActivityRepository(
                 .orderBy(AuditLogs.at to SortOrder.DESC, AuditLogs.id to SortOrder.DESC)
                 .limit(query.limit)
                 .map { it.toRow() }
+        }
+
+    override fun find(
+        orgId: OrgId,
+        id: String,
+    ): ActivityRow? =
+        transaction(db) {
+            AuditLogs
+                .join(Shoots, JoinType.LEFT, AuditLogs.shootId, Shoots.id)
+                .selectAll()
+                .where { (AuditLogs.orgId eq orgId.value) and (AuditLogs.id eq id) }
+                .singleOrNull()
+                ?.toRow()
         }
 
     override fun readAt(readerId: String): Instant? =

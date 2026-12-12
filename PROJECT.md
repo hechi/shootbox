@@ -51,7 +51,7 @@ Added to the figcraft file (`/home/poxy/Projects/figcraft/the earlier reference 
 - MP4 clips: upload, poster frame, web transcode (ffmpeg), playback with review tools.
 - i18n-ready UI and emails, English only.
 - Notifications: email and in-app digest. Webhooks.
-- WebSocket per-shoot channel for live comments and selections.
+- Live updates per shoot (Server-Sent Events) for comments, selections and finished files.
 - Themes: light, dark, light-gray proofing, maritime preset, brand logo/colors.
 - Docker Compose install, SQLite default, MariaDB/PostgreSQL supported.
 
@@ -69,7 +69,7 @@ Added to the figcraft file (`/home/poxy/Projects/figcraft/the earlier reference 
 - Jobs: in-process or DB-backed queue. Redis only when enabled.
 - Storage: local filesystem default, S3-compatible optional (port + two adapters).
 - Imaging: libvips (thumbnails, renditions, watermark, ICC kept).
-- Realtime: Ktor WebSockets, channel per shoot. SSE fallback for `GET /events`.
+- Realtime: Server-Sent Events, one stream per shoot (`GET /shoots/{id}/events`). WebSockets were dropped because SSE is simpler and enough for news that only flows from server to page (decision 2026-12-12).
 - Auth: sessions for the web UI, JWT optional, scoped share tokens, signed download URLs, API keys for CLI/plugins. Rate limiting and brute-force protection. Strong password hashing (argon2id).
 - Observability: structured logs, `/health`, `/metrics`, per-shoot audit events.
 - Frontend: Next.js + TypeScript. Admin, gallery, review. Themes via CSS variables.
@@ -160,8 +160,13 @@ None open. Answered 2026-12-11, see decisions log.
 - 2026-12-12: Still open: screen 13 shows a switch "Let client see earlier versions" that the spec does not have. Needs an answer before the web UI for that screen.
 - 2026-12-12: Server tests: 535, all green on SQLite, MariaDB and PostgreSQL. ktlint and detekt clean.
 
+- 2026-12-12: Decided with the user: clients can see and select earlier versions. That is how it works now: a client sees every revision that is ready and not hidden, can open any of them (`?revision=` on renditions and downloads) and comment on it. The photographer can still keep a draft from clients with `visibleToClient: false` when creating a revision. No extra switch for hiding earlier versions is built. This closes the question about screen 13.
+- 2026-12-12: Step 8 built. Taking an approval back: `DELETE /assets/{id}/revisions/{n}/approve`. The team may withdraw any approval. A client only their own, while they may approve (the approver's id is stored). Repeating it changes nothing. It shows in the team's feed as `revision.approval_withdrawn`. The changelog lists only approvals that stand.
+- 2026-12-12: Live updates with Server-Sent Events, `GET /shoots/{id}/events`. Team members get all events of the shoot and `asset.processed`. Clients get the same news as in their feed. Access is checked before the stream starts. The audit log publishes to an in-process bus, so every recorded action is available live (one process only; a shared bus such as Redis can replace it behind the `LiveEvents` port). A reconnecting browser sends `Last-Event-ID` and gets up to 200 missed events first. A sign of life (`: ping`) comes every 20 seconds. A slow reader loses its oldest queued events (queue of 256).
+- 2026-12-12: Server tests: 558, all green on SQLite, MariaDB and PostgreSQL. ktlint and detekt clean.
+
 ## 9. Next steps
 
-1. Answer the "earlier versions" question. Take back an approval. Client picks for the photographer (per-actor marks in the asset detail, the "rating, else average" summary), guest accounts and `claim`, branding in the public link info.
+1. Client picks for the photographer (per-actor marks in the asset detail and the "rating, else average" summary), guest accounts and `claim`, branding in the public link info.
 2. CLI (pull/push) against the API, then the web UI against the reference screens. Darktable Lua plugin later.
-3. Delivery ZIP from approved revisions, live updates (SSE/WebSocket, which also makes the badge update without reloading), email notifications (`notifyOnActivity`) and an email digest, webhooks, branding and themes, privacy export and erase, 2FA, `/metrics`, watermarked renditions, S3 adapter, Docker Compose in `deploy/` (the image needs libvips-tools and ffmpeg).
+3. Delivery ZIP from approved revisions, email notifications (`notifyOnActivity`, `notifyClient`) and a digest, more news for clients (team replies, approvals), webhooks, branding and themes, privacy export and erase, 2FA, `/metrics`, watermarked renditions, S3 adapter, Docker Compose in `deploy/` (the image needs libvips-tools and ffmpeg).

@@ -430,4 +430,45 @@ class ActivityApiTest {
                     listOf("Leia O.", "team", true, null), // a guest on a collaborator link counts as team
                 )
         }
+
+    @Test
+    fun `a client takes their own approval back and the team can take back any`() =
+        apiTest {
+            val w = world()
+            val leia = join(w, "Leia O.")
+            val lando = join(w, "Lando C.")
+            val n = addRevision(w.t, w.photos[0])
+            val path = "/assets/${w.photos[0]}/revisions/$n/approve"
+            tick()
+            call(post, path, headers = leia).status.value shouldBe 200
+            tick()
+            call(HttpMethod.Delete, path, headers = lando).let {
+                it.status.value shouldBe 403
+                parse(it.bodyAsText()).str("code") shouldBe "revision.not_approver"
+            }
+            val back = call(HttpMethod.Delete, path, headers = leia)
+            back.status.value shouldBe 200
+            conforms("/assets/{assetId}/revisions/{revisionNumber}/approve", "delete", back, "Revision")
+            parse(back.bodyAsText()).let {
+                it.str("approved") shouldBe "false"
+                it.str("status") shouldBe "awaiting-approval"
+                it.jsonObject.containsKey("approvedBy") shouldBe false
+                it.jsonObject.containsKey("approvedAt") shouldBe false
+            }
+            call(HttpMethod.Delete, path, headers = leia).status.value shouldBe 200 // repeating is fine
+            feed(w.t, "?actor=clients").types().take(2) shouldBe
+                listOf("revision.approval_withdrawn", "revision.approved")
+            feed(w.t).items().first().str("message") shouldBe "activity.revision.approval_withdrawn"
+            call(get, "/assets/${w.photos[0]}/changelog", cookie = w.t).bodyAsText().contains("approved") shouldBe false
+
+            call(post, path, headers = lando)
+            parse(call(HttpMethod.Delete, path, cookie = w.t).bodyAsText()).str("approved") shouldBe "false"
+            call(HttpMethod.Delete, path).status.value shouldBe 401
+            call(HttpMethod.Delete, path, cookie = token("leia")).status.value shouldBe 403
+            call(HttpMethod.Delete, path, cookie = token("lando")).status.value shouldBe 404
+            call(HttpMethod.Delete, "/assets/${w.photos[0]}/revisions/9/approve", cookie = w.t).status.value shouldBe
+                404
+            call(HttpMethod.Delete, "/assets/${w.photos[0]}/revisions/x/approve", cookie = w.t).status.value shouldBe
+                404
+        }
 }

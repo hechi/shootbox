@@ -696,6 +696,11 @@ class FakeActivity : ActivityRepository {
             .take(query.limit)
     }
 
+    override fun find(
+        orgId: OrgId,
+        id: String,
+    ) = rows.firstOrNull { it.first == orgId && it.second.id == id }?.second
+
     override fun readAt(readerId: String) = reads[readerId]
 
     override fun markRead(

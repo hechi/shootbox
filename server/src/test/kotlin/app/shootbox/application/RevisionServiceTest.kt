@@ -315,4 +315,78 @@ class RevisionServiceTest {
         service.changelog(staff, asset.id)[2].summary shouldBe "Revision 2 added: Cropped"
         service.changelog(guest(), asset.id).map { it.revision } shouldBe listOf(2, 2, 1)
     }
+
+    // ---- approving by clients and taking it back ----
+
+    private fun guestOf(
+        id: String,
+        tools: ReviewTools = ReviewTools(),
+        name: String = "Leia O.",
+    ) = Actor.Guest(GuestPrincipal(id, "share", shootId, org, name, ShareRole.CLIENT, tools, clock.now))
+
+    @Test
+    fun `a client approves what they see and their name and id are kept`() {
+        service.start(han, asset.id, request(visible = false))
+        service.start(han, asset.id, request())
+        ready(2)
+        ready(3)
+        val leia = guestOf("g1")
+        val done = service.approve(leia, asset.id, 3)
+        done.revision.approvedBy shouldBe "Leia O."
+        done.revision.approvedById shouldBe "g1"
+        done.status shouldBe RevisionStatus.APPROVED
+        fails(FailureKind.NOT_FOUND, "revision.not_found") { service.approve(leia, asset.id, 2) } // hidden from clients
+        fails(FailureKind.NOT_FOUND, "revision.not_found") { service.approve(leia, asset.id, 9) }
+        audit.entries.last().let {
+            it.action shouldBe "revision.approved"
+            it.actor shouldBe "Leia O."
+            it.actorKind shouldBe ActorKind.CLIENT
+            it.actorId shouldBe "g1"
+            it.assetId shouldBe asset.id.value
+        }
+    }
+
+    @Test
+    fun `a client needs the approvals tool, and a revision that is ready`() {
+        service.start(han, asset.id, request())
+        // still uploading, so not shown yet
+        fails(FailureKind.NOT_FOUND, "revision.not_found") { service.approve(guestOf("g1"), asset.id, 2) }
+        ready(2)
+        val off = guestOf("g2", ReviewTools(approvals = false))
+        fails(FailureKind.FORBIDDEN, "share.tool_disabled") { service.approve(off, asset.id, 2) }
+        fails(FailureKind.FORBIDDEN, "share.tool_disabled") { service.withdraw(off, asset.id, 2) }
+    }
+
+    @Test
+    fun `an approval is taken back by the team or by the client who gave it`() {
+        service.start(han, asset.id, request())
+        ready(2)
+        val leia = guestOf("g1")
+        val lando = guestOf("g2", name = "Lando C.")
+        service.approve(leia, asset.id, 2)
+        fails(FailureKind.FORBIDDEN, "revision.not_approver") { service.withdraw(lando, asset.id, 2) }
+        revisions.find(asset.id, 2)!!.approved shouldBe true
+
+        clock.advance(Duration.ofMinutes(1))
+        val back = service.withdraw(leia, asset.id, 2)
+        back.status shouldBe RevisionStatus.AWAITING_APPROVAL
+        back.revision.let {
+            it.approved shouldBe false
+            it.approvedAt shouldBe null
+            it.approvedBy shouldBe null
+            it.approvedById shouldBe null
+        }
+        audit.entries.last().action shouldBe "revision.approval_withdrawn"
+        audit.entries.last().actorKind shouldBe ActorKind.CLIENT
+        service.withdraw(leia, asset.id, 2) // repeating changes nothing
+        audit.entries.count { it.action == "revision.approval_withdrawn" } shouldBe 1
+
+        service.approve(leia, asset.id, 2)
+        service.withdraw(staff, asset.id, 2).revision.approved shouldBe false // the team may withdraw anybody's
+        service.approve(han, asset.id, 2)
+        fails(FailureKind.FORBIDDEN, "revision.not_approver") { service.withdraw(leia, asset.id, 2) } // not hers
+        fails(FailureKind.FORBIDDEN, "auth.forbidden") {
+            service.withdraw(Actor.Staff(Principal(testUser(Role.CLIENT, id = "c"))), asset.id, 2)
+        }
+    }
 }

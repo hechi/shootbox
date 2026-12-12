@@ -4,6 +4,7 @@ package app.shootbox
 import app.shootbox.adapters.inbound.http.Dependencies
 import app.shootbox.adapters.inbound.http.HttpSettings
 import app.shootbox.adapters.inbound.http.shootboxModule
+import app.shootbox.adapters.outbound.events.InMemoryLiveEvents
 import app.shootbox.adapters.outbound.jobs.WorkerLoop
 import app.shootbox.adapters.outbound.media.CliMediaProcessor
 import app.shootbox.adapters.outbound.persistence.DatabaseProbe
@@ -39,9 +40,11 @@ import app.shootbox.application.CheckHealth
 import app.shootbox.application.CommentService
 import app.shootbox.application.GuestService
 import app.shootbox.application.IdGenerator
+import app.shootbox.application.LiveService
 import app.shootbox.application.MediaAccess
 import app.shootbox.application.MediaProcessing
 import app.shootbox.application.PasswordHasher
+import app.shootbox.application.PublishingAuditLog
 import app.shootbox.application.ReviewService
 import app.shootbox.application.RevisionService
 import app.shootbox.application.ShareService
@@ -133,7 +136,8 @@ private fun assemble(
 ): Assembled {
     val (clock, ids, hasher, users) = shared
     val r = Repos(persistence.db)
-    val audit = r.audit
+    val live = InMemoryLiveEvents()
+    val audit = PublishingAuditLog(r.audit, live)
     val limiters = Limiters(clock)
     val storage = LocalStorage(config.dataDir.resolve("files"))
     val processing =
@@ -187,6 +191,7 @@ private fun assemble(
                 AnnotationService(r.annotations, r.assets, r.shoots, r.revisions, audit, ids, clock, limiters.comment),
             revisions = RevisionService(r.revisions, r.assets, r.shoots, r.comments, uploads, audit, ids, clock),
             activity = ActivityService(r.activity, clock),
+            live = LiveService(r.activity, live, r.assets, r.shoots),
             shares = ShareService(r.shares, r.shoots, hasher, ids, audit, clock),
             guests = guests,
             storage = storage,

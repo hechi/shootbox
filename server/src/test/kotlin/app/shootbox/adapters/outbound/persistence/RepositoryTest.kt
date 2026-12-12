@@ -1416,6 +1416,7 @@ class RepositoryTest {
                     approved = true,
                     approvedAt = t0.plusSeconds(99),
                     approvedBy = "Rey P.",
+                    approvedById = "user-9",
                     label = null,
                     note = null,
                     resolvesCommentIds = emptyList(),

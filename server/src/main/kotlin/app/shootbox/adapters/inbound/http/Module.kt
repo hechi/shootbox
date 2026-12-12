@@ -9,6 +9,7 @@ import app.shootbox.application.AuthService
 import app.shootbox.application.CheckHealth
 import app.shootbox.application.CommentService
 import app.shootbox.application.GuestService
+import app.shootbox.application.LiveService
 import app.shootbox.application.MediaAccess
 import app.shootbox.application.ObjectStorage
 import app.shootbox.application.ReviewService
@@ -49,6 +50,7 @@ class Dependencies(
     val annotations: AnnotationService,
     val revisions: RevisionService,
     val activity: ActivityService,
+    val live: LiveService,
     val shares: ShareService,
     val guests: GuestService,
     val storage: ObjectStorage,
@@ -81,6 +83,7 @@ fun Application.shootboxModule(deps: Dependencies) {
             commentRoutes(authn, deps.comments, deps.annotations)
             revisionRoutes(authn, deps.revisions)
             activityRoutes(authn, deps.activity)
+            eventRoutes(authn, deps.live)
             shareRoutes(authn, deps.shares, deps.guests, deps.settings)
         }
     }

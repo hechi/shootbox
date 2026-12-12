@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package app.shootbox.adapters.inbound.http
 
+import app.shootbox.adapters.outbound.events.InMemoryLiveEvents
 import app.shootbox.adapters.outbound.media.CliMediaProcessor
 import app.shootbox.adapters.outbound.persistence.DbConfig
 import app.shootbox.adapters.outbound.persistence.ExposedActivityRepository
@@ -32,9 +33,11 @@ import app.shootbox.application.AuthService
 import app.shootbox.application.CheckHealth
 import app.shootbox.application.CommentService
 import app.shootbox.application.GuestService
+import app.shootbox.application.LiveService
 import app.shootbox.application.MediaAccess
 import app.shootbox.application.MediaProcessing
 import app.shootbox.application.MutableClock
+import app.shootbox.application.PublishingAuditLog
 import app.shootbox.application.ReviewService
 import app.shootbox.application.RevisionService
 import app.shootbox.application.ShareService
@@ -76,7 +79,8 @@ class ApiHarness : AutoCloseable {
     private val ids = SecureIds()
     val users = ExposedUserRepository(persistence.db)
     private val sessions = ExposedSessionRepository(persistence.db)
-    private val audit = ExposedAuditLog(persistence.db)
+    val liveEvents = InMemoryLiveEvents()
+    private val audit = PublishingAuditLog(ExposedAuditLog(persistence.db), liveEvents)
     val shareLimiter =
         InMemoryRateLimiter(
             max = 3,
@@ -197,6 +201,7 @@ class ApiHarness : AutoCloseable {
                     commentLimiter,
                 ),
             activity = ActivityService(activityRepo, clock),
+            live = LiveService(activityRepo, liveEvents, assetRepo, shootRepo, Duration.ofMillis(300)),
             revisions =
                 RevisionService(
                     revisionRepo,
@@ -267,6 +272,7 @@ class ApiHarness : AutoCloseable {
             deps.annotations,
             deps.revisions,
             deps.activity,
+            deps.live,
             deps.shares,
             deps.guests,
             deps.storage,

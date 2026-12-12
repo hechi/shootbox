@@ -108,6 +108,7 @@ class ExposedRevisionRepository(
         this[Revisions.approved] = r.approved
         this[Revisions.approvedAt] = r.approvedAt?.toEpochMilli()
         this[Revisions.approvedBy] = r.approvedBy
+        this[Revisions.approvedById] = r.approvedById
         this[Revisions.createdBy] = r.createdBy
         this[Revisions.createdAt] = r.createdAt.toEpochMilli()
         this[Revisions.visibleToClient] = r.visibleToClient
@@ -134,6 +135,7 @@ class ExposedRevisionRepository(
             approved = this[Revisions.approved],
             approvedAt = this[Revisions.approvedAt]?.let(Instant::ofEpochMilli),
             approvedBy = this[Revisions.approvedBy],
+            approvedById = this[Revisions.approvedById],
             createdBy = this[Revisions.createdBy],
             createdAt = Instant.ofEpochMilli(this[Revisions.createdAt]),
             visibleToClient = this[Revisions.visibleToClient],

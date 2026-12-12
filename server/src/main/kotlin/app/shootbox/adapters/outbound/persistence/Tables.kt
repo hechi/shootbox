@@ -239,6 +239,7 @@ object Revisions : Table("revisions") {
     val approved = bool("approved")
     val approvedAt = long("approved_at").nullable()
     val approvedBy = varchar("approved_by", 100).nullable()
+    val approvedById = varchar("approved_by_id", 36).nullable()
     val createdBy = varchar("created_by", 100)
     val createdAt = long("created_at")
     val visibleToClient = bool("visible_to_client")

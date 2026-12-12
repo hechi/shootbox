@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package app.shootbox.adapters.inbound.http
 
+import app.shootbox.application.AppException
 import app.shootbox.application.ChangelogItem
+import app.shootbox.application.FailureKind
 import app.shootbox.application.RevisionDetail
 import app.shootbox.application.RevisionRequest
 import app.shootbox.application.RevisionService
@@ -15,6 +17,7 @@ import io.ktor.server.application.ApplicationCall
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
+import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import kotlinx.serialization.Serializable
@@ -87,6 +90,10 @@ private fun RevisionStatus.wire() = name.lowercase().replace('_', '-')
 
 private fun ChangelogItem.toDto() = ChangelogEntryDto(at.toString(), actor, code, summary, revision)
 
+private fun revisionNumber(call: ApplicationCall): Int =
+    call.parameters["revisionNumber"]?.toIntOrNull()?.takeIf { it >= 1 }
+        ?: throw AppException(FailureKind.NOT_FOUND, "revision.not_found")
+
 private fun ApplicationCall.assetId() = AssetId(uuidOr404(parameters["assetId"], "asset.not_found"))
 
 fun Route.revisionRoutes(
@@ -106,13 +113,11 @@ fun Route.revisionRoutes(
     }
     post("/assets/{assetId}/revisions/{revisionNumber}/approve") {
         val actor = authn.actor(call)
-        val number =
-            call.parameters["revisionNumber"]?.toIntOrNull()?.takeIf { it >= 1 }
-                ?: throw app.shootbox.application.AppException(
-                    app.shootbox.application.FailureKind.NOT_FOUND,
-                    "revision.not_found",
-                )
-        call.respond(revisions.approve(actor, call.assetId(), number).toDto())
+        call.respond(revisions.approve(actor, call.assetId(), revisionNumber(call)).toDto())
+    }
+    delete("/assets/{assetId}/revisions/{revisionNumber}/approve") {
+        val actor = authn.actor(call)
+        call.respond(revisions.withdraw(actor, call.assetId(), revisionNumber(call)).toDto())
     }
     get("/assets/{assetId}/changelog") {
         val actor = authn.actor(call)
