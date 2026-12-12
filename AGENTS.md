@@ -43,7 +43,7 @@ docs/
 - Keep libvips concurrency and JVM heap low to meet the memory budget.
 
 ### Frontend
-- Follow the design system in `PROJECT.md` section 5 and the figcraft file. Use CSS variables for themes (light, dark, light-gray proofing, maritime). Photos get no overlays at rest. The proofing theme uses a neutral gray canvas with no color cast.
+- Follow the design system in `PROJECT.md` section 5 and the figcraft file. Use CSS variables for themes (light, dark, light-gray proofing, maritime). Small marks on photos (label dot, likes, comments, clip length) are shown as the reference screens show them; the approved screens are the truth when a rule here disagrees. The proofing theme uses a neutral gray canvas with no color cast.
 - Accessibility: keyboard navigation in galleries and lightbox, visible focus, sufficient contrast, color labels also distinguishable by name or shape, not color alone.
 - No telemetry or third-party trackers.
 

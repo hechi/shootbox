@@ -86,7 +86,7 @@ User, Organization, Membership(role), Shoot, Album, Asset (original + renditions
 - Colors: text `#F4F2EE`, background `#0E0E10`, surface `#1A1A1E`, accent `#FFD84D`, yes `#3FB950`, maybe `#F2B600`, no `#E5483B`, info `#3B82F6`, purple label `#8B5CF6`.
 - Type: Inter. Display 56 Bold, Title 32 Bold, Heading 20 SemiBold, Body 15, Caption 12.
 - Radius 12 (cards, inputs), pill buttons. Spacing 4/8/16/24/32.
-- Rules: no overlays on photos at rest, tools on hover. One accent per screen for the main action. Client views use the photographer's brand color.
+- Rules: photos carry only the small marks the reference screens show (label dot, likes, comments, clip length); other tools appear on hover. One accent per screen for the main action. Client views use the photographer's brand color.
 - To add: light-gray proofing theme (neutral gray canvas, no tinted UI around images), maritime preset.
 
 ## 6. Licensing and governance
@@ -95,7 +95,7 @@ Server AGPL-3.0. CLI and SDKs MIT. Add CONTRIBUTING.md, CODE_OF_CONDUCT.md, issu
 
 ## 7. Open questions
 
-- Screen 05 puts marks on the photos at rest: the color label dot, the likes and comments chips and the clip length. AGENTS.md says "Photos get no overlays at rest". The gallery follows the approved screen for now. Which one wins, and should the client gallery (screen 07) do the same?
+None open. Answered 2026-12-12, see decisions log.
 
 ## 8. Decisions log
 
@@ -194,6 +194,8 @@ Server AGPL-3.0. CLI and SDKs MIT. Add CONTRIBUTING.md, CODE_OF_CONDUCT.md, issu
 
 - 2026-12-12: Gallery editor (screen 05) at `/shoots/{id}`. Filter and order are in the address (`?f=stars|labels|label-green|flag-yes|liked|comments|video&sort=name|date|likes`). The first 100 files come with the page, "Show more" loads the next pages in the browser by cursor. One file is selected; arrow keys, Home and End move the selection and only the selected tile is in the tab order. "Show file names" and "Show ratings" are kept in the browser (localStorage). The page listens to the shoot's live events and reloads its data at most about once a second, so marks, the live activity card and the viewers follow what clients do. The live activity card shows the two newest client entries. Sync / export, Share and Download all are shown but marked "not available yet" until their screens exist.
 - 2026-12-12: The server gained what the screen needs: `GET /shoots/{id}/viewers` (people with the live stream open, without the caller; kept in the process like the event bus), the live-only `presence.changed` event for team streams, and `hasLabel` on the asset list for the "Color labels" row. Netty only notices a reader who left when a write fails, which is the second ping after the close, so the ping comes every 10 seconds instead of 20 and a viewer who left disappears within about 20 seconds.
+
+- 2026-12-12: The approved screens win over the written rules. Marks on photos at rest (label dot, likes and comments chips, clip length) stay as screen 05 shows them; the "no overlays at rest" rule in AGENTS.md and section 5 was wrong and is corrected. Every screen follows its own reference, the client gallery included.
 
 ## 9. Next steps
 
