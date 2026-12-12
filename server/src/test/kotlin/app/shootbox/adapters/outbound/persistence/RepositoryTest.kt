@@ -51,6 +51,8 @@ class RepositoryTest {
         val jobs = ExposedJobQueue(p.db)
         val reviews = ExposedReviewRepository(p.db)
         val shares = ExposedShareRepository(p.db)
+        val comments = ExposedCommentRepository(p.db)
+        val annotations = ExposedAnnotationRepository(p.db)
     }
 
     private fun withDb(
@@ -1139,6 +1141,207 @@ class RepositoryTest {
                 it.liked shouldBe 0
                 it.labels.getValue(app.shootbox.domain.ColorLabel.RED) shouldBe 1
             }
+        }
+
+    // ---- comments and annotations ----
+
+    private fun author(
+        kind: app.shootbox.domain.AuthorKind = app.shootbox.domain.AuthorKind.GUEST,
+        id: String = "00000000-0000-4000-8000-0000000000b1",
+        name: String = "Lando C.",
+        client: Boolean = true,
+    ) = app.shootbox.domain.Author(kind, id, name, client)
+
+    private fun comment(
+        a: app.shootbox.domain.Asset,
+        n: Int,
+        body: String = "Comment $n",
+        timecode: app.shootbox.domain.Timecode? = null,
+    ) = app.shootbox.domain.Comment(
+        "00000000-0000-4000-8000-%012d".format(8000 + n),
+        a.id,
+        1,
+        author(),
+        body,
+        timecode,
+        false,
+        t0.plusSeconds(n.toLong()),
+    )
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `comments round trip, update, list oldest first and delete`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            val a = newAsset(s.id, 1)
+            val b = newAsset(s.id, 2)
+            assets.create(a)
+            assets.create(b)
+            val long = "Zażółć gęślą jaźń 🙂 ".repeat(150).trim() // multi-byte, over 2000 characters
+            val c3 = comment(a, 3, long)
+            val c1 = comment(a, 1, timecode = app.shootbox.domain.Timecode(1500, 2500))
+            val c2 =
+                comment(
+                    a,
+                    2,
+                    timecode = app.shootbox.domain.Timecode(900),
+                ).copy(
+                    author =
+                        author(
+                            app.shootbox.domain.AuthorKind.USER,
+                            "00000000-0000-4000-8000-0000000000a1",
+                            "Han Solo",
+                            false,
+                        ),
+                )
+            listOf(c3, c1, c2, comment(b, 4)).forEach { comments.create(it) }
+
+            comments.find(c3.id) shouldBe c3
+            comments.find(c1.id) shouldBe c1
+            comments.find(c2.id) shouldBe c2
+            comments.find("missing") shouldBe null
+            comments.listForAsset(a.id).map { it.id } shouldContainExactly listOf(c1.id, c2.id, c3.id)
+            comments.countForAsset(a.id) shouldBe 3
+            comments.countByAssets(listOf(a.id, b.id, app.shootbox.domain.AssetId("none"))) shouldBe
+                mapOf(a.id to 3, b.id to 1)
+            comments.countByAssets(emptyList()) shouldBe emptyMap()
+
+            val edited = c1.copy(body = "Changed", resolved = true, editedAt = t0.plusSeconds(99))
+            comments.update(edited)
+            comments.find(c1.id) shouldBe edited
+            comments.find(c2.id) shouldBe c2
+            comments.delete(c2.id)
+            comments.find(c2.id) shouldBe null
+            comments.countForAsset(a.id) shouldBe 2
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `annotations round trip with every shape, list oldest first and delete`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            val a = newAsset(s.id, 1)
+            assets.create(a)
+
+            fun note(
+                n: Int,
+                shape: app.shootbox.domain.Shape,
+                text: String? = "Note $n",
+                tc: app.shootbox.domain.Timecode? = null,
+            ) = app.shootbox.domain.Annotation(
+                "00000000-0000-4000-8000-%012d".format(8500 + n),
+                a.id,
+                1,
+                author(),
+                shape,
+                text,
+                tc,
+                t0.plusSeconds(n.toLong()),
+            )
+            val p = app.shootbox.domain.Point(0.125, 0.875)
+            val q = app.shootbox.domain.Point(0.5, 0.3333333333333333)
+            val all =
+                listOf(
+                    note(1, app.shootbox.domain.Shape(app.shootbox.domain.ShapeType.PIN, listOf(p), "#FFD84D")),
+                    note(2, app.shootbox.domain.Shape(app.shootbox.domain.ShapeType.RECT, listOf(p, q)), null),
+                    note(
+                        3,
+                        app.shootbox.domain.Shape(app.shootbox.domain.ShapeType.ELLIPSE, listOf(p, q), "#000000"),
+                        "x",
+                        app.shootbox.domain.Timecode(5, 9),
+                    ),
+                    note(4, app.shootbox.domain.Shape(app.shootbox.domain.ShapeType.ARROW, listOf(q, p))),
+                    note(
+                        5,
+                        app.shootbox.domain.Shape(
+                            app.shootbox.domain.ShapeType.FREEHAND,
+                            List(300) {
+                                app.shootbox.domain.Point(
+                                    it / 300.0,
+                                    1 - it / 300.0,
+                                )
+                            },
+                        ),
+                    ),
+                )
+            all.reversed().forEach { annotations.create(it) }
+            all.forEach { annotations.find(it.id) shouldBe it }
+            annotations.listForAsset(a.id) shouldContainExactly all
+            annotations.countForAsset(a.id) shouldBe 5
+            annotations.delete(all[0].id)
+            annotations.find(all[0].id) shouldBe null
+            annotations.countForAsset(a.id) shouldBe 4
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `the asset list filters, counts and sums by comments`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            val a1 = newAsset(s.id, 1)
+            val a2 = newAsset(s.id, 2)
+            val a3 = newAsset(s.id, 3)
+            val a4 = newAsset(s.id, 4).copy(state = app.shootbox.domain.AssetState.PROCESSING)
+            listOf(a1, a2, a3, a4).forEach { assets.create(it) }
+            comments.create(comment(a1, 1))
+            comments.create(comment(a1, 2))
+            comments.create(comment(a3, 3))
+            comments.create(comment(a4, 4))
+
+            fun names(f: AssetFilter) = assets.list(s.id, f, null, 10).items.map { it.filename }
+            names(AssetFilter(hasComments = true)) shouldContainExactly listOf(a1.filename, a3.filename, a4.filename)
+            names(AssetFilter(hasComments = false)) shouldContainExactly listOf(a2.filename)
+            names(AssetFilter(hasComments = true, readyOnly = true)) shouldContainExactly
+                listOf(a1.filename, a3.filename)
+            assets.counts(s.id).withComments shouldBe 3
+            assets.counts(s.id, readyOnly = true).withComments shouldBe 2
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `deleting an asset or purging a shoot removes comments and annotations`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            val keep = shoot()
+            shoots.create(s)
+            shoots.create(keep)
+            val a = newAsset(s.id, 1)
+            val b = newAsset(s.id, 2)
+            val k = newAsset(keep.id, 3)
+            listOf(a, b, k).forEach { assets.create(it) }
+
+            fun pin(
+                n: Int,
+                asset: app.shootbox.domain.Asset,
+            ) = app.shootbox.domain.Annotation(
+                "00000000-0000-4000-8000-%012d".format(8600 + n),
+                asset.id,
+                1,
+                author(),
+                app.shootbox.domain.Shape(
+                    app.shootbox.domain.ShapeType.PIN,
+                    listOf(app.shootbox.domain.Point(0.5, 0.5)),
+                ),
+                null,
+                null,
+                t0,
+            )
+            listOf(a, b, k).forEachIndexed { i, asset ->
+                comments.create(comment(asset, 10 + i))
+                annotations.create(pin(i, asset))
+            }
+            assets.delete(a.id)
+            comments.countForAsset(a.id) shouldBe 0
+            annotations.countForAsset(a.id) shouldBe 0
+            comments.countForAsset(b.id) shouldBe 1
+            shoots.purge(org1, s.id)
+            comments.countForAsset(b.id) shouldBe 0
+            annotations.countForAsset(b.id) shouldBe 0
+            comments.countForAsset(k.id) shouldBe 1
+            annotations.countForAsset(k.id) shouldBe 1
         }
 }
 

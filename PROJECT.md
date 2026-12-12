@@ -134,9 +134,16 @@ None open. Answered 2026-12-11, see decisions log.
 - 2026-12-12: Not built yet: `POST /share/{token}/claim` and optional guest accounts (`guestsMayRegister` is always false), client memberships (a client-role user still gets 403 on `/shoots`), comments (the `comments` tool exists but there are no endpoints), branding in `GET /share/{token}` (theme is always `dark`, no studio name or logo), `watermark` and `notifyOnActivity` are stored but have no effect. 410 is used for revoked, expired and archived links, as the spec says.
 - 2026-12-12: Server tests: 404, all green. ktlint and detekt clean. detekt `LongMethod` limit is 80 lines.
 
+- 2026-12-12: Step 5 built. Comments (`/assets/{id}/comments`, `/comments/{id}`) and region annotations (`/assets/{id}/annotations`, plus a new `DELETE /annotations/{id}`, which the spec lacked). Staff and guests use the same endpoints (`X-Share-Session` for guests). Guests need the `comments` or `annotations` tool on both the link and the shoot. Everyone with access to an asset sees all its comments and annotations, including other guests'.
+- 2026-12-12: Who may do what: only the author edits the text of a comment. The author or any team member marks it resolved. The author or any team member deletes a comment or an annotation. Authors are stored as a snapshot (kind, id, name, whether they came in on a client link), so a comment keeps its name if the person is later renamed or the session ends. Guests can only change their own words while their session lives.
+- 2026-12-12: Checks: a timecode is allowed only on a clip and must lie within its length. A shape needs 1 point (pin), 2 (rect, ellipse, arrow) or 2 to 2000 (freehand), all inside the image (0 to 1), and an optional `#rrggbb` colour. Limits: 4000 characters per comment, 1000 per note, 500 comments and 200 annotations per asset (409 beyond that), and 30 comments or annotations per 10 minutes per guest (429, in memory). Comment text is never written to the audit log.
+- 2026-12-12: The asset list now fills `review.comments`, `hasComments` and `counts.withComments`. A guest whose link has the comments tool off sees 0. Comments are ordered by time. Two comments in the same millisecond have no fixed order.
+- 2026-12-12: Not built yet: revisions (`revision` accepts only the current one, 1 for now), edits of an annotation, replies, mentions, notifications for new comments, live updates.
+- 2026-12-12: Server tests: 451, all green. ktlint and detekt clean. The limiter wiring moved into one `Limiters` class in `Main.kt`.
+
 ## 9. Next steps
 
-1. Comments and annotations for staff and guests (this also fills `hasComments`, the `comments` count and the guest-facing activity), revisions and changelog.
+1. Revisions and the changelog (`POST /assets/{id}/revisions`), so comments and annotations can refer to a revision. Resolving comments with a new revision.
 2. Client picks for the photographer: per-actor marks in the asset detail and the "rating, else average" summary. Guest accounts and `claim`. Branding in the public link info.
 3. CLI (pull/push) against the API, then the web UI against the reference screens. Darktable Lua plugin later.
-4. Delivery ZIP, events (SSE/WebSocket), webhooks and notifications (`notifyOnActivity`), branding and themes, privacy export and erase, 2FA, `/metrics`, watermarked renditions, S3 adapter, Docker Compose in `deploy/` (the image needs libvips-tools and ffmpeg).
+4. Delivery ZIP, events (SSE/WebSocket) and notifications (`notifyOnActivity`, new comments), webhooks, branding and themes, privacy export and erase, 2FA, `/metrics`, watermarked renditions, S3 adapter, Docker Compose in `deploy/` (the image needs libvips-tools and ffmpeg).

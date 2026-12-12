@@ -4,6 +4,8 @@ package app.shootbox.application
 import app.shootbox.domain.Asset
 import app.shootbox.domain.AssetId
 import app.shootbox.domain.AssetState
+import app.shootbox.domain.Author
+import app.shootbox.domain.AuthorKind
 import app.shootbox.domain.OrgId
 import app.shootbox.domain.Policy
 import app.shootbox.domain.ReviewTools
@@ -41,6 +43,8 @@ data class Access(
     /** Whose review marks this actor reads and writes. Staff share [TEAM_ACTOR]. A guest has their own. */
     val reviewActor: String,
     val guest: GuestPrincipal?,
+    /** Who texts written by this actor belong to. */
+    val author: Author,
 )
 
 /** The one place that decides whether an actor may see a shoot or an asset. */
@@ -58,12 +62,12 @@ class AccessGate(
                 if (!Policy.canViewShoots(p.user.role)) forbidden()
                 if (!p.allowsShoot(shootId)) notFound("shoot.not_found")
                 shoots.find(p.user.orgId, shootId) ?: notFound("shoot.not_found")
-                Access(p.user.orgId, p.actor, TEAM_ACTOR, null)
+                Access(p.user.orgId, p.actor, TEAM_ACTOR, null, userAuthor(p))
             }
             is Actor.Guest -> {
                 val g = actor.guest
                 if (g.shootId != shootId) notFound("shoot.not_found")
-                Access(g.orgId, g.displayName, g.sessionId, g)
+                Access(g.orgId, g.displayName, g.sessionId, g, guestAuthor(g))
             }
         }
 
@@ -78,12 +82,25 @@ class AccessGate(
                 if (!Policy.canViewShoots(p.user.role)) forbidden()
                 val a = assets.findForOrg(p.user.orgId, id) ?: notFound("asset.not_found")
                 if (!p.allowsShoot(a.shootId)) notFound("asset.not_found")
-                a to Access(p.user.orgId, p.actor, TEAM_ACTOR, null)
+                a to Access(p.user.orgId, p.actor, TEAM_ACTOR, null, userAuthor(p))
             }
             is Actor.Guest -> {
                 val g = actor.guest
                 val a = assets.findById(id)?.takeIf { it.shootId == g.shootId && it.state == AssetState.READY }
-                a?.let { it to Access(g.orgId, g.displayName, g.sessionId, g) } ?: notFound("asset.not_found")
+                a?.let { it to Access(g.orgId, g.displayName, g.sessionId, g, guestAuthor(g)) }
+                    ?: notFound("asset.not_found")
             }
         }
 }
+
+private fun userAuthor(p: Principal) = Author(AuthorKind.USER, p.user.id.value, p.actor, isClient = false)
+
+private fun guestAuthor(g: GuestPrincipal) =
+    Author(
+        AuthorKind.GUEST,
+        g.sessionId,
+        g.displayName,
+        g.role == ShareRole.CLIENT,
+    )
+
+fun staffAccess(p: Principal) = Access(p.user.orgId, p.actor, TEAM_ACTOR, null, userAuthor(p))

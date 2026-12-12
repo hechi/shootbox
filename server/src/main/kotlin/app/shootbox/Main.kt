@@ -7,9 +7,11 @@ import app.shootbox.adapters.inbound.http.shootboxModule
 import app.shootbox.adapters.outbound.jobs.WorkerLoop
 import app.shootbox.adapters.outbound.media.CliMediaProcessor
 import app.shootbox.adapters.outbound.persistence.DatabaseProbe
+import app.shootbox.adapters.outbound.persistence.ExposedAnnotationRepository
 import app.shootbox.adapters.outbound.persistence.ExposedApiKeyRepository
 import app.shootbox.adapters.outbound.persistence.ExposedAssetRepository
 import app.shootbox.adapters.outbound.persistence.ExposedAuditLog
+import app.shootbox.adapters.outbound.persistence.ExposedCommentRepository
 import app.shootbox.adapters.outbound.persistence.ExposedJobQueue
 import app.shootbox.adapters.outbound.persistence.ExposedRenditionRepository
 import app.shootbox.adapters.outbound.persistence.ExposedReviewRepository
@@ -25,11 +27,13 @@ import app.shootbox.adapters.outbound.security.InMemoryRateLimiter
 import app.shootbox.adapters.outbound.security.SecureIds
 import app.shootbox.adapters.outbound.storage.LocalStorage
 import app.shootbox.adapters.outbound.storage.StorageDirProbe
+import app.shootbox.application.AnnotationService
 import app.shootbox.application.ApiKeyService
 import app.shootbox.application.AssetService
 import app.shootbox.application.AuthService
 import app.shootbox.application.BootstrapOwner
 import app.shootbox.application.CheckHealth
+import app.shootbox.application.CommentService
 import app.shootbox.application.GuestService
 import app.shootbox.application.IdGenerator
 import app.shootbox.application.MediaAccess
@@ -56,6 +60,8 @@ private const val LOGIN_ATTEMPTS_PER_ADDRESS = 30
 private val LOGIN_WINDOW = Duration.ofMinutes(15)
 private const val SHARE_PASSWORD_ATTEMPTS = 5
 private const val SHARE_REQUESTS_PER_ADDRESS = 120
+private const val GUEST_COMMENTS_PER_WINDOW = 30
+private val COMMENT_WINDOW = Duration.ofMinutes(10)
 private val HOUR_MS = Duration.ofHours(1).toMillis()
 
 /** Composition root: the only place that wires adapters to ports. */
@@ -104,17 +110,12 @@ private fun assemble(
     val db = persistence.db
     val sessions = ExposedSessionRepository(db)
     val audit = ExposedAuditLog(db)
-    val limiter =
-        InMemoryRateLimiter(
-            max = LOGIN_ATTEMPTS_PER_EMAIL,
-            maxByPrefix = mapOf("login:ip:" to LOGIN_ATTEMPTS_PER_ADDRESS),
-            window = LOGIN_WINDOW,
-            clock = clock,
-        )
-    val shareLimiter = shareLimiter(clock)
+    val limiters = Limiters(clock)
     val shootRepo = ExposedShootRepository(db)
     val assetRepo = ExposedAssetRepository(db)
     val reviewRepo = ExposedReviewRepository(db)
+    val commentRepo = ExposedCommentRepository(db)
+    val annotationRepo = ExposedAnnotationRepository(db)
     val shareRepo = ExposedShareRepository(db)
     val storage = LocalStorage(config.dataDir.resolve("files"))
     val renditionRepo = ExposedRenditionRepository(db)
@@ -131,25 +132,24 @@ private fun assemble(
         )
     val worker = WorkerLoop(processing).also { it.start() }
     val shares = ShareService(shareRepo, shootRepo, hasher, ids, audit, clock)
-    val guests = GuestService(shareRepo, shootRepo, hasher, shareLimiter, ids, audit, clock)
+    val guests = GuestService(shareRepo, shootRepo, hasher, limiters.share, ids, audit, clock)
     val sweeper: Timer =
         timer(name = "session-sweeper", daemon = true, initialDelay = HOUR_MS, period = HOUR_MS) {
             sessions.deleteExpired(clock.instant())
             guests.sweep()
-            limiter.sweep()
-            shareLimiter.sweep()
+            limiters.sweep()
         }
     val deps =
         Dependencies(
             health = CheckHealth(listOf(StorageDirProbe(config.dataDir), DatabaseProbe(persistence.dataSource))),
-            auth = AuthService(users, sessions, hasher, limiter, ids, audit, clock),
+            auth = AuthService(users, sessions, hasher, limiters.login, ids, audit, clock),
             shoots = ShootService(shootRepo, audit, ids, clock, storage),
             uploads =
                 UploadService(assetRepo, ExposedUploadRepository(db), shootRepo, storage, audit, ids, clock, {
                     processing.enqueue(it)
                     worker.wake()
                 }),
-            assets = AssetService(assetRepo, shootRepo, storage, audit, ids, clock, reviewRepo),
+            assets = AssetService(assetRepo, shootRepo, storage, audit, ids, clock, reviewRepo, commentRepo),
             media =
                 MediaAccess(
                     assetRepo,
@@ -162,6 +162,8 @@ private fun assemble(
                     clock,
                 ),
             reviews = ReviewService(reviewRepo, assetRepo, shootRepo, audit, ids, clock),
+            comments = CommentService(commentRepo, assetRepo, shootRepo, audit, ids, clock, limiters.comment),
+            annotations = AnnotationService(annotationRepo, assetRepo, shootRepo, audit, ids, clock, limiters.comment),
             shares = shares,
             guests = guests,
             storage = storage,
@@ -211,10 +213,29 @@ private fun bootstrapOwner(
     }
 }
 
-private fun shareLimiter(clock: Clock) =
-    InMemoryRateLimiter(
-        max = SHARE_PASSWORD_ATTEMPTS,
-        maxByPrefix = mapOf("share:ip:" to SHARE_REQUESTS_PER_ADDRESS),
-        window = LOGIN_WINDOW,
-        clock = clock,
-    )
+/** The in-memory rate limiters. One instance serves one process. */
+private class Limiters(
+    clock: Clock,
+) {
+    val login =
+        InMemoryRateLimiter(
+            max = LOGIN_ATTEMPTS_PER_EMAIL,
+            maxByPrefix = mapOf("login:ip:" to LOGIN_ATTEMPTS_PER_ADDRESS),
+            window = LOGIN_WINDOW,
+            clock = clock,
+        )
+    val share =
+        InMemoryRateLimiter(
+            max = SHARE_PASSWORD_ATTEMPTS,
+            maxByPrefix = mapOf("share:ip:" to SHARE_REQUESTS_PER_ADDRESS),
+            window = LOGIN_WINDOW,
+            clock = clock,
+        )
+    val comment = InMemoryRateLimiter(max = GUEST_COMMENTS_PER_WINDOW, window = COMMENT_WINDOW, clock = clock)
+
+    fun sweep() {
+        login.sweep()
+        share.sweep()
+        comment.sweep()
+    }
+}

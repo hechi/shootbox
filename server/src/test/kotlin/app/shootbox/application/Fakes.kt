@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package app.shootbox.application
 
+import app.shootbox.domain.Annotation
 import app.shootbox.domain.Asset
 import app.shootbox.domain.AssetId
+import app.shootbox.domain.Comment
 import app.shootbox.domain.OrgId
 import app.shootbox.domain.Organization
 import app.shootbox.domain.Role
@@ -533,4 +535,49 @@ class FakeShares : ShareRepository {
                 !it.expiresAt.isAfter(now)
             }.also { l -> l.forEach { sessions.remove(it.tokenHash) } }
             .size
+}
+
+class FakeComments : CommentRepository {
+    val rows = linkedMapOf<String, Comment>()
+
+    override fun create(comment: Comment) {
+        rows[comment.id] = comment
+    }
+
+    override fun find(id: String) = rows[id]
+
+    override fun listForAsset(assetId: AssetId) =
+        rows.values.filter { it.assetId == assetId }.sortedWith(compareBy({ it.createdAt }, { it.id }))
+
+    override fun update(comment: Comment) {
+        rows[comment.id] = comment
+    }
+
+    override fun delete(id: String) {
+        rows.remove(id)
+    }
+
+    override fun countForAsset(assetId: AssetId) = rows.values.count { it.assetId == assetId }
+
+    override fun countByAssets(assetIds: Collection<AssetId>) =
+        assetIds.associateWith { countForAsset(it) }.filterValues { it > 0 }
+}
+
+class FakeAnnotations : AnnotationRepository {
+    val rows = linkedMapOf<String, Annotation>()
+
+    override fun create(annotation: Annotation) {
+        rows[annotation.id] = annotation
+    }
+
+    override fun find(id: String) = rows[id]
+
+    override fun listForAsset(assetId: AssetId) =
+        rows.values.filter { it.assetId == assetId }.sortedWith(compareBy({ it.createdAt }, { it.id }))
+
+    override fun delete(id: String) {
+        rows.remove(id)
+    }
+
+    override fun countForAsset(assetId: AssetId) = rows.values.count { it.assetId == assetId }
 }

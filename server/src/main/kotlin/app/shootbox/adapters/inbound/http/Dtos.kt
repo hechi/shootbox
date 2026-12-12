@@ -309,7 +309,7 @@ fun AssetCounts.toDto() =
         video,
     )
 
-/** Until clients can mark, the summary is the team state. Nothing is commented on yet. */
+/** The summary is the caller's own state: the team state for staff, a guest's own marks for a guest. */
 fun AssetView.toDto(): AssetDto {
     val state = review?.state
     return asset.toDto().copy(
@@ -319,7 +319,7 @@ fun AssetView.toDto(): AssetDto {
                 label = state?.label?.name?.lowercase(),
                 flag = state?.flag?.name?.lowercase(),
                 likes = if (state?.liked == true) 1 else 0,
-                comments = 0,
+                comments = comments,
                 mine =
                     review?.let {
                         ReviewStateDto(

@@ -998,6 +998,10 @@ paths:
     get:
       tags: [Comments]
       operationId: listComments
+      security:
+        - sessionCookie: []
+        - apiKey: []
+        - shareSession: []
       summary: Comments on an asset
       responses:
         "4XX":
@@ -1017,8 +1021,14 @@ paths:
     post:
       tags: [Comments]
       operationId: createComment
+      security:
+        - sessionCookie: []
+        - apiKey: []
+        - shareSession: []
       summary: Add a comment
-      description: For clips, set `timecode` to attach the comment to a point or range on the timeline.
+      description: |
+        For clips, set `timecode` to attach the comment to a point or range on the timeline. A timecode on a photo, or past the end of a clip, is refused.
+        Guests need the comments tool on their link and on the shoot, and are limited to 30 comments and annotations per 10 minutes. An asset holds at most 500 comments (409 `comment.limit_reached`).
       requestBody:
         required: true
         content:
@@ -1046,7 +1056,13 @@ paths:
     patch:
       tags: [Comments]
       operationId: updateComment
+      security:
+        - sessionCookie: []
+        - apiKey: []
+        - shareSession: []
       summary: Edit a comment or mark it resolved
+      description: |
+        Only the author edits the text. The author or any team member marks it resolved. Send at least one of `body` and `resolved`.
       requestBody:
         required: true
         content:
@@ -1071,7 +1087,12 @@ paths:
     delete:
       tags: [Comments]
       operationId: deleteComment
+      security:
+        - sessionCookie: []
+        - apiKey: []
+        - shareSession: []
       summary: Delete a comment
+      description: The author or any team member may delete a comment.
       responses:
         "4XX":
           $ref: "#/components/responses/Error"
@@ -1083,6 +1104,10 @@ paths:
     get:
       tags: [Comments]
       operationId: listAnnotations
+      security:
+        - sessionCookie: []
+        - apiKey: []
+        - shareSession: []
       summary: Region annotations on an asset
       responses:
         "4XX":
@@ -1102,6 +1127,10 @@ paths:
     post:
       tags: [Comments]
       operationId: createAnnotation
+      security:
+        - sessionCookie: []
+        - apiKey: []
+        - shareSession: []
       summary: Add a region annotation (retouch note or drawing)
       requestBody:
         required: true
@@ -1118,6 +1147,28 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Annotation"
+
+  /annotations/{annotationId}:
+    parameters:
+      - name: annotationId
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/Id"
+    delete:
+      tags: [Comments]
+      operationId: deleteAnnotation
+      security:
+        - sessionCookie: []
+        - apiKey: []
+        - shareSession: []
+      summary: Delete a region annotation
+      description: The author or any team member may delete an annotation.
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "204":
+          description: Deleted.
 
   /shoots/{shootId}/shares:
     parameters:
@@ -2257,6 +2308,8 @@ components:
           type: boolean
         createdAt:
           $ref: "#/components/schemas/Timestamp"
+        editedAt:
+          $ref: "#/components/schemas/Timestamp"
     CommentCreate:
       type: object
       required: [body]
@@ -2289,6 +2342,8 @@ components:
           $ref: "#/components/schemas/Id"
         author:
           type: string
+        authorIsClient:
+          type: boolean
         shape:
           $ref: "#/components/schemas/Shape"
         note:
@@ -2314,7 +2369,8 @@ components:
           type: integer
     Shape:
       type: object
-      description: Coordinates are fractions of the image width and height, from 0 to 1.
+      description: |
+        Coordinates are fractions of the image width and height, from 0 to 1. `pin` has 1 point, `rect`, `ellipse` and `arrow` have 2 (opposite corners, or start and end), `freehand` has 2 to 2000.
       required: [type, points]
       properties:
         type:

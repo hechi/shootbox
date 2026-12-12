@@ -435,6 +435,7 @@ data class UploadLimits(
 data class AssetView(
     val asset: Asset,
     val review: ReviewRecord?,
+    val comments: Int = 0,
 )
 
 data class AssetListing(
@@ -452,6 +453,7 @@ class AssetService(
     private val ids: IdGenerator,
     private val clock: Clock,
     private val reviews: ReviewRepository,
+    private val comments: CommentRepository,
 ) {
     private val gate = AccessGate(assets, shoots)
 
@@ -475,9 +477,11 @@ class AssetService(
         val access = gate.shoot(actor, shootId)
         val scoped = filter.copy(reviewActor = access.reviewActor, readyOnly = access.guest != null)
         val page = assets.list(shootId, scoped, after, limit.coerceIn(1, MAX_LIMIT))
-        val marks = reviews.findMany(page.items.map { it.id }, access.reviewActor)
+        val ids = page.items.map { it.id }
+        val marks = reviews.findMany(ids, access.reviewActor)
+        val counts = if (access.guest?.tools?.comments == false) emptyMap() else comments.countByAssets(ids)
         return AssetListing(
-            page.items.map { AssetView(it, marks[it.id]) },
+            page.items.map { AssetView(it, marks[it.id], counts[it.id] ?: 0) },
             page.next,
             if (after == null) assets.counts(shootId, access.reviewActor, access.guest != null) else null,
         )
@@ -498,7 +502,8 @@ class AssetService(
         id: AssetId,
     ): AssetView {
         val (asset, access) = gate.asset(actor, id)
-        return AssetView(asset, reviews.find(asset.id, access.reviewActor))
+        val count = if (access.guest?.tools?.comments == false) 0 else comments.countForAsset(asset.id)
+        return AssetView(asset, reviews.find(asset.id, access.reviewActor), count)
     }
 
     fun delete(

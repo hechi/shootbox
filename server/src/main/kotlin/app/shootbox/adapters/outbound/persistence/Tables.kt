@@ -181,3 +181,38 @@ object ShareSessions : Table("share_sessions") {
     val expiresAt = long("expires_at")
     override val primaryKey = PrimaryKey(id)
 }
+
+object Comments : Table("comments") {
+    val id = varchar("id", 36)
+    val assetId = varchar("asset_id", 36)
+    val revision = integer("revision")
+    val authorKind = varchar("author_kind", 10)
+    val authorId = varchar("author_id", 36)
+    val authorName = varchar("author_name", 100)
+    val authorIsClient = bool("author_is_client")
+    val body = text("body")
+    val startMs = long("start_ms").nullable()
+    val endMs = long("end_ms").nullable()
+    val resolved = bool("resolved")
+    val createdAt = long("created_at")
+    val editedAt = long("edited_at").nullable()
+    override val primaryKey = PrimaryKey(id)
+}
+
+object Annotations : Table("annotations") {
+    val id = varchar("id", 36)
+    val assetId = varchar("asset_id", 36)
+    val revision = integer("revision")
+    val authorKind = varchar("author_kind", 10)
+    val authorId = varchar("author_id", 36)
+    val authorName = varchar("author_name", 100)
+    val authorIsClient = bool("author_is_client")
+    val shapeType = varchar("shape_type", 10)
+    val color = varchar("color", 7).nullable()
+    val points = text("points")
+    val note = varchar("note", 1000).nullable()
+    val startMs = long("start_ms").nullable()
+    val endMs = long("end_ms").nullable()
+    val createdAt = long("created_at")
+    override val primaryKey = PrimaryKey(id)
+}

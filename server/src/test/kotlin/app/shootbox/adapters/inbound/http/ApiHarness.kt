@@ -3,9 +3,11 @@ package app.shootbox.adapters.inbound.http
 
 import app.shootbox.adapters.outbound.media.CliMediaProcessor
 import app.shootbox.adapters.outbound.persistence.DbConfig
+import app.shootbox.adapters.outbound.persistence.ExposedAnnotationRepository
 import app.shootbox.adapters.outbound.persistence.ExposedApiKeyRepository
 import app.shootbox.adapters.outbound.persistence.ExposedAssetRepository
 import app.shootbox.adapters.outbound.persistence.ExposedAuditLog
+import app.shootbox.adapters.outbound.persistence.ExposedCommentRepository
 import app.shootbox.adapters.outbound.persistence.ExposedJobQueue
 import app.shootbox.adapters.outbound.persistence.ExposedRenditionRepository
 import app.shootbox.adapters.outbound.persistence.ExposedReviewRepository
@@ -20,10 +22,12 @@ import app.shootbox.adapters.outbound.security.HmacUrlSigner
 import app.shootbox.adapters.outbound.security.InMemoryRateLimiter
 import app.shootbox.adapters.outbound.security.SecureIds
 import app.shootbox.adapters.outbound.storage.LocalStorage
+import app.shootbox.application.AnnotationService
 import app.shootbox.application.ApiKeyService
 import app.shootbox.application.AssetService
 import app.shootbox.application.AuthService
 import app.shootbox.application.CheckHealth
+import app.shootbox.application.CommentService
 import app.shootbox.application.GuestService
 import app.shootbox.application.MediaAccess
 import app.shootbox.application.MediaProcessing
@@ -86,6 +90,9 @@ class ApiHarness : AutoCloseable {
     private val shootRepo = ExposedShootRepository(persistence.db)
     private val assetRepo = ExposedAssetRepository(persistence.db)
     private val reviewRepo = ExposedReviewRepository(persistence.db)
+    private val commentRepo = ExposedCommentRepository(persistence.db)
+    private val annotationRepo = ExposedAnnotationRepository(persistence.db)
+    val commentLimiter = InMemoryRateLimiter(max = 5, window = Duration.ofMinutes(10), clock = clock)
     private val shareRepo = ExposedShareRepository(persistence.db)
     private val uploadRepo = ExposedUploadRepository(persistence.db)
     val filesDir = Files.createTempDirectory("shootbox-files")
@@ -131,9 +138,11 @@ class ApiHarness : AutoCloseable {
                     onProcessing = processing::enqueue,
                     limits = UploadLimits(partSize = PART_SIZE),
                 ),
-            assets = AssetService(assetRepo, shootRepo, storage, audit, ids, clock, reviewRepo),
+            assets = AssetService(assetRepo, shootRepo, storage, audit, ids, clock, reviewRepo, commentRepo),
             media = MediaAccess(assetRepo, shootRepo, renditionRepo, storage, signer, audit, ids, clock),
             reviews = ReviewService(reviewRepo, assetRepo, shootRepo, audit, ids, clock),
+            comments = CommentService(commentRepo, assetRepo, shootRepo, audit, ids, clock, commentLimiter),
+            annotations = AnnotationService(annotationRepo, assetRepo, shootRepo, audit, ids, clock, commentLimiter),
             shares = ShareService(shareRepo, shootRepo, hasher, ids, audit, clock),
             guests = GuestService(shareRepo, shootRepo, hasher, shareLimiter, ids, audit, clock),
             storage = storage,
@@ -189,6 +198,8 @@ class ApiHarness : AutoCloseable {
             deps.assets,
             deps.media,
             deps.reviews,
+            deps.comments,
+            deps.annotations,
             deps.shares,
             deps.guests,
             deps.storage,

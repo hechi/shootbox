@@ -33,13 +33,16 @@ import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.greaterEq
+import org.jetbrains.exposed.v1.core.inSubQuery
 import org.jetbrains.exposed.v1.core.intLiteral
 import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.less
+import org.jetbrains.exposed.v1.core.notInSubQuery
 import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.jetbrains.exposed.v1.jdbc.update
@@ -179,7 +182,14 @@ class ExposedAssetRepository(
                     Flag.entries
                         .associateWith { f -> reviewed(ReviewStates.flag eq f.name.lowercase()).count().toInt() },
                 liked = reviewed(ReviewStates.liked eq true).count().toInt(),
-                withComments = 0,
+                withComments =
+                    Assets
+                        .selectAll()
+                        .where {
+                            inShoot and
+                                (Assets.id inSubQuery Comments.select(Comments.assetId))
+                        }.count()
+                        .toInt(),
                 video =
                     Assets
                         .selectAll()
@@ -204,8 +214,12 @@ class ExposedAssetRepository(
             false -> op = op and ((ReviewStates.liked eq false) or ReviewStates.liked.isNull())
             null -> Unit
         }
-        // There are no comments yet, so nothing can have one.
-        if (f.hasComments == true) op = op and Op.FALSE
+        val commented = Comments.select(Comments.assetId)
+        when (f.hasComments) {
+            true -> op = op and (Assets.id inSubQuery commented)
+            false -> op = op and (Assets.id notInSubQuery commented)
+            null -> Unit
+        }
         return op
     }
 
@@ -282,6 +296,8 @@ class ExposedAssetRepository(
     override fun delete(id: AssetId) {
         transaction(db) {
             ReviewStates.deleteWhere { assetId eq id.value }
+            Comments.deleteWhere { assetId eq id.value }
+            Annotations.deleteWhere { assetId eq id.value }
             Renditions.deleteWhere { assetId eq id.value }
             Jobs.deleteWhere { assetId eq id.value }
             val uploadIds = Uploads.selectAll().where { Uploads.assetId eq id.value }.map { it[Uploads.id] }

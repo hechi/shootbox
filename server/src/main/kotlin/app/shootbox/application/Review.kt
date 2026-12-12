@@ -193,7 +193,7 @@ class ReviewService(
         requireWrite(p)
         requireShoot(p, shootId)
         val byId = validate(shootId, changes)
-        val staff = Access(p.user.orgId, p.actor, TEAM_ACTOR, null)
+        val staff = staffAccess(p)
         val applied = mutableListOf<ReviewRecord>()
         val conflicts = mutableListOf<ReviewConflict>()
         var changed = 0

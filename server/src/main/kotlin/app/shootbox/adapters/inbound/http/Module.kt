@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package app.shootbox.adapters.inbound.http
 
+import app.shootbox.application.AnnotationService
 import app.shootbox.application.ApiKeyService
 import app.shootbox.application.AssetService
 import app.shootbox.application.AuthService
 import app.shootbox.application.CheckHealth
+import app.shootbox.application.CommentService
 import app.shootbox.application.GuestService
 import app.shootbox.application.MediaAccess
 import app.shootbox.application.ObjectStorage
@@ -41,6 +43,8 @@ class Dependencies(
     val assets: AssetService,
     val media: MediaAccess,
     val reviews: ReviewService,
+    val comments: CommentService,
+    val annotations: AnnotationService,
     val shares: ShareService,
     val guests: GuestService,
     val storage: ObjectStorage,
@@ -70,6 +74,7 @@ fun Application.shootboxModule(deps: Dependencies) {
             assetRoutes(authn, deps.uploads, deps.assets)
             mediaRoutes(authn, deps.media, deps.storage, deps.settings)
             reviewRoutes(authn, deps.reviews)
+            commentRoutes(authn, deps.comments, deps.annotations)
             shareRoutes(authn, deps.shares, deps.guests, deps.settings)
         }
     }
