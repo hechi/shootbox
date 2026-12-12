@@ -10,7 +10,7 @@ Status: early development. See `PROJECT.md` for scope and decisions, `AGENTS.md`
 |---|---|---|
 | `server/` | Kotlin/Ktor service | AGPL-3.0 |
 | `web/` | Next.js frontend | AGPL-3.0 |
-| `cli/` | Command line client | MIT |
+| `cli/` | Command line client (Go). See `cli/README.md` | MIT |
 | `sdk/` | Generated API clients | MIT |
 | `plugins/` | Darktable (Lua) and LightCraft plugins | MIT |
 | `api/` | `openapi.yaml`, the API source of truth | AGPL-3.0 |

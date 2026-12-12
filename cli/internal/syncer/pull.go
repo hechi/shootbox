@@ -1,0 +1,261 @@
+// SPDX-License-Identifier: MIT
+
+package syncer
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+
+	"github.com/shootbox/shootbox/cli/internal/api"
+	"github.com/shootbox/shootbox/cli/internal/state"
+	"github.com/shootbox/shootbox/cli/internal/xmp"
+)
+
+// PullOptions say what to pull and where to put it.
+type PullOptions struct {
+	ShootID string
+	Server  string
+	// Dir is the folder with the image files. Without it nothing is written and the pull only reports.
+	Dir string
+	// Since is empty for everything, "last" for what changed since the last pull, or a cursor.
+	Since  string
+	Filter api.PullFilter
+	Match  Match
+	Prefer string
+	DryRun bool
+}
+
+// Written is a sidecar that was written, or would be.
+type Written struct {
+	Filename string   `json:"filename"`
+	Sidecar  string   `json:"sidecar"`
+	Fields   []string `json:"fields"`
+}
+
+// AmbiguousFile is a file name that fits several files.
+type AmbiguousFile struct {
+	Filename   string   `json:"filename"`
+	Candidates []string `json:"candidates"`
+}
+
+// PullResult is what a pull did.
+type PullResult struct {
+	// Items is how many files the server reported. The next four count them by what they say.
+	Items    int `json:"items"`
+	Yes      int `json:"yes"`
+	Hearts   int `json:"hearts"`
+	Rated    int `json:"rated"`
+	Labelled int `json:"labelled"`
+
+	Written   []Written        `json:"written"`
+	UpToDate  int              `json:"upToDate"`
+	Missing   []string         `json:"missing"`
+	Ambiguous []AmbiguousFile  `json:"ambiguous"`
+	Conflicts []state.Conflict `json:"conflicts"`
+	// Kept are files whose rating or label was changed here. They wait for a push.
+	Kept   []string `json:"kept"`
+	Errors []string `json:"errors"`
+	Cursor string   `json:"cursor"`
+	DryRun bool     `json:"dryRun"`
+}
+
+// Pull reads the effective review states of a shoot and writes ratings and color labels into the sidecars.
+func Pull(ctx context.Context, c *api.Client, o PullOptions) (*PullResult, error) {
+	st, err := state.Load(o.Dir, o.ShootID, o.Server)
+	if err != nil {
+		return nil, err
+	}
+	since := o.Since
+	if since == "last" {
+		since = st.Cursor
+	}
+	delta, err := c.Pull(ctx, o.ShootID, since, o.Filter)
+	if err != nil {
+		return nil, err
+	}
+	res := &PullResult{Items: len(delta.Items), Cursor: delta.NextCursor, DryRun: o.DryRun}
+	for _, it := range delta.Items {
+		if it.State.Flag != nil && *it.State.Flag == "yes" {
+			res.Yes++
+		}
+		if it.State.Liked {
+			res.Hearts++
+		}
+		if it.State.Stars > 0 {
+			res.Rated++
+		}
+		if it.State.Label != nil {
+			res.Labelled++
+		}
+	}
+	items := withPending(delta.Items, st, o.Filter)
+
+	if o.Dir != "" {
+		ix, err := Scan(o.Dir, o.Match)
+		if err != nil {
+			return nil, err
+		}
+		pend := map[string]state.Pending{}
+		var conflicts []state.Conflict
+		for _, it := range items {
+			p := pullOne(res, st, ix, it, o, &conflicts)
+			if p != nil {
+				pend[it.Filename] = *p
+			}
+		}
+		st.Pending = pend
+		st.Conflicts = conflicts
+		res.Conflicts = conflicts
+	}
+	if delta.NextCursor != "" {
+		st.Cursor = delta.NextCursor
+	}
+	if !o.DryRun {
+		if err := st.Save(o.Dir); err != nil {
+			return res, err
+		}
+	}
+	return res, nil
+}
+
+// withPending adds the files that could not be written last time to the ones the server reported now.
+func withPending(items []api.DeltaItem, st *state.State, f api.PullFilter) []api.DeltaItem {
+	seen := map[string]bool{}
+	for _, it := range items {
+		seen[it.Filename] = true
+	}
+	out := append([]api.DeltaItem(nil), items...)
+	for _, name := range sortedKeys(st.Pending) {
+		p := st.Pending[name]
+		if seen[name] {
+			continue
+		}
+		it := api.DeltaItem{AssetID: p.AssetID, Filename: p.Filename, State: api.ReviewState{
+			AssetID: p.AssetID, Stars: p.Stars, Liked: p.Liked, Version: p.Version,
+		}}
+		if p.Label != "" {
+			l := p.Label
+			it.State.Label = &l
+		}
+		if p.Flag != "" {
+			fl := p.Flag
+			it.State.Flag = &fl
+		}
+		if matches(it, f) {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
+func matches(it api.DeltaItem, f api.PullFilter) bool {
+	if f.MinStars > 0 && it.State.Stars < f.MinStars {
+		return false
+	}
+	if f.Label != "" && (it.State.Label == nil || *it.State.Label != f.Label) {
+		return false
+	}
+	if f.Flag != "" && (it.State.Flag == nil || *it.State.Flag != f.Flag) {
+		return false
+	}
+	return true
+}
+
+func pending(it api.DeltaItem, reason string) *state.Pending {
+	p := &state.Pending{
+		AssetID: it.AssetID, Filename: it.Filename, Stars: it.State.Stars, Liked: it.State.Liked,
+		Version: it.State.Version, Reason: reason,
+	}
+	if it.State.Label != nil {
+		p.Label = *it.State.Label
+	}
+	if it.State.Flag != nil {
+		p.Flag = *it.State.Flag
+	}
+	return p
+}
+
+// pullOne handles one file. It returns what to look at again next time, or nil.
+func pullOne(res *PullResult, st *state.State, ix *Index, it api.DeltaItem, o PullOptions, conflicts *[]state.Conflict) *state.Pending {
+	path, found, candidates := ix.Find(it.Filename)
+	switch found {
+	case Missing:
+		res.Missing = append(res.Missing, it.Filename)
+		return pending(it, "missing")
+	case Ambiguous:
+		rel := make([]string, len(candidates))
+		for i, c := range candidates {
+			rel[i], _ = filepath.Rel(o.Dir, c)
+		}
+		res.Ambiguous = append(res.Ambiguous, AmbiguousFile{it.Filename, rel})
+		return pending(it, "ambiguous")
+	}
+	sidecar := xmp.SidecarPath(path)
+	info, err := xmp.Read(sidecar)
+	if err != nil {
+		res.Errors = append(res.Errors, fmt.Sprintf("%s: %v", it.Filename, err))
+		return pending(it, "error")
+	}
+	base := st.Files[it.Filename]
+	remoteLabel := ""
+	if it.State.Label != nil {
+		remoteLabel = *it.State.Label
+	}
+	local, localLbl := localStars(info), localLabel(info)
+
+	ratingOut, ratingBase := merge(local, base.Stars, it.State.Stars, it.State.Stars > 0, o.Prefer)
+	labelOut, labelBase := merge(localLbl, base.Label, remoteLabel, remoteLabel != "", o.Prefer)
+
+	var e xmp.Edit
+	var fields []string
+	if ratingOut == write {
+		r := it.State.Stars
+		e.Rating = &r
+		fields = append(fields, "rating")
+	}
+	if labelOut == write {
+		if idx, ok := xmp.LabelIndex(remoteLabel); ok {
+			l := []int{idx}
+			e.Labels = &l
+			fields = append(fields, "label")
+		}
+	}
+	conflicted := false
+	if ratingOut == conflict {
+		conflicted = true
+		*conflicts = append(*conflicts, state.Conflict{Filename: it.Filename, AssetID: it.AssetID, Field: "rating",
+			Local: describeStars(local), Remote: describeStars(it.State.Stars)})
+	}
+	if labelOut == conflict {
+		conflicted = true
+		*conflicts = append(*conflicts, state.Conflict{Filename: it.Filename, AssetID: it.AssetID, Field: "label",
+			Local: describeLabel(localLbl), Remote: describeLabel(remoteLabel)})
+	}
+	if ratingOut == keep && local != ratingBase || labelOut == keep && localLbl != labelBase {
+		res.Kept = append(res.Kept, it.Filename) // changed here, waits for the next push
+	}
+
+	if len(fields) > 0 {
+		if !o.DryRun {
+			if _, err := xmp.Write(sidecar, e); err != nil {
+				res.Errors = append(res.Errors, fmt.Sprintf("%s: %v", it.Filename, err))
+				return pending(it, "error")
+			}
+		}
+		rel, _ := filepath.Rel(o.Dir, sidecar)
+		res.Written = append(res.Written, Written{it.Filename, rel, fields})
+	} else if !conflicted {
+		res.UpToDate++
+	}
+
+	file := state.File{AssetID: it.AssetID, Version: it.State.Version, Stars: ratingBase, Label: labelBase}
+	if conflicted {
+		file.Version = base.Version // a push must still see the difference
+	}
+	st.Files[it.Filename] = file
+	if conflicted {
+		return pending(it, "conflict")
+	}
+	return nil
+}

@@ -74,6 +74,8 @@ docs/
 api:    cd api && npm install && npm test        # lint + spec tests
 server: cd server && ./gradlew ktlintCheck detekt test
         cd server && ./gradlew run               # port 8080, data dir ./data
+cli:    cd cli && go vet ./... && go test -race ./...   # Go 1.22+, standard library only
+        cli/e2e/run.sh                           # against a real server, build it first (installDist)
 web:    pnpm install && pnpm lint && pnpm test   # not scaffolded yet
 stack:  docker compose -f deploy/docker-compose.yml up   # not scaffolded yet
 ```
