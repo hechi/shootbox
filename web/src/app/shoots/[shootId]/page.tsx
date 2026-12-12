@@ -48,7 +48,13 @@ export default async function ShootPage({ params, searchParams }: Props) {
     <>
       <Gallery
         t={t}
-        shoot={{ id: shoot.id, name: shoot.name, badge: badgeOf({ ...shoot, stats: undefined }) }}
+        shoot={{
+          id: shoot.id,
+          name: shoot.name,
+          badge: badgeOf({ ...shoot, stats: undefined }),
+          mode: shoot.mode,
+          tools: shoot.enabledTools,
+        }}
         query={query}
         apiQuery={api}
         page={page}

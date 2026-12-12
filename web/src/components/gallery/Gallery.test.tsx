@@ -138,11 +138,35 @@ describe("FilterPanel", () => {
 
 describe("GalleryHeader", () => {
   it("names the viewers only when there are some", () => {
+    const withT = ({ children }: { children: React.ReactNode }) => (
+      <I18nProvider locale="en" messages={en}>
+        {children}
+      </I18nProvider>
+    );
     const { rerender } = render(
-      <GalleryHeader t={t} name="Summer" badge="collaboration" viewers={[]} />,
+      <GalleryHeader
+        t={t}
+        name="Summer"
+        badge="collaboration"
+        viewers={[]}
+        shootId="s"
+        mode="collaboration"
+        tools={{}}
+      />,
+      { wrapper: withT },
     );
     expect(screen.queryByText(/viewing now/)).toBeNull();
-    rerender(<GalleryHeader t={t} name="Summer" badge="collaboration" viewers={["Leia O."]} />);
+    rerender(
+      <GalleryHeader
+        t={t}
+        name="Summer"
+        badge="collaboration"
+        viewers={["Leia O."]}
+        shootId="s"
+        mode="collaboration"
+        tools={{}}
+      />,
+    );
     expect(screen.getByText("Leia O. is viewing now")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Summer" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Download all" }).getAttribute("aria-disabled")).toBe(

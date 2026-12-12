@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { ActivityEvent, AssetPage } from "@/api/types";
+import type { ActivityEvent, AssetPage, ReviewTools, ShareLink, ShootMode } from "@/api/types";
 import type { Translate } from "@/i18n";
 import { gallerySearch, type GalleryQuery } from "@/lib/gallery";
 import type { Badge } from "@/lib/shootCard";
@@ -20,9 +20,11 @@ export function Gallery({
   activity,
   gradients,
   initialSelected,
+  sharePreset,
 }: {
   t: Translate;
-  shoot: { id: string; name: string; badge: Badge | null };
+  shoot: { id: string; name: string; badge: Badge | null; mode: ShootMode; tools: ReviewTools };
+  sharePreset?: ShareLink;
   query: GalleryQuery;
   /** The query of the first page, for loading more. */
   apiQuery: string;
@@ -36,7 +38,16 @@ export function Gallery({
   return (
     <GalleryViewProvider>
       <div className={styles.page}>
-        <GalleryHeader t={t} name={shoot.name} badge={shoot.badge} viewers={viewers} />
+        <GalleryHeader
+          t={t}
+          name={shoot.name}
+          badge={shoot.badge}
+          viewers={viewers}
+          shootId={shoot.id}
+          mode={shoot.mode}
+          tools={shoot.tools}
+          sharePreset={sharePreset}
+        />
         <div className={styles.body}>
           <FilterPanel
             t={t}

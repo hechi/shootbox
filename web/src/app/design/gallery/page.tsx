@@ -11,7 +11,7 @@ export default async function DesignGallery() {
   return (
     <Gallery
       t={t}
-      shoot={f.shoot}
+      shoot={{ ...f.shoot, mode: "collaboration", tools: {} }}
       query={{ filter: { kind: "all" }, sort: "name" }}
       apiQuery=""
       page={f.page}

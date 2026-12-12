@@ -8,6 +8,7 @@ import type {
   ColorLabel,
   Comment,
   EventPage,
+  ShareLink,
   Revision,
 } from "@/api/types";
 import type { CardShoot } from "./shootCard";
@@ -502,4 +503,29 @@ export const integrationsFixture = {
       lastUsedAt: "2026-12-09T12:00:00Z",
     },
   ] satisfies ApiKey[],
+};
+
+/** The data of the reference screen 06: a link with a password and an end date. */
+export const shareFixture = {
+  link: {
+    id: "l1",
+    shootId: "summer",
+    role: "client",
+    url: "https://shootbox.app/s/summer-campaign-x7K2",
+    permissions: {
+      colorLabels: true,
+      stars: true,
+      likes: true,
+      comments: true,
+      annotations: true,
+      clientUploads: false,
+      downloads: false,
+    },
+    passwordProtected: true,
+    watermark: false,
+    useBranding: true,
+    notifyOnActivity: true,
+    expiresAt: "2027-01-30T23:59:59Z",
+    createdAt: "2026-12-01T10:00:00Z",
+  } satisfies ShareLink,
 };

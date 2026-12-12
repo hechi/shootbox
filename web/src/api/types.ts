@@ -27,3 +27,5 @@ export type Upload = Schemas["Upload"];
 export type ApiKey = Schemas["ApiKey"];
 export type ApiKeyCreated = Schemas["ApiKeyCreated"];
 export type ApiScope = Schemas["ApiScope"];
+export type ShareLink = Schemas["ShareLink"];
+export type ShootMode = Schemas["ShootMode"];

@@ -2,6 +2,8 @@
 import type { Translate } from "@/i18n";
 import { viewingText } from "@/lib/gallery";
 import type { Badge } from "@/lib/shootCard";
+import type { ReviewTools, ShareLink, ShootMode } from "@/api/types";
+import { ShareButton } from "@/components/share/ShareDialog";
 import Link from "next/link";
 import styles from "./GalleryHeader.module.css";
 
@@ -11,11 +13,20 @@ export function GalleryHeader({
   name,
   badge,
   viewers,
+  shootId,
+  mode,
+  tools,
+  sharePreset,
 }: {
   t: Translate;
   name: string;
   badge: Badge | null;
   viewers: string[];
+  shootId: string;
+  mode: ShootMode;
+  tools: ReviewTools;
+  /** For design checks: open the share dialog with this link. */
+  sharePreset?: ShareLink;
 }) {
   const viewing = viewingText(t, viewers);
   return (
@@ -45,14 +56,14 @@ export function GalleryHeader({
         >
           {t("gallery.sync")}
         </button>
-        <button
-          type="button"
+        <ShareButton
+          shootId={shootId}
+          mode={mode}
+          tools={tools}
           className={`${styles.button} ${styles.share}`}
-          aria-disabled="true"
-          title={t("nav.unavailable")}
-        >
-          {t("gallery.share")}
-        </button>
+          initialOpen={Boolean(sharePreset)}
+          preset={sharePreset}
+        />
         <button
           type="button"
           className={`${styles.button} ${styles.primary}`}
