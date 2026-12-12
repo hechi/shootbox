@@ -8,7 +8,8 @@ import { ClientGallery } from "./ClientGallery";
 import { GuestJoin } from "./GuestJoin";
 
 const refresh = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, replace: vi.fn() }) }));
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push, replace: vi.fn() }) }));
 
 const asset = (i: number, review: Asset["review"] = {}): Asset => ({
   id: `a${i}`,
@@ -59,6 +60,7 @@ const fetchMock = (ok = true) => {
 afterEach(() => {
   vi.unstubAllGlobals();
   refresh.mockReset();
+  push.mockReset();
 });
 
 describe("ClientGallery", () => {
@@ -147,6 +149,20 @@ describe("ClientGallery", () => {
       "Label blue",
       "Label purple",
     ]);
+  });
+
+  it("opens a photo with a click on it or Enter, not with a click on its marks", async () => {
+    fetchMock();
+    show();
+    const tile = screen.getByRole("group", { name: "IMG_1.jpg" });
+    await act(async () => fireEvent.click(within(tile).getByRole("button", { name: "Heart" })));
+    expect(push).not.toHaveBeenCalled();
+    fireEvent.click(tile);
+    expect(push).toHaveBeenLastCalledWith("/s/tok/a/a1");
+    fireEvent.keyDown(screen.getByRole("group", { name: "IMG_2.jpg, green, Heart" }), {
+      key: "Enter",
+    });
+    expect(push).toHaveBeenLastCalledWith("/s/tok/a/a2");
   });
 
   it("hides the tools the photographer turned off", () => {

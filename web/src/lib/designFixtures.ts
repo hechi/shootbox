@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { ActivityEvent, Asset, AssetPage, ColorLabel } from "@/api/types";
+import type { ActivityEvent, Annotation, Asset, AssetPage, ColorLabel, Comment } from "@/api/types";
 import type { CardShoot } from "./shootCard";
 
 /**
@@ -200,3 +200,87 @@ export const clientFixture = {
   gradients: Object.fromEntries(galleryGradients.slice(0, 11).map((g, i) => [`c${i + 1}`, g])),
   hovered: "c2",
 };
+
+/** The data of the reference screens 08 and 14: the sixth file of the shoot, with its marks and two comments. */
+export function lightboxFixture(now: Date) {
+  const minutesAgo = (m: number) => new Date(now.getTime() - m * 60_000).toISOString();
+  const assets = galleryGradients.slice(0, 8).map((_, i): Asset => ({
+    id: `l${i + 1}`,
+    shootId: "summer",
+    kind: "photo",
+    filename: `IMG_04${String(i + 1).padStart(2, "0")}.jpg`,
+    state: "ready",
+    colorProfile: "sRGB IEC61966-2.1",
+    createdAt: "2026-12-12T10:00:00Z",
+    review: {
+      stars: 4,
+      label: "green",
+      likes: 5,
+      mine: {
+        assetId: `l${i + 1}`,
+        version: 1,
+        stars: 4,
+        label: "green",
+        flag: "yes",
+        liked: true,
+      },
+    },
+  }));
+  const comments: Comment[] = [
+    {
+      id: "c1",
+      assetId: "l6",
+      author: "Leia O.",
+      authorIsClient: true,
+      body: "Love this one. Can we crop tighter on the left?",
+      createdAt: minutesAgo(2),
+    },
+    {
+      id: "c2",
+      assetId: "l6",
+      author: "Han Solo",
+      authorIsClient: false,
+      body: "Sure, I will send a retouched crop.",
+      createdAt: minutesAgo(0),
+    },
+  ];
+  // the circle and the arrow of screen 08, in fractions of the 960 by 640 picture
+  const annotations: Annotation[] = [
+    {
+      id: "n1",
+      assetId: "l6",
+      author: "Leia O.",
+      createdAt: minutesAgo(2),
+      shape: {
+        type: "ellipse",
+        color: "#e5483b",
+        points: [
+          [480 / 960, 144 / 640],
+          [720 / 960, 334 / 640],
+        ],
+      },
+    },
+    {
+      id: "n2",
+      assetId: "l6",
+      author: "Leia O.",
+      createdAt: minutesAgo(2),
+      note: "crop tighter here",
+      shape: {
+        type: "freehand",
+        color: "#e5483b",
+        points: [
+          [510 / 960, 314 / 640],
+          [400 / 960, 414 / 640],
+        ],
+      },
+    },
+  ];
+  return {
+    assets,
+    current: assets[5]!,
+    comments,
+    annotations,
+    gradients: Object.fromEntries(galleryGradients.slice(0, 8).map((g, i) => [`l${i + 1}`, g])),
+  };
+}

@@ -12,7 +12,8 @@ import {
   menuLabels,
   type Marks,
 } from "@/lib/clientGallery";
-import { countFor, sameFilter, type GalleryFilter } from "@/lib/gallery";
+import { countFor, filterKey, sameFilter, type GalleryFilter } from "@/lib/gallery";
+import { useRouter } from "next/navigation";
 import { nextIndex } from "@/components/gallery/AssetGrid";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
@@ -59,6 +60,7 @@ export function ClientGallery({
   showToolsOn?: string;
 }) {
   const t = useT();
+  const router = useRouter();
   const keysId = useId();
   const [assets, setAssets] = useState<Asset[]>(page.items);
   const [marks, setMarks] = useState<Record<string, Marks>>(() =>
@@ -124,6 +126,13 @@ export function ClientGallery({
           getComputedStyle(grid.current).gridTemplateColumns.split(" ").filter(Boolean).length,
         )
       : 1;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      router.push(
+        `/s/${token}/a/${asset.id}${filter.kind === "all" ? "" : `?f=${filterKey(filter)}`}`,
+      );
+      return;
+    }
     const next = nextIndex(e.key, i, assets.length, columns);
     if (next !== null) {
       e.preventDefault();
@@ -228,6 +237,11 @@ export function ClientGallery({
               onMarks={(patch) => change(asset, patch)}
               onKeyDown={onKeyDown(asset, i)}
               onFocus={() => setFocused(i)}
+              onOpen={() =>
+                router.push(
+                  `/s/${token}/a/${asset.id}${filter.kind === "all" ? "" : `?f=${filterKey(filter)}`}`,
+                )
+              }
             />
           ))}
         </ul>

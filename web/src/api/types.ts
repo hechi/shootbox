@@ -18,3 +18,7 @@ export type Viewer = ViewerList["items"][number];
 export type SharePublic = Schemas["SharePublic"];
 export type ShareGuest = Schemas["ShareGuest"];
 export type ReviewTools = Schemas["ReviewTools"];
+export type Comment = Schemas["Comment"];
+export type Annotation = Schemas["Annotation"];
+export type Shape = Schemas["Shape"];
+export type ReviewState = Schemas["ReviewState"];

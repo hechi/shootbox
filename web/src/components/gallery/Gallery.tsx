@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { ActivityEvent, AssetPage } from "@/api/types";
 import type { Translate } from "@/i18n";
-import type { GalleryQuery } from "@/lib/gallery";
+import { gallerySearch, type GalleryQuery } from "@/lib/gallery";
 import type { Badge } from "@/lib/shootCard";
 import { AssetGrid } from "./AssetGrid";
 import { FilterPanel } from "./FilterPanel";
@@ -52,6 +52,8 @@ export function Gallery({
               query={apiQuery}
               gradients={gradients}
               initialSelected={initialSelected}
+              openBase={`/shoots/${shoot.id}/a/`}
+              openSearch={gallerySearch(query)}
               emptyText={t(filtered ? "gallery.none" : "gallery.empty")}
             />
           </main>

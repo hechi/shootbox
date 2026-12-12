@@ -14,6 +14,7 @@ export function AssetTile({
   focusable,
   gradient,
   onSelect,
+  onOpen,
 }: {
   t: Translate;
   asset: Asset;
@@ -23,6 +24,7 @@ export function AssetTile({
   /** A fixed picture for design checks. */
   gradient?: [string, string];
   onSelect: () => void;
+  onOpen?: () => void;
 }) {
   const review = asset.review;
   const label = review?.label ?? null;
@@ -53,6 +55,7 @@ export function AssetTile({
         tabIndex={focusable ? 0 : -1}
         data-asset={asset.id}
         onClick={onSelect}
+        onDoubleClick={onOpen}
         onFocus={onSelect}
         style={
           gradient ? { background: `linear-gradient(${gradient[0]}, ${gradient[1]})` } : undefined

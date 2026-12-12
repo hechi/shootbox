@@ -1,0 +1,232 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import type { Asset, Comment } from "@/api/types";
+import { en } from "@/i18n/en";
+import { I18nProvider } from "@/i18n/provider";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Lightbox } from "./Lightbox";
+
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh: vi.fn() }) }));
+
+const asset: Asset = {
+  id: "a6",
+  shootId: "s",
+  kind: "photo",
+  filename: "IMG_0406.jpg",
+  state: "ready",
+  width: 3000,
+  height: 2000,
+  colorProfile: "sRGB IEC61966-2.1",
+  createdAt: "2026-12-12T10:00:00Z",
+  review: {
+    stars: 3,
+    likes: 5,
+    label: "red",
+    mine: { assetId: "a6", version: 1, stars: 4, label: "green", liked: true },
+  },
+};
+const comment: Comment = {
+  id: "c1",
+  assetId: "a6",
+  author: "Leia O.",
+  authorIsClient: true,
+  body: "Crop tighter?",
+  createdAt: new Date().toISOString(),
+};
+
+function show(props: Partial<Parameters<typeof Lightbox>[0]> = {}) {
+  return render(
+    <I18nProvider locale="en" messages={en}>
+      <Lightbox
+        mode="staff"
+        api="/v1"
+        asset={asset}
+        comments={[comment]}
+        annotations={[]}
+        index={5}
+        total={248}
+        strip={[{ asset, href: "/x" }]}
+        previousHref="/prev"
+        nextHref="/next"
+        closeHref="/close"
+        tools={{}}
+        canDownload
+        {...props}
+      />
+    </I18nProvider>,
+  );
+}
+
+const fetchMock = (body: unknown = {}, ok = true) => {
+  const f = vi.fn(async () => new Response(JSON.stringify(body), { status: ok ? 200 : 500 }));
+  vi.stubGlobal("fetch", f);
+  return f;
+};
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  push.mockReset();
+});
+
+describe("Lightbox", () => {
+  it("shows the file, its position, the photographer's own marks and the likes of everybody", () => {
+    show();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("IMG_0406.jpg6 / 248");
+    expect(screen.getByRole("img", { name: "Photo IMG_0406.jpg" }).getAttribute("src")).toBe(
+      "/v1/assets/a6/renditions/preview",
+    );
+    expect(screen.getByRole("link", { name: "Download" }).getAttribute("href")).toBe(
+      "/v1/assets/a6/download",
+    );
+    // the chosen star clears the rating when clicked again
+    expect(
+      screen.getByRole("button", { name: "Clear the stars" }).getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(screen.getByRole("button", { name: "3 of 5 stars" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "5 of 5 stars" }).getAttribute("aria-pressed")).toBe(
+      "false",
+    );
+    expect(screen.getByRole("button", { name: "Label green" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "♥ Liked 5" })).toBeTruthy();
+    expect(screen.getByText("Crop tighter?")).toBeTruthy();
+    expect(screen.getByText("just now")).toBeTruthy();
+  });
+
+  it("saves marks and counts the like at once", async () => {
+    const f = fetchMock();
+    show();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "♥ Liked 5" })));
+    expect(f).toHaveBeenCalledWith(
+      "/v1/assets/a6/like",
+      expect.objectContaining({ body: '{"liked":false}' }),
+    );
+    expect(screen.getByRole("button", { name: "♡ Like 4" })).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Maybe" })));
+    expect(f).toHaveBeenLastCalledWith(
+      "/v1/assets/a6/flag",
+      expect.objectContaining({ body: '{"flag":"maybe"}' }),
+    );
+  });
+
+  it("goes through the files and closes with the keys, and marks with them", async () => {
+    const f = fetchMock();
+    show();
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(push).toHaveBeenLastCalledWith("/next");
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    expect(push).toHaveBeenLastCalledWith("/prev");
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(push).toHaveBeenLastCalledWith("/close");
+    await act(async () => fireEvent.keyDown(window, { key: "2" }));
+    expect(f).toHaveBeenLastCalledWith(
+      "/v1/assets/a6/rating",
+      expect.objectContaining({ body: '{"stars":2}' }),
+    );
+    // not while typing a comment
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Add a comment" }), {
+      key: "ArrowRight",
+    });
+    expect(push).toHaveBeenCalledTimes(3);
+  });
+
+  it("sends a comment and shows it", async () => {
+    const f = fetchMock({
+      ...comment,
+      id: "c2",
+      author: "Han Solo",
+      authorIsClient: false,
+      body: "Will do.",
+    });
+    show();
+    fireEvent.change(screen.getByRole("textbox", { name: "Add a comment" }), {
+      target: { value: " Will do. " },
+    });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Send" })));
+    expect(f).toHaveBeenCalledWith(
+      "/v1/assets/a6/comments",
+      expect.objectContaining({ body: '{"body":"Will do."}' }),
+    );
+    expect(screen.getByText("Will do.")).toBeTruthy();
+    expect(screen.getByText("Han S.")).toBeTruthy();
+  });
+
+  it("draws with the pen, saves the stroke and takes it back with Undo", async () => {
+    const f = fetchMock({
+      id: "n1",
+      assetId: "a6",
+      author: "Han Solo",
+      createdAt: "",
+      shape: {
+        type: "freehand",
+        points: [
+          [0.1, 0.1],
+          [0.5, 0.5],
+        ],
+      },
+    });
+    const { container } = show();
+    fireEvent.click(screen.getByRole("button", { name: "Pen" }));
+    const svg = container.querySelector("svg")!;
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 }) as DOMRect;
+    svg.setPointerCapture = () => {};
+    fireEvent.pointerDown(svg, { clientX: 10, clientY: 10, pointerId: 1 });
+    fireEvent.pointerMove(svg, { clientX: 30, clientY: 30, pointerId: 1 });
+    await act(async () => fireEvent.pointerUp(svg, { clientX: 30, clientY: 30, pointerId: 1 }));
+    expect(f).toHaveBeenCalledWith(
+      "/v1/assets/a6/annotations",
+      expect.objectContaining({ method: "POST" }),
+    );
+    const sent = JSON.parse((f.mock.calls[0] as unknown as [string, { body: string }])[1].body);
+    expect(sent.shape).toMatchObject({
+      type: "freehand",
+      color: "#e5483b",
+      points: [
+        [0.1, 0.1],
+        [0.3, 0.3],
+      ],
+    });
+    expect(container.querySelectorAll("svg path")).toHaveLength(1);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Undo" })));
+    expect(f).toHaveBeenLastCalledWith("/v1/annotations/n1", { method: "DELETE" });
+    expect(container.querySelectorAll("svg path")).toHaveLength(0);
+  });
+
+  it("for a guest: own marks, the guest proxy, and only the tools of the link", () => {
+    show({
+      mode: "guest",
+      api: "/g/v1",
+      asset: { ...asset, review: { stars: 2, likes: 1 } },
+      tools: { flags: false, annotations: false, comments: false },
+      canDownload: false,
+    });
+    expect(
+      screen.getAllByRole("button", { pressed: true, name: /of 5 stars|Clear the stars/ }),
+    ).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "♥ Liked" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Maybe" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Pen" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Add a comment" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Download" })).toBeNull();
+    expect(screen.getByRole("img", { name: "Photo IMG_0406.jpg" }).getAttribute("src")).toBe(
+      "/g/v1/assets/a6/renditions/preview",
+    );
+  });
+
+  it("the proofing theme has the canvas brightness and the ICC profile, and no pen", () => {
+    localStorage.clear();
+    const { container } = show({ theme: "light-gray" });
+    expect(screen.getByText(/ICC: sRGB IEC61966-2\.1\s+Soft proof off/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Pen" })).toBeNull();
+    const slider = screen.getByRole("slider", { name: "Canvas brightness" });
+    fireEvent.change(slider, { target: { value: "80" } });
+    expect(localStorage.getItem("sb.proof.brightness")).toBe("80");
+    expect((container.firstChild as HTMLElement).style.getPropertyValue("--canvas")).toBe(
+      "hsl(0 0% 70%)",
+    );
+  });
+});

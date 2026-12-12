@@ -4,11 +4,14 @@ import { createT } from "@/i18n";
 import { I18nProvider } from "@/i18n/provider";
 import { en } from "@/i18n/en";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AssetGrid, nextIndex } from "./AssetGrid";
 import { FilterPanel } from "./FilterPanel";
 import { GalleryHeader } from "./GalleryHeader";
 import { GalleryViewProvider, ViewToggles } from "./GalleryView";
+
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh: vi.fn() }) }));
 
 const t = createT("en");
 const wrap = (ui: React.ReactNode) =>
@@ -68,6 +71,16 @@ describe("AssetGrid", () => {
     expect(tiles[1]?.getAttribute("aria-pressed")).toBe("true");
     expect(document.activeElement).toBe(tiles[1]);
   });
+  it("opens the selected file with Enter or a double click", () => {
+    wrap(<AssetGrid shootId="s" page={page} query="" emptyText="none" openBase="/open/" />);
+    const tiles = within(screen.getByRole("list", { name: "Files" })).getAllByRole("button");
+    fireEvent.click(tiles[0]!);
+    fireEvent.keyDown(tiles[0]!, { key: "Enter" });
+    expect(push).toHaveBeenLastCalledWith("/open/a1");
+    fireEvent.doubleClick(tiles[1]!);
+    expect(push).toHaveBeenLastCalledWith("/open/a2");
+  });
+
   it("hides names and ratings when the view says so", () => {
     wrap(
       <>

@@ -24,6 +24,7 @@ export function ClientTile({
   onMarks,
   onKeyDown,
   onFocus,
+  onOpen,
 }: {
   t: Translate;
   asset: Asset;
@@ -37,6 +38,8 @@ export function ClientTile({
   onMarks: (change: Partial<Marks>) => void;
   onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => void;
   onFocus: () => void;
+  /** Opens the photo in the lightbox. */
+  onOpen?: () => void;
 }) {
   const video = asset.kind === "video";
   const label = marks.label;
@@ -69,6 +72,11 @@ export function ClientTile({
         aria-keyshortcuts="0 1 2 3 4 5 H R Y G B P"
         onKeyDown={onKeyDown}
         onFocus={onFocus}
+        onClick={(e) => {
+          // the marks on the photo have their own buttons
+          if ((e.target as HTMLElement).closest("button")) return;
+          onOpen?.();
+        }}
       >
         {!gradient ? (
           // eslint-disable-next-line @next/next/no-img-element -- the address is a redirect to a signed link

@@ -202,9 +202,12 @@ None open. Answered 2026-12-12, see decisions log.
 
 - 2026-12-12: Clients get all five color labels, in Darktable's order (red, yellow, green, blue, purple), as in the label mapping of screen 15. Screen 07 was changed to match: its label tray now has five dots and is 142 wide. `references/07-client-gallery.png` and the figcraft file were updated.
 
+- 2026-12-12: Lightbox (screens 08 and 14) at `/shoots/{id}/a/{assetId}` for the photographer and `/s/{token}/a/{assetId}` for clients, with the gallery's filter and order carried in the address. It opens with a double click or Enter in the editor grid and with a click or Enter on a client photo. Left and right go through the files, Escape closes, 0–5, H and R/Y/G/B/P mark. The photographer edits the team's marks and sees everybody's likes; a client edits their own. Comments are sent with Send or Enter. The pen draws freehand strokes in red, yellow or white, saved as annotations at once; Undo removes this visit's last stroke. Neighbours and the "6 / 248" position are found by reading the filtered list from the start (up to 25 pages of 200). Screen 08 now shows the color labels in Darktable order too.
+- 2026-12-12: The light-gray proofing theme is the lightbox of screen 14: neutral gray canvas whose brightness is kept in the browser, the ICC profile of the file, no pen. Which theme a gallery uses is set on the Appearance screen (16), which is not built yet, so real pages use dark for now; `/design/proofing` shows the theme.
+
 ## 9. Next steps
 
 1. Guest accounts and `claim` (one person, one set of picks across visits), branding in the public link info.
-2. The web UI against the reference screens (Next.js). Done: sign in, app frame, dashboard, gallery editor, client gallery. Next: lightbox, version history, activity, integrations.
+2. The web UI against the reference screens (Next.js). Done: sign in, app frame, dashboard, gallery editor, client gallery, lightbox. Next: version history, activity, integrations.
 3. Darktable label mapping and sync rules on the server (`/integrations/darktable/mapping`), the Darktable Lua plugin later.
 4. Delivery ZIP from approved revisions, email notifications (`notifyOnActivity`, `notifyClient`) and a digest, more news for clients (team replies, approvals), webhooks, branding and themes, privacy export and erase, 2FA, `/metrics`, watermarked renditions, S3 adapter, Docker Compose in `deploy/` (the image needs libvips-tools and ffmpeg).

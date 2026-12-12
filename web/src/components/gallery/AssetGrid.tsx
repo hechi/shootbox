@@ -3,6 +3,7 @@
 
 import type { Asset, AssetPage } from "@/api/types";
 import { useT } from "@/i18n/provider";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import styles from "./AssetGrid.module.css";
 import { AssetTile } from "./AssetTile";
@@ -40,6 +41,8 @@ export function AssetGrid({
   query,
   gradients,
   emptyText,
+  openBase,
+  openSearch = "",
   initialSelected,
 }: {
   shootId: string;
@@ -48,6 +51,9 @@ export function AssetGrid({
   query: string;
   gradients?: Record<string, [string, string]>;
   emptyText: string;
+  /** Where a file opens in the lightbox (Enter or a double click): this, the file's id, then `openSearch`. */
+  openBase?: string;
+  openSearch?: string;
   /** The file selected at first. */
   initialSelected?: string;
 }) {
@@ -79,7 +85,17 @@ export function AssetGrid({
     return Math.max(1, getComputedStyle(el).gridTemplateColumns.split(" ").filter(Boolean).length);
   }, []);
 
+  const router = useRouter();
+  const open = (id: string) => {
+    if (openBase) router.push(`${openBase}${id}${openSearch}`);
+  };
+
   const onKeyDown = (e: KeyboardEvent<HTMLUListElement>) => {
+    if (e.key === "Enter" && selected) {
+      e.preventDefault();
+      open(selected);
+      return;
+    }
     const next = nextIndex(e.key, index, assets.length, columns());
     if (next === null) return;
     e.preventDefault();
@@ -120,6 +136,7 @@ export function AssetGrid({
             focusable={i === index}
             gradient={gradients?.[asset.id]}
             onSelect={() => setSelected(asset.id)}
+            onOpen={() => open(asset.id)}
           />
         ))}
       </ul>

@@ -150,6 +150,7 @@
 .tile {
   position: relative;
   width: 296px;
+  cursor: pointer;
   height: 220px;
   overflow: hidden;
   border-radius: 12px;

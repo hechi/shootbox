@@ -153,3 +153,10 @@ export function viewingText(
   if (names.length === 2) return t("gallery.viewingTwo", { a, b });
   return t("gallery.viewingMany", { a, others: names.length - 1 });
 }
+
+/** The query part of a gallery address ("?f=liked&sort=likes", or ""), to carry it into the lightbox and back. */
+export function gallerySearch(query: GalleryQuery): string {
+  const href = galleryHref("x", query);
+  const i = href.indexOf("?");
+  return i < 0 ? "" : href.slice(i);
+}
