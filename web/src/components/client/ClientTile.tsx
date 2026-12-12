@@ -66,7 +66,7 @@ export function ClientTile({
         tabIndex={focusable ? 0 : -1}
         aria-label={description}
         aria-describedby={describedBy}
-        aria-keyshortcuts="0 1 2 3 4 5 H G Y R B"
+        aria-keyshortcuts="0 1 2 3 4 5 H R Y G B P"
         onKeyDown={onKeyDown}
         onFocus={onFocus}
       >

@@ -2,10 +2,9 @@
 import type { AssetCounts, ColorLabel, Flag } from "@/api/types";
 import { filterKey, type GalleryFilter } from "./gallery";
 
-/** The labels offered on a photo of the client gallery, in the order of screen 07. */
-export const trayLabels: ColorLabel[] = ["green", "yellow", "red", "blue"];
-/** All labels, for the filter menu. */
-export const menuLabels: ColorLabel[] = ["green", "yellow", "red", "blue", "purple"];
+/** The five color labels, in Darktable's order (screen 15), on a photo and in the filter menu alike. */
+export const trayLabels: ColorLabel[] = ["red", "yellow", "green", "blue", "purple"];
+export const menuLabels = trayLabels;
 
 /** A client's own marks on one file, as `review` gives them for a guest. */
 export type Marks = { stars: number; label: ColorLabel | null; flag: Flag | null; liked: boolean };

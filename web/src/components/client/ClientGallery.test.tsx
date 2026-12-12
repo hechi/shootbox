@@ -113,6 +113,11 @@ describe("ClientGallery", () => {
       "/g/v1/assets/a1/label",
       expect.objectContaining({ body: '{"label":"red"}' }),
     );
+    await act(async () => fireEvent.keyDown(tile, { key: "p" }));
+    expect(f).toHaveBeenLastCalledWith(
+      "/g/v1/assets/a1/label",
+      expect.objectContaining({ body: '{"label":"purple"}' }),
+    );
     await act(async () => fireEvent.keyDown(tile, { key: "ArrowRight" }));
     expect(document.activeElement?.getAttribute("data-asset")).toBe("a2");
   });
@@ -127,6 +132,21 @@ describe("ClientGallery", () => {
     expect(screen.getByRole("status").textContent).toBe(en["client.markFailed"]);
     expect(screen.getByRole("group", { name: "IMG_2.jpg, green, Heart" })).toBeTruthy();
     expect(screen.getByText("1 selected")).toBeTruthy();
+  });
+
+  it("offers the five labels in Darktable's order", () => {
+    show();
+    const tile = screen.getByRole("group", { name: "IMG_1.jpg" });
+    const names = within(tile)
+      .getAllByRole("button", { name: /^Label / })
+      .map((b) => b.getAttribute("aria-label"));
+    expect(names).toEqual([
+      "Label red",
+      "Label yellow",
+      "Label green",
+      "Label blue",
+      "Label purple",
+    ]);
   });
 
   it("hides the tools the photographer turned off", () => {

@@ -95,7 +95,7 @@ Server AGPL-3.0. CLI and SDKs MIT. Add CONTRIBUTING.md, CODE_OF_CONDUCT.md, issu
 
 ## 7. Open questions
 
-- Screen 07 shows four label dots on a photo (green, yellow, red, blue); the mobile lightbox (screen 12) shows five, with purple. The client grid follows screen 07, and the Labels filter lists all five. Should purple be on the grid tray too, or only in the lightbox?
+None open. Answered 2026-12-12, see decisions log.
 
 ## 8. Decisions log
 
@@ -198,7 +198,9 @@ Server AGPL-3.0. CLI and SDKs MIT. Add CONTRIBUTING.md, CODE_OF_CONDUCT.md, issu
 - 2026-12-12: The approved screens win over the written rules. Marks on photos at rest (label dot, likes and comments chips, clip length) stay as screen 05 shows them; the "no overlays at rest" rule in AGENTS.md and section 5 was wrong and is corrected. Every screen follows its own reference, the client gallery included.
 
 - 2026-12-12: Client gallery (screen 07) at `/s/{token}`, the address the server already puts in share links. Without a session the client gives their name (and the password, if the link has one), laid out as screen 12. The session token is kept in an HttpOnly cookie `sb_guest` (SameSite=Lax, Secure on HTTPS), set by the web app, so scripts never see it and pictures load with it. Pages of the link talk to the server through a second proxy, `/g/v1`, which sends only the guest session and drops every other cookie: a photographer signed in in the same browser is a plain guest there, and their own pages under `/v1` stay theirs. One browser holds one guest session; opening another link asks for the name again.
-- 2026-12-12: On the client grid the label is a 4px frame around the photo and a liked photo shows its heart; stars, labels and the heart appear on hover or focus. With a photo focused, 0 to 5 set the stars, H the heart and G, Y, R, B the labels; arrow keys move between photos. Marks are saved at once and taken back with a message if the server refuses. "N selected" counts the files the client marked in any way (`counts.marked`). Send selection (`POST /shoots/{id}/selection:send`) tells the photographer through the activity feed and live (`selection.sent`, "Leia O. sent a selection of 12 files."); marks stay open to change. The header shows the organization name as the studio (`studioName`).
+- 2026-12-12: On the client grid the label is a 4px frame around the photo and a liked photo shows its heart; stars, labels and the heart appear on hover or focus. With a photo focused, 0 to 5 set the stars, H the heart and R, Y, G, B, P the labels; arrow keys move between photos. Marks are saved at once and taken back with a message if the server refuses. "N selected" counts the files the client marked in any way (`counts.marked`). Send selection (`POST /shoots/{id}/selection:send`) tells the photographer through the activity feed and live (`selection.sent`, "Leia O. sent a selection of 12 files."); marks stay open to change. The header shows the organization name as the studio (`studioName`).
+
+- 2026-12-12: Clients get all five color labels, in Darktable's order (red, yellow, green, blue, purple), as in the label mapping of screen 15. Screen 07 was changed to match: its label tray now has five dots and is 142 wide. `references/07-client-gallery.png` and the figcraft file were updated.
 
 ## 9. Next steps
 

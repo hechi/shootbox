@@ -120,7 +120,7 @@ export const en = {
   "client.like": "Heart",
   "client.unlike": "Remove the heart",
   "client.tools": "Marks for {name}",
-  "client.keys": "Keys: 1 to 5 rate, 0 clears, H hearts",
+  "client.keys": "Keys: 1 to 5 rate, 0 clears, H hearts, R Y G B P set a color label",
   "client.empty": "There are no photos here yet.",
   "client.none": "No photo matches this filter.",
   "client.more": "Show more photos",

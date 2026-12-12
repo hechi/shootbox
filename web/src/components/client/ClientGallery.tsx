@@ -27,7 +27,13 @@ const pillClass: Record<string, string | undefined> = {
   video: styles.videoPill,
 };
 
-const labelKeys: Record<string, Marks["label"]> = { g: "green", y: "yellow", r: "red", b: "blue" };
+const labelKeys: Record<string, Marks["label"]> = {
+  r: "red",
+  y: "yellow",
+  g: "green",
+  b: "blue",
+  p: "purple",
+};
 
 /** The client's view of a shoot (screen 07): filters, the photos with their marks, and Send selection. */
 export function ClientGallery({
