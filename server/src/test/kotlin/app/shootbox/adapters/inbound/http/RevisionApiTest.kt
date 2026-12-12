@@ -223,8 +223,12 @@ class RevisionApiTest {
             call(post, "/assets/${w.asset}/revisions/1/approve").status.value shouldBe 401
             call(post, "/assets/${w.asset}/revisions/1/approve", cookie = token("leia")).status.value shouldBe 403
             call(post, "/assets/${w.asset}/revisions/1/approve", cookie = token("lando")).status.value shouldBe 404
-            val guest = join(w, "Leia O.")
-            call(post, "/assets/${w.asset}/revisions/1/approve", headers = guest).status.value shouldBe 401
+            call(
+                post,
+                "/assets/${w.asset}/revisions/1/approve",
+                headers = mapOf("X-Share-Session" to "nonsense"),
+            ).status.value shouldBe
+                401
             call(post, "/assets/${w.asset}/revisions/1/approve", cookie = token("rey")).status.value shouldBe 200
         }
 

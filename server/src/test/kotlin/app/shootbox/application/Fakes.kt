@@ -664,3 +664,44 @@ fun firstRevisionOf(
     asset.durationMs,
     asset.colorProfile,
 )
+
+class FakeActivity : ActivityRepository {
+    val rows = mutableListOf<Pair<OrgId, ActivityRow>>()
+    val reads = mutableMapOf<String, Instant>()
+    var queries = 0
+
+    fun add(
+        org: OrgId,
+        row: ActivityRow,
+    ) {
+        rows += org to row
+    }
+
+    override fun events(query: ActivityQuery): List<ActivityRow> {
+        queries++
+        return rows
+            .filter { (org, _) -> org == query.orgId }
+            .map { it.second }
+            .filter { it.action in query.actions }
+            .filter { query.shootIds == null || it.shootId in query.shootIds }
+            .filter { query.kinds == null || it.actorKind in query.kinds }
+            .filter { query.actorId == null || it.actorId == query.actorId }
+            .filter { query.exceptActorId == null || it.actorId != query.exceptActorId }
+            .filter { query.since == null || it.at.isAfter(query.since) }
+            .filter {
+                query.after == null ||
+                    it.at.isBefore(query.after.at) ||
+                    (it.at == query.after.at && it.id < query.after.id)
+            }.sortedWith(compareByDescending<ActivityRow> { it.at }.thenByDescending { it.id })
+            .take(query.limit)
+    }
+
+    override fun readAt(readerId: String) = reads[readerId]
+
+    override fun markRead(
+        readerId: String,
+        at: Instant,
+    ) {
+        reads[readerId] = at
+    }
+}

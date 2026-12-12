@@ -222,17 +222,7 @@ class CommentService(
         access: Access,
         asset: Asset,
         action: String,
-    ) = audit.record(
-        AuditEntry(
-            ids.newId(),
-            access.orgId,
-            asset.shootId,
-            access.name,
-            action,
-            mapOf("asset" to asset.filename),
-            now(),
-        ),
-    )
+    ) = audit.record(access.entry(ids, asset.shootId, asset.id, action, mapOf("asset" to asset.filename), now()))
 }
 
 class AnnotationService(
@@ -316,17 +306,7 @@ class AnnotationService(
         access: Access,
         asset: Asset,
         action: String,
-    ) = audit.record(
-        AuditEntry(
-            ids.newId(),
-            access.orgId,
-            asset.shootId,
-            access.name,
-            action,
-            mapOf("asset" to asset.filename),
-            now(),
-        ),
-    )
+    ) = audit.record(access.entry(ids, asset.shootId, asset.id, action, mapOf("asset" to asset.filename), now()))
 }
 
 private fun isAuthor(

@@ -54,6 +54,7 @@ class RepositoryTest {
         val comments = ExposedCommentRepository(p.db)
         val annotations = ExposedAnnotationRepository(p.db)
         val revisions = ExposedRevisionRepository(p.db)
+        val activity = ExposedActivityRepository(p.db)
     }
 
     private fun withDb(
@@ -1512,6 +1513,139 @@ class RepositoryTest {
             comments.resolveByRevision(emptyList(), a.id, 3) shouldBe 0
             comments.update(comments.find(c1.id)!!.copy(resolved = false, resolvedInRevision = null))
             comments.find(c1.id) shouldBe c1
+        }
+
+    // ---- activity ----
+
+    private fun logged(
+        n: Int,
+        action: String,
+        shoot: ShootId?,
+        kind: app.shootbox.application.ActorKind?,
+        actorId: String?,
+        org: OrgId = org1,
+        asset: String? = null,
+        data: Map<String, String> = emptyMap(),
+    ) = app.shootbox.application.AuditEntry(
+        "00000000-0000-4000-8000-%012d".format(7700 + n),
+        org,
+        shoot,
+        "Actor $n",
+        action,
+        data,
+        t0.plusSeconds(n.toLong()),
+        actorId,
+        kind,
+        asset,
+    )
+
+    private fun query(
+        actions: Set<String> = setOf("comment.created", "review.changed"),
+        f: app.shootbox.application.ActivityQuery.() -> app.shootbox.application.ActivityQuery = { this },
+    ) = app.shootbox.application
+        .ActivityQuery(org1, actions, limit = 50)
+        .f()
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `activity reads the audit log newest first with shoot names, actors and filters`(kind: DbKind) =
+        withDb(kind) {
+            val s1 = shoot(name = "Summer")
+            val s2 = shoot(name = "Autumn")
+            shoots.create(s1)
+            shoots.create(s2)
+            val team = app.shootbox.application.ActorKind.TEAM
+            val client = app.shootbox.application.ActorKind.CLIENT
+            listOf(
+                logged(
+                    1,
+                    "comment.created",
+                    s1.id,
+                    client,
+                    "g1",
+                    asset = "00000000-0000-4000-8000-000000000a01",
+                    data =
+                        mapOf(
+                            "asset" to "ü.jpg",
+                        ),
+                ),
+                logged(2, "review.changed", s1.id, client, "g1", data = mapOf("group" to "label:green")),
+                logged(3, "comment.created", s2.id, team, "u1"),
+                logged(4, "auth.login", null, team, "u1"),
+                logged(5, "comment.created", s1.id, null, null),
+                logged(6, "comment.created", s1.id, client, "g2", org = org2),
+                logged(7, "comment.created", null, team, "u1"),
+            ).forEach { audit.record(it) }
+
+            val all = activity.events(query())
+            all.map { it.actor } shouldContainExactly listOf("Actor 7", "Actor 5", "Actor 3", "Actor 2", "Actor 1")
+            all.last().let {
+                it.shootName shouldBe "Summer"
+                it.shootId shouldBe s1.id
+                it.assetId?.value shouldBe "00000000-0000-4000-8000-000000000a01"
+                it.actorId shouldBe "g1"
+                it.actorKind shouldBe client
+                it.data shouldBe mapOf("asset" to "ü.jpg")
+                it.at shouldBe t0.plusSeconds(1)
+            }
+            all.first().shootName shouldBe null
+            // an entry without a kind is the system's
+            all[1].actorKind shouldBe app.shootbox.application.ActorKind.SYSTEM
+
+            fun names(q: app.shootbox.application.ActivityQuery) = activity.events(q).map { it.actor }
+            names(query { copy(shootIds = setOf(s2.id)) }) shouldContainExactly listOf("Actor 3")
+            names(query { copy(kinds = setOf(client)) }) shouldContainExactly listOf("Actor 2", "Actor 1")
+            names(query { copy(actorId = "u1") }) shouldContainExactly listOf("Actor 7", "Actor 3")
+            names(
+                query {
+                    copy(exceptActorId = "g1")
+                },
+            ) shouldContainExactly listOf("Actor 7", "Actor 5", "Actor 3") // unnamed actors stay
+            names(query { copy(since = t0.plusSeconds(3)) }) shouldContainExactly listOf("Actor 7", "Actor 5")
+            names(query { copy(actions = setOf("auth.login")) }) shouldContainExactly listOf("Actor 4")
+            names(query { copy(limit = 2) }) shouldContainExactly listOf("Actor 7", "Actor 5")
+            names(
+                query { copy(after = app.shootbox.application.ActivityKey(t0.plusSeconds(5), all[1].id)) },
+            ) shouldContainExactly
+                listOf("Actor 3", "Actor 2", "Actor 1")
+            activity.events(query { copy(orgId = org2) }).map { it.actor } shouldContainExactly listOf("Actor 6")
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `activity pages through entries of the same second by their id`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            (1..7).forEach {
+                audit.record(
+                    logged(it, "comment.created", s.id, app.shootbox.application.ActorKind.TEAM, "u").copy(at = t0),
+                )
+            }
+            val seen = mutableListOf<String>()
+            var key: app.shootbox.application.ActivityKey? = null
+            do {
+                val page = activity.events(query { copy(after = key, limit = 3) })
+                seen += page.map { it.id }
+                key = page.lastOrNull()?.let { app.shootbox.application.ActivityKey(it.at, it.id) }
+            } while (page.size == 3)
+            seen.size shouldBe 7
+            seen.toSet().size shouldBe 7
+            seen shouldBe seen.sortedDescending()
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `where a reader stopped is kept and replaced`(kind: DbKind) =
+        withDb(kind) {
+            activity.readAt("u1") shouldBe null
+            activity.markRead("u1", t0)
+            activity.readAt("u1") shouldBe t0
+            activity.markRead("u1", t0.plusSeconds(60))
+            activity.readAt("u1") shouldBe t0.plusSeconds(60)
+            activity.markRead("u2", t0.plusSeconds(5))
+            activity.readAt("u1") shouldBe t0.plusSeconds(60)
+            activity.readAt("u2") shouldBe t0.plusSeconds(5)
         }
 }
 

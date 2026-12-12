@@ -7,6 +7,7 @@ import app.shootbox.adapters.inbound.http.shootboxModule
 import app.shootbox.adapters.outbound.jobs.WorkerLoop
 import app.shootbox.adapters.outbound.media.CliMediaProcessor
 import app.shootbox.adapters.outbound.persistence.DatabaseProbe
+import app.shootbox.adapters.outbound.persistence.ExposedActivityRepository
 import app.shootbox.adapters.outbound.persistence.ExposedAnnotationRepository
 import app.shootbox.adapters.outbound.persistence.ExposedApiKeyRepository
 import app.shootbox.adapters.outbound.persistence.ExposedAssetRepository
@@ -28,6 +29,7 @@ import app.shootbox.adapters.outbound.security.InMemoryRateLimiter
 import app.shootbox.adapters.outbound.security.SecureIds
 import app.shootbox.adapters.outbound.storage.LocalStorage
 import app.shootbox.adapters.outbound.storage.StorageDirProbe
+import app.shootbox.application.ActivityService
 import app.shootbox.application.AnnotationService
 import app.shootbox.application.ApiKeyService
 import app.shootbox.application.AssetService
@@ -120,6 +122,7 @@ private class Repos(
     val uploads = ExposedUploadRepository(db)
     val renditions = ExposedRenditionRepository(db)
     val jobs = ExposedJobQueue(db)
+    val activity = ExposedActivityRepository(db)
     val apiKeys = ExposedApiKeyRepository(db)
 }
 
@@ -183,6 +186,7 @@ private fun assemble(
             annotations =
                 AnnotationService(r.annotations, r.assets, r.shoots, r.revisions, audit, ids, clock, limiters.comment),
             revisions = RevisionService(r.revisions, r.assets, r.shoots, r.comments, uploads, audit, ids, clock),
+            activity = ActivityService(r.activity, clock),
             shares = ShareService(r.shares, r.shoots, hasher, ids, audit, clock),
             guests = guests,
             storage = storage,

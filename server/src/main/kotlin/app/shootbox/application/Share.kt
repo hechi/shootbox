@@ -194,6 +194,8 @@ class ShareService(
                 if (revoked) "share.revoked" else "share.updated",
                 mapOf("share" to link.id),
                 now(),
+                p.user.id.value,
+                ActorKind.TEAM,
             ),
         )
         return next
@@ -224,7 +226,17 @@ class ShareService(
         action: String,
         data: Map<String, String> = emptyMap(),
     ) = audit.record(
-        AuditEntry(ids.newId(), p.user.orgId, link.shootId, p.actor, action, data + ("share" to link.id), now()),
+        AuditEntry(
+            ids.newId(),
+            p.user.orgId,
+            link.shootId,
+            p.actor,
+            action,
+            data + ("share" to link.id),
+            now(),
+            p.user.id.value,
+            ActorKind.TEAM,
+        ),
     )
 
     companion object {
@@ -323,6 +335,8 @@ class GuestService(
                 "guest.joined",
                 mapOf("share" to link.id),
                 now,
+                session.id,
+                if (link.role == ShareRole.CLIENT) ActorKind.CLIENT else ActorKind.TEAM,
             ),
         )
         return GuestSessionResult(secret, session, principal(session, link, shoot))
@@ -368,6 +382,7 @@ class GuestService(
         session.displayName,
         link.role,
         link.permissions.limitedBy(shoot.tools),
+        session.createdAt,
     )
 
     fun sweep() = shares.deleteExpiredSessions(now())

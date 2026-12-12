@@ -53,7 +53,7 @@ class CommentServiceTest {
         role: ShareRole = ShareRole.CLIENT,
         tools: ReviewTools = ReviewTools(),
         shoot: ShootId = shootId,
-    ) = Actor.Guest(GuestPrincipal(id, "share-1", shoot, org, name, role, tools))
+    ) = Actor.Guest(GuestPrincipal(id, "share-1", shoot, org, name, role, tools, clock.now))
 
     private val lando = guest("g1", "Lando C.")
     private val leia = guest("g2", "Leia O.")

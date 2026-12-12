@@ -105,14 +105,14 @@ fun Route.revisionRoutes(
         call.respond(HttpStatusCode.Created, RevisionStartedDto(detail.toDto(), started.upload.toDto()))
     }
     post("/assets/{assetId}/revisions/{revisionNumber}/approve") {
-        val p = authn.principal(call)
+        val actor = authn.actor(call)
         val number =
             call.parameters["revisionNumber"]?.toIntOrNull()?.takeIf { it >= 1 }
                 ?: throw app.shootbox.application.AppException(
                     app.shootbox.application.FailureKind.NOT_FOUND,
                     "revision.not_found",
                 )
-        call.respond(revisions.approve(p, call.assetId(), number).toDto())
+        call.respond(revisions.approve(actor, call.assetId(), number).toDto())
     }
     get("/assets/{assetId}/changelog") {
         val actor = authn.actor(call)

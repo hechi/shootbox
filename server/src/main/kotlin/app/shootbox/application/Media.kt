@@ -337,13 +337,15 @@ class MediaAccess(
         val r = seen.resolve(a, access, revision)
         if (r.originalKey == null || r.state == RevisionState.UPLOADING) notFound("asset.not_ready")
         audit.record(
-            AuditEntry(
-                ids.newId(),
-                access.orgId,
+            access.entry(
+                ids,
                 a.shootId,
-                access.name,
+                a.id,
                 "asset.downloaded",
-                mapOf("filename" to r.filename, "revision" to r.number.toString()),
+                mapOf(
+                    "filename" to r.filename,
+                    "revision" to r.number.toString(),
+                ),
                 now(),
             ),
         )

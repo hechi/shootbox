@@ -69,7 +69,7 @@ class RevisionServiceTest {
     private fun guest(
         role: ShareRole = ShareRole.CLIENT,
         id: String = "g1",
-    ) = Actor.Guest(GuestPrincipal(id, "share", shootId, org, "Leia O.", role, ReviewTools()))
+    ) = Actor.Guest(GuestPrincipal(id, "share", shootId, org, "Leia O.", role, ReviewTools(), clock.now))
 
     init {
         shoots.create(

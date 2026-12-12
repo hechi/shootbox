@@ -110,7 +110,14 @@ data class AuditEntry(
     val action: String,
     val data: Map<String, String>,
     val at: Instant,
+    /** Who did it: a user id or a guest session id. Empty for the system. */
+    val actorId: String? = null,
+    val actorKind: ActorKind? = null,
+    val assetId: String? = null,
 )
+
+/** The kind of person behind an action. A guest on a client link is a client. */
+enum class ActorKind { TEAM, CLIENT, SYSTEM }
 
 interface AuditLog {
     fun record(entry: AuditEntry)

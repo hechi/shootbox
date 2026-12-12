@@ -795,8 +795,13 @@ paths:
     post:
       tags: [Revisions]
       operationId: approveRevision
+      security:
+        - sessionCookie: []
+        - apiKey: []
+        - shareSession: []
       summary: Mark a revision as approved
-      description: Team members only. The revision must be ready (409 `revision.not_ready` otherwise). Repeating it changes nothing.
+      description: |
+        Team members approve any revision. A client on a share link approves a revision shown to them, if the `approvals` tool is on for the link and the shoot (403 `share.tool_disabled` otherwise). The revision must be ready (409 `revision.not_ready`). Repeating it changes nothing. The team sees who approved in the activity feed.
       parameters:
         - $ref: "#/components/parameters/AssetId"
         - name: revisionNumber
@@ -1363,10 +1368,58 @@ paths:
             text/event-stream:
               schema:
                 $ref: "#/components/schemas/Event"
+  /activity:
+    get:
+      tags: [Events]
+      operationId: listAllActivity
+      security:
+        - sessionCookie: []
+        - apiKey: []
+        - shareSession: []
+      summary: Activity of the whole organization, with what is unread
+      description: |
+        For team members: what happened in all shoots, newest first. Marks of one kind by one person within 10 minutes come as one entry with a `count`, for example "tagged 3 photos green". `read` is false for entries after the last `POST /activity/read` that were not made by the reader. `unread` counts those entries.
+        For a client on a share link: the news meant for them in their shoot. For now these are new revisions that the photographer chose to tell clients about.
+      parameters:
+        - name: actor
+          in: query
+          description: Team members only. Leave out for everyone.
+          schema:
+            type: string
+            enum: [me, team, clients]
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: A page of events.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventPage"
+  /activity/read:
+    post:
+      tags: [Events]
+      operationId: markActivityRead
+      security:
+        - sessionCookie: []
+        - apiKey: []
+        - shareSession: []
+      summary: Mark everything up to now as read
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "204":
+          description: Marked.
   /shoots/{shootId}/activity:
     get:
       tags: [Events]
       operationId: listActivity
+      security:
+        - sessionCookie: []
+        - apiKey: []
+        - shareSession: []
       summary: Activity feed
       parameters:
         - $ref: "#/components/parameters/ShootId"
@@ -1898,6 +1951,9 @@ components:
           type: boolean
         downloads:
           type: boolean
+        approvals:
+          type: boolean
+          description: Clients may approve a revision. On by default.
     ShootCreate:
       type: object
       required: [name, mode]
@@ -2600,6 +2656,17 @@ components:
           $ref: "#/components/schemas/Id"
         actor:
           type: string
+        shootName:
+          type: string
+        actorKind:
+          type: string
+          enum: [team, client, system]
+        count:
+          type: integer
+          minimum: 1
+          description: How many similar things this entry stands for.
+        read:
+          type: boolean
         message:
           type: string
           description: Message key with parameters in `data`, for i18n.
@@ -2618,6 +2685,9 @@ components:
             $ref: "#/components/schemas/Event"
         nextCursor:
           type: [string, "null"]
+        unread:
+          type: integer
+          description: Entries that are not read yet.
 
     DeliveryCreate:
       type: object

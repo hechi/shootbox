@@ -112,7 +112,16 @@ object AuditLogs : Table("audit_log") {
     val action = varchar("action", 60)
     val data = text("data")
     val at = long("at")
+    val actorId = varchar("actor_id", 36).nullable()
+    val actorKind = varchar("actor_kind", 10).nullable()
+    val assetId = varchar("asset_id", 36).nullable()
     override val primaryKey = PrimaryKey(id)
+}
+
+object ActivityReads : Table("activity_reads") {
+    val readerId = varchar("reader_id", 36)
+    val readAt = long("read_at")
+    override val primaryKey = PrimaryKey(readerId)
 }
 
 object ApiKeys : Table("api_keys") {

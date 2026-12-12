@@ -22,6 +22,8 @@ data class GuestPrincipal(
     val displayName: String,
     val role: ShareRole,
     val tools: ReviewTools,
+    /** When the session started. Guests only get news from after that. */
+    val since: java.time.Instant,
 )
 
 /** Who is asking: a signed-in user (session or API key) or a guest with a link. */
@@ -104,3 +106,24 @@ private fun guestAuthor(g: GuestPrincipal) =
     )
 
 fun staffAccess(p: Principal) = Access(p.user.orgId, p.actor, TEAM_ACTOR, null, userAuthor(p))
+
+/** An audit entry for something this actor did. It records who, so the activity feed can tell people apart. */
+fun Access.entry(
+    ids: IdGenerator,
+    shootId: ShootId,
+    assetId: AssetId?,
+    action: String,
+    data: Map<String, String>,
+    at: java.time.Instant,
+) = AuditEntry(
+    ids.newId(),
+    orgId,
+    shootId,
+    name,
+    action,
+    data,
+    at,
+    author.id,
+    if (author.isClient) ActorKind.CLIENT else ActorKind.TEAM,
+    assetId?.value,
+)

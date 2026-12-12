@@ -169,6 +169,9 @@ class ExposedAuditLog(
                 it[action] = entry.action
                 it[data] = JsonObject(entry.data.mapValues { (_, v) -> JsonPrimitive(v) }).toString()
                 it[at] = entry.at.ms()
+                it[actorId] = entry.actorId
+                it[actorKind] = entry.actorKind?.name?.lowercase()
+                it[assetId] = entry.assetId
             }
         }
     }
@@ -436,6 +439,7 @@ internal fun ReviewTools.toJson(): String =
             "annotations" to JsonPrimitive(annotations),
             "clientUploads" to JsonPrimitive(clientUploads),
             "downloads" to JsonPrimitive(downloads),
+            "approvals" to JsonPrimitive(approvals),
         ),
     ).toString()
 
@@ -457,5 +461,6 @@ internal fun toolsFromJson(text: String): ReviewTools {
         annotations = b("annotations", d.annotations),
         clientUploads = b("clientUploads", d.clientUploads),
         downloads = b("downloads", d.downloads),
+        approvals = b("approvals", d.approvals),
     )
 }

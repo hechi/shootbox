@@ -22,6 +22,8 @@ data class ReviewTools(
     val annotations: Boolean = true,
     val clientUploads: Boolean = false,
     val downloads: Boolean = false,
+    /** Clients may approve a revision. */
+    val approvals: Boolean = true,
 )
 
 /** A partial change to [ReviewTools]. Null means keep the current value. */
@@ -34,6 +36,7 @@ data class ReviewToolsPatch(
     val annotations: Boolean? = null,
     val clientUploads: Boolean? = null,
     val downloads: Boolean? = null,
+    val approvals: Boolean? = null,
 )
 
 fun ReviewTools.merge(patch: ReviewToolsPatch?): ReviewTools =
@@ -49,6 +52,7 @@ fun ReviewTools.merge(patch: ReviewToolsPatch?): ReviewTools =
             annotations = patch.annotations ?: annotations,
             clientUploads = patch.clientUploads ?: clientUploads,
             downloads = patch.downloads ?: downloads,
+            approvals = patch.approvals ?: approvals,
         )
     }
 
@@ -126,4 +130,5 @@ fun ReviewTools.limitedBy(other: ReviewTools) =
         annotations = annotations && other.annotations,
         clientUploads = clientUploads && other.clientUploads,
         downloads = downloads && other.downloads,
+        approvals = approvals && other.approvals,
     )

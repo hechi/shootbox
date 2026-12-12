@@ -120,6 +120,7 @@ class RevisionService(
     private val clock: Clock,
 ) {
     private val gate = AccessGate(assets, shoots)
+    private val seen = RevisionAccess(revisions)
 
     private fun now() = clock.instant().truncatedTo(ChronoUnit.MILLIS)
 
@@ -173,8 +174,17 @@ class RevisionService(
                 asset.shootId,
                 p.actor,
                 "revision.created",
-                mapOf("asset" to asset.filename, "revision" to number.toString()),
+                mapOf(
+                    "asset" to asset.filename,
+                    "revision" to number.toString(),
+                    // The client feed only shows new revisions that the photographer wants clients to hear about.
+                    "notify" to (revision.notifyClient && revision.visibleToClient).toString(),
+                    "label" to revision.label.orEmpty(),
+                ),
                 now(),
+                p.user.id.value,
+                ActorKind.TEAM,
+                asset.id.value,
             ),
         )
         return RevisionStarted(revision, upload)
@@ -267,28 +277,40 @@ class RevisionService(
         }
     }
 
-    /** Approving is for team members. It is safe to repeat. */
     fun approve(
         p: Principal,
         assetId: AssetId,
         number: Int,
+    ): RevisionDetail = approve(Actor.Staff(p), assetId, number)
+
+    /**
+     * Team members approve any revision. A guest approves a revision shown to them, if their link and the shoot allow
+     * approvals. It is safe to repeat.
+     */
+    fun approve(
+        actor: Actor,
+        assetId: AssetId,
+        number: Int,
     ): RevisionDetail {
-        if (!Policy.canManageShoots(p.user.role)) forbidden()
-        val (asset, _) = gate.asset(Actor.Staff(p), assetId)
-        val r = revisions.find(asset.id, number) ?: notFound("revision.not_found")
+        val (asset, access) = gate.asset(actor, assetId)
+        if (actor is Actor.Staff && !Policy.canManageShoots(actor.principal.user.role)) forbidden()
+        if (access.guest != null && !access.guest.tools.approvals) forbidden("share.tool_disabled")
+        val r = seen.resolve(asset, access, number)
         if (r.state != RevisionState.READY) conflict("revision.not_ready")
         var current = r
         if (!r.approved) {
-            current = r.copy(approved = true, approvedAt = now(), approvedBy = p.actor)
+            current = r.copy(approved = true, approvedAt = now(), approvedBy = access.name)
             revisions.update(current)
             audit.record(
-                AuditEntry(
-                    ids.newId(),
-                    p.user.orgId,
+                access.entry(
+                    ids,
                     asset.shootId,
-                    p.actor,
+                    asset.id,
                     "revision.approved",
-                    mapOf("asset" to asset.filename, "revision" to number.toString()),
+                    mapOf(
+                        "asset" to asset.filename,
+                        "revision" to number.toString(),
+                    ),
                     now(),
                 ),
             )

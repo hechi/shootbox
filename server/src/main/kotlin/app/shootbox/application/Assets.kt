@@ -456,6 +456,9 @@ class UploadService(
                     "filename" to asset.filename,
                 ),
                 now(),
+                p.user.id.value,
+                ActorKind.TEAM,
+                asset.id.value,
             ),
         )
         return done

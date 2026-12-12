@@ -54,13 +54,14 @@ data class ReviewToolsDto(
     val annotations: Boolean? = null,
     val clientUploads: Boolean? = null,
     val downloads: Boolean? = null,
+    val approvals: Boolean? = null,
 )
 
 fun ReviewToolsDto.toPatch() =
-    ReviewToolsPatch(stars, colorLabels, flags, likes, comments, annotations, clientUploads, downloads)
+    ReviewToolsPatch(stars, colorLabels, flags, likes, comments, annotations, clientUploads, downloads, approvals)
 
 fun ReviewTools.toDto() =
-    ReviewToolsDto(stars, colorLabels, flags, likes, comments, annotations, clientUploads, downloads)
+    ReviewToolsDto(stars, colorLabels, flags, likes, comments, annotations, clientUploads, downloads, approvals)
 
 @Serializable
 data class ShootStatsDto(

@@ -144,18 +144,7 @@ class ReviewService(
         access.guest?.let { requireTools(it.tools, change) }
         val result = write(access, asset, ReviewChangeRequest(asset.id, Long.MAX_VALUE, change), Resolution.REPORT)
         val done = result as Written.Done
-        if (done.changed) {
-            record(
-                access,
-                asset,
-                "review.changed",
-                mapOf(
-                    "version" to
-                        done.record.state.version
-                            .toString(),
-                ),
-            )
-        }
+        if (done.changed) record(access, asset, "review.changed", describe(change, done.record))
         return done.record
     }
 
@@ -292,17 +281,30 @@ class ReviewService(
         asset: Asset,
         action: String,
         data: Map<String, String>,
-    ) = audit.record(
-        AuditEntry(
-            ids.newId(),
-            access.orgId,
-            asset.shootId,
-            access.name,
-            action,
-            data + ("asset" to asset.filename),
-            now(),
-        ),
-    )
+    ) = audit.record(access.entry(ids, asset.shootId, asset.id, action, data + ("asset" to asset.filename), now()))
+
+    /**
+     * What the audit log keeps about a mark: the version and the fields that changed. `group` lets the activity feed
+     * merge many marks of the same kind, such as "tagged 3 photos green".
+     */
+    private fun describe(
+        change: ReviewChange,
+        record: ReviewRecord,
+    ): Map<String, String> {
+        val state = record.state
+        val fields = mutableListOf<String>()
+        val data = mutableMapOf("version" to state.version.toString())
+        if (change.stars != null) {
+            fields += "stars"
+            data["stars"] = state.stars.value.toString()
+        }
+        if (change.label is Optional.Set) fields += "label:${state.label?.name?.lowercase() ?: "none"}"
+        if (change.flag is Optional.Set) fields += "flag:${state.flag?.name?.lowercase() ?: "none"}"
+        if (change.liked != null) fields += "liked:${state.liked}"
+        data["fields"] = fields.joinToString(",")
+        data["group"] = fields.joinToString(",")
+        return data
+    }
 
     companion object {
         const val MAX_CHANGES = 1000

@@ -3,6 +3,7 @@ package app.shootbox.adapters.inbound.http
 
 import app.shootbox.adapters.outbound.media.CliMediaProcessor
 import app.shootbox.adapters.outbound.persistence.DbConfig
+import app.shootbox.adapters.outbound.persistence.ExposedActivityRepository
 import app.shootbox.adapters.outbound.persistence.ExposedAnnotationRepository
 import app.shootbox.adapters.outbound.persistence.ExposedApiKeyRepository
 import app.shootbox.adapters.outbound.persistence.ExposedAssetRepository
@@ -23,6 +24,7 @@ import app.shootbox.adapters.outbound.security.HmacUrlSigner
 import app.shootbox.adapters.outbound.security.InMemoryRateLimiter
 import app.shootbox.adapters.outbound.security.SecureIds
 import app.shootbox.adapters.outbound.storage.LocalStorage
+import app.shootbox.application.ActivityService
 import app.shootbox.application.AnnotationService
 import app.shootbox.application.ApiKeyService
 import app.shootbox.application.AssetService
@@ -96,6 +98,7 @@ class ApiHarness : AutoCloseable {
     private val annotationRepo = ExposedAnnotationRepository(persistence.db)
     val commentLimiter = InMemoryRateLimiter(max = 5, window = Duration.ofMinutes(10), clock = clock)
     private val revisionRepo = ExposedRevisionRepository(persistence.db)
+    private val activityRepo = ExposedActivityRepository(persistence.db)
     private val shareRepo = ExposedShareRepository(persistence.db)
     private val uploadRepo = ExposedUploadRepository(persistence.db)
     val filesDir = Files.createTempDirectory("shootbox-files")
@@ -193,6 +196,7 @@ class ApiHarness : AutoCloseable {
                     clock,
                     commentLimiter,
                 ),
+            activity = ActivityService(activityRepo, clock),
             revisions =
                 RevisionService(
                     revisionRepo,
@@ -262,6 +266,7 @@ class ApiHarness : AutoCloseable {
             deps.comments,
             deps.annotations,
             deps.revisions,
+            deps.activity,
             deps.shares,
             deps.guests,
             deps.storage,
