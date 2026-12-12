@@ -76,7 +76,9 @@ server: cd server && ./gradlew ktlintCheck detekt test
         cd server && ./gradlew run               # port 8080, data dir ./data
 cli:    cd cli && go vet ./... && go test -race ./...   # Go 1.22+, standard library only
         cli/e2e/run.sh                           # against a real server, build it first (installDist)
-web:    pnpm install && pnpm lint && pnpm test   # not scaffolded yet
+web:    cd web && pnpm install && pnpm lint && pnpm typecheck && pnpm format:check && pnpm test && pnpm build
+        cd web && pnpm e2e                       # Playwright against a real server, build both first
+        node web/scripts/shot.mjs URL OUT.png    # screenshot at 1440x900 for compare_design
 stack:  docker compose -f deploy/docker-compose.yml up   # not scaffolded yet
 ```
 

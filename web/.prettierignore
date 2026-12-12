@@ -1,0 +1,6 @@
+.next
+node_modules
+pnpm-lock.yaml
+src/api/schema.ts
+playwright-report
+test-results

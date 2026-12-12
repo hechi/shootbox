@@ -1,0 +1,95 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/*
+ * Design tokens. Components use these variables and never a color of their own, so a theme only changes the values.
+ * The dark theme is the first of four: light, light-gray (for proofing, with no color around the photos) and the
+ * maritime preset follow.
+ */
+:root,
+[data-theme="dark"] {
+  --bg: #0e0e10;
+  --surface: #1a1a1e;
+  --surface-active: #26262b;
+  --surface-strong: #2b2b31;
+  --track: #2e2e34;
+  --text: #f4f2ee;
+  --text-2: #d6d4d0;
+  --text-3: #b4b2ae;
+  --text-4: #8e8c88;
+  --accent: #ffd84d;
+  --on-accent: #111111;
+  --yes: #3fb950;
+  --maybe: #f2b600;
+  --no: #e5483b;
+  --info: #3b82f6;
+  --label-purple: #8b5cf6;
+  --badge-collaboration: #4a4220;
+  --badge-presentation: #1f3a26;
+  --badge-draft: #2e2e34;
+  --cover-empty-top: #2b2b31;
+  --cover-empty-bottom: #1a1a1e;
+
+  --radius: 12px;
+  --radius-card: 16px;
+  --radius-pill: 999px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 16px;
+  --space-4: 24px;
+  --space-5: 32px;
+  --font: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.2;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

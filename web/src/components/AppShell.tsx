@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import type { Translate } from "@/i18n";
+import type { ReactNode } from "react";
+import styles from "./AppShell.module.css";
+import { Sidebar, type NavKey, type StorageMeter } from "./Sidebar";
+
+/** The frame of every screen of the signed-in app: the sidebar and the page. */
+export function AppShell({
+  t,
+  active,
+  unread,
+  storage,
+  children,
+}: {
+  t: Translate;
+  active: NavKey;
+  unread?: number;
+  storage?: StorageMeter;
+  children: ReactNode;
+}) {
+  return (
+    <div className={styles.shell}>
+      <Sidebar t={t} active={active} unread={unread} storage={storage} />
+      <main className={styles.main}>{children}</main>
+    </div>
+  );
+}

@@ -1,0 +1,120 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.sidebar {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  width: 240px;
+  height: 100vh;
+  min-height: 560px;
+  padding: 28px 0 50px;
+  background: var(--surface);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 28px;
+  border-radius: var(--radius);
+}
+
+.mark {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--surface-strong);
+}
+
+.dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.word {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 27px;
+}
+
+.nav {
+  margin: 50px 0 0;
+  padding: 0 16px;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 44px;
+  padding: 0 12px 0 28px;
+  border-radius: var(--radius);
+  color: var(--text-3);
+  font-size: 15px;
+  line-height: 18px;
+}
+
+a.item:hover {
+  background: var(--surface-active);
+  color: var(--text);
+}
+
+.active {
+  background: var(--surface-active);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.unavailable {
+  cursor: default;
+}
+
+.badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--no);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 15px;
+}
+
+.storage {
+  margin-top: auto;
+  padding: 0 28px;
+}
+
+.storageLabel {
+  color: var(--text-4);
+  font-size: 13px;
+  line-height: 16px;
+}
+
+.meter {
+  width: 180px;
+  margin-top: 10px;
+  height: 8px;
+}
+
+.meterFill {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--accent);
+}
+
+.storageUsed {
+  margin-top: 10px;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 16px;
+}

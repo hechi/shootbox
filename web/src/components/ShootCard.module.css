@@ -1,0 +1,111 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.card {
+  display: block;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.cover {
+  position: relative;
+  height: 200px;
+  background: linear-gradient(var(--cover-empty-top), var(--cover-empty-bottom));
+}
+
+.image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.badge {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 14px;
+  border-radius: 13px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 15px;
+}
+
+.collaboration {
+  background: var(--badge-collaboration);
+}
+
+.presentation {
+  background: var(--badge-presentation);
+}
+
+.draft {
+  background: var(--badge-draft);
+}
+
+.live {
+  position: absolute;
+  top: 22px;
+  right: 16px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--yes);
+}
+
+.body {
+  padding: 16px 20px 18px;
+}
+
+.withProgress .body {
+  padding-bottom: 12px;
+}
+
+.name {
+  margin: 0;
+  overflow: hidden;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 22px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.client {
+  margin: 8px 0 0;
+  overflow: hidden;
+  color: var(--text-4);
+  font-size: 14px;
+  line-height: 17px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.line {
+  margin: 7px 0 0;
+  color: var(--text-3);
+  font-size: 13px;
+  line-height: 16px;
+}
+
+.activity {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+
+.progress {
+  height: 6px;
+  margin: 6px -4px 0 0;
+  border-radius: 3px;
+  background: var(--track);
+}
+
+.progressFill {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--accent);
+}
