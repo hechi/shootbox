@@ -739,7 +739,10 @@ export interface paths {
         /** Share links of a shoot */
         get: operations["listShareLinks"];
         put?: never;
-        /** Create a share link for clients or collaborators */
+        /**
+         * Create a share link for clients or collaborators
+         * @description The first link of a shoot that is still a draft moves it to `collaborating` (a collaboration) or `presenting` (a presentation).
+         */
         post: operations["createShareLink"];
         delete?: never;
         options?: never;
@@ -1582,6 +1585,14 @@ export interface components {
             shootId: components["schemas"]["Id"];
             shootName: string;
             studioName?: string;
+            clientName?: string;
+            /**
+             * Format: uuid
+             * @description The file the shoot shows as its cover, for the first screen of a presentation. Absent while the shoot has no file that is ready.
+             */
+            coverAssetId?: string;
+            /** @description The day of the shoot. Until a shoot has a date of its own this is the day it was made. */
+            shootDate?: components["schemas"]["Timestamp"];
             role: components["schemas"]["ShareRole"];
             permissions: components["schemas"]["ReviewTools"];
         };

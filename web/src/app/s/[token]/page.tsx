@@ -5,6 +5,7 @@ import type { AssetPage, ShareGuest, SharePublic } from "@/api/types";
 import { ClientGallery } from "@/components/client/ClientGallery";
 import { ClientHeader } from "@/components/client/ClientHeader";
 import { GuestJoin } from "@/components/client/GuestJoin";
+import { Presentation } from "@/components/presentation/Presentation";
 import { getT } from "@/i18n/server";
 import { assetQuery, parseGalleryQuery } from "@/lib/gallery";
 import type { Metadata } from "next";
@@ -56,6 +57,21 @@ export default async function SharePage({ params, searchParams }: Props) {
   const { filter } = parseGalleryQuery(await searchParams);
   const api = assetQuery({ filter, sort: "name" });
   const page = await guestGet<AssetPage>(`/shoots/${guest.shootId}/assets?${api}`);
+  if (info.mode === "presentation") {
+    return (
+      <Presentation
+        token={token}
+        shootId={guest.shootId}
+        studioName={guest.studioName}
+        shootName={guest.shootName}
+        clientName={guest.clientName}
+        shootDate={guest.shootDate}
+        coverAssetId={guest.coverAssetId}
+        page={page}
+        apiQuery={api}
+      />
+    );
+  }
   return (
     <>
       <ClientHeader

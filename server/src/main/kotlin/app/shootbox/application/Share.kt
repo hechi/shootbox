@@ -105,6 +105,9 @@ data class GuestInfo(
     val principal: GuestPrincipal,
     val shootName: String,
     val studioName: String?,
+    val clientName: String? = null,
+    val coverAssetId: String? = null,
+    val shootDate: Instant? = null,
 )
 
 data class GuestSessionResult(
@@ -337,7 +340,14 @@ class GuestService(
         val link = linkByToken(token, address)
         if (link.id != guest.shareId) unauthorized("share.session_invalid")
         val shoot = usable(link)
-        return GuestInfo(guest, shoot.name, studioNameOf(shoot.orgId))
+        return GuestInfo(
+            guest,
+            shoot.name,
+            studioNameOf(shoot.orgId),
+            shoot.clientName,
+            shoot.coverAssetId,
+            shoot.createdAt,
+        )
     }
 
     fun openSession(

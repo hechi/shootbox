@@ -615,3 +615,36 @@ export function videoFixture(now: Date) {
   ];
   return { assets, current: assets[2]!, comments, annotations, gradients };
 }
+
+/** The data of the reference screen 09: the wall of six photos under the cover of "Summer campaign". */
+export const presentationFixture = {
+  studioName: "Han Solo",
+  shootName: "Summer campaign",
+  clientName: "Tatooine Sports",
+  shootDate: "2026-06-12T10:00:00Z",
+  coverAssetId: "cover",
+  // widths 416, heights as on the screen
+  page: {
+    items: [340, 240, 240, 340, 300, 280].map((height, i): Asset => ({
+      id: `p${i + 1}`,
+      shootId: "summer",
+      kind: "photo",
+      filename: `IMG_04${String(i + 1).padStart(2, "0")}.jpg`,
+      state: "ready",
+      width: 416,
+      height,
+      createdAt: "2026-12-12T10:00:00Z",
+    })),
+    nextCursor: null,
+    counts: { all: 248 },
+  } satisfies AssetPage,
+  gradients: {
+    cover: ["#e5483b", "#6b1e1a"],
+    p1: ["#2a9d8f", "#264653"],
+    p2: ["#f4a261", "#c8553d"],
+    p3: ["#f7c6b8", "#d9776a"],
+    p4: ["#8ecae6", "#219ebc"],
+    p5: ["#b5838d", "#6d597a"],
+    p6: ["#e9c46a", "#f4a261"],
+  } as Record<string, [string, string]>,
+};

@@ -589,6 +589,15 @@ class ShareApiTest {
                 it.str("shootId") shouldBe w.shoot
                 it.str("shootName") shouldBe "Summer"
                 it.str("studioName") shouldBe "Rebel Photo"
+                // what the first screen of a presentation shows
+                it.str("coverAssetId") shouldBe w.ready
+                (it.str("shootDate") ?: "").shouldStartWith(
+                    java.time.LocalDate
+                        .now()
+                        .toString()
+                        .take(4),
+                )
+                it.str("clientName") shouldBe null
                 it.str("role") shouldBe "client"
                 it.str("permissions", "colorLabels") shouldBe "true"
             }

@@ -73,6 +73,21 @@ test("the photographer shares the gallery: link, tools, password and end date", 
   await page.reload();
   await page.goto("/");
   await expect(page.getByRole("link", { name: /E2E Gallery/ })).toContainText("Presentation");
+
+  // a presentation: the same link now opens the cover and the wall of photos
+  await visitor.goto(link);
+  await expect(visitor.getByRole("heading", { level: 1, name: "E2E Gallery" })).toBeVisible();
+  await expect(visitor.getByText("Naboo Couture", { exact: true })).toBeVisible();
+  await expect(visitor.getByText("3 photos")).toBeVisible();
+  await expect(visitor.getByRole("link", { name: "View gallery" })).toHaveAttribute(
+    "href",
+    "#photos",
+  );
+  const wall = visitor.getByRole("main", { name: "Photos" });
+  await expect(wall.getByRole("link")).toHaveCount(3);
+  await expect(visitor.locator("header img").first()).toHaveJSProperty("complete", true);
+  await wall.getByRole("link", { name: "IMG_0402.jpg" }).click();
+  await expect(visitor.getByRole("heading", { level: 1 })).toHaveText(/IMG_0402\.jpg/);
   await client.close();
   await visitor.close();
 });

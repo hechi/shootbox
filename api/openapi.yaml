@@ -2848,6 +2848,15 @@ components:
           type: string
         studioName:
           type: string
+        clientName:
+          type: string
+        coverAssetId:
+          description: The file the shoot shows as its cover, for the first screen of a presentation. Absent while the shoot has no file that is ready.
+          type: string
+          format: uuid
+        shootDate:
+          description: The day of the shoot. Until a shoot has a date of its own this is the day it was made.
+          $ref: "#/components/schemas/Timestamp"
         role:
           $ref: "#/components/schemas/ShareRole"
         permissions:
