@@ -327,7 +327,11 @@ export interface paths {
         delete: operations["deleteAsset"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change a setting of a file
+         * @description Team members only. `earlierVersionsVisible` false keeps the earlier versions to the team: clients then see only the newest version shown to them, with the comments and drawings on it. Their own comments on earlier versions stay, but out of their sight. True (the default) shows them all the versions that are shown to clients.
+         */
+        patch: operations["updateAsset"];
         trace?: never;
     };
     "/assets/{assetId}/renditions": {
@@ -420,7 +424,7 @@ export interface paths {
         };
         /**
          * Revision history
-         * @description Newest first. Guests get the revisions that are finished and shown to clients. `status` follows the comments: `approved`, else `changes-requested` while a client comment on that revision is open, else `awaiting-approval`.
+         * @description Newest first. Guests get the revisions that are finished and shown to clients. When the file's `earlierVersionsVisible` is false, only the newest of those. `status` follows the comments: `approved`, else `changes-requested` while a client comment on that revision is open, else `awaiting-approval`.
          */
         get: operations["listRevisions"];
         put?: never;
@@ -1313,6 +1317,8 @@ export interface components {
             colorProfile?: string;
             capturedAt?: components["schemas"]["Timestamp"];
             currentRevision?: number;
+            /** @description Clients see the earlier versions of this file. False shows them only the newest version shown to clients. */
+            earlierVersionsVisible?: boolean;
             review?: components["schemas"]["ReviewSummary"];
             createdAt: components["schemas"]["Timestamp"];
         };
@@ -2357,6 +2363,35 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    updateAsset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assetId: components["parameters"]["AssetId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    earlierVersionsVisible: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Asset"];
+                };
             };
             "4XX": components["responses"]["Error"];
         };

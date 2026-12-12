@@ -651,6 +651,34 @@ class AssetService(
         return AssetView(visible, reviews.find(asset.id, access.reviewActor), count, rollup)
     }
 
+    /** Whether clients see the earlier versions of the file, or only the newest one shown to them. */
+    fun setEarlierVersionsVisible(
+        p: Principal,
+        id: AssetId,
+        visible: Boolean,
+    ): AssetView {
+        if (!Policy.canManageShoots(p.user.role)) forbidden()
+        val a = get(p, id)
+        if (a.earlierVersionsVisible != visible) {
+            assets.update(a.copy(earlierVersionsVisible = visible))
+            audit.record(
+                AuditEntry(
+                    ids.newId(),
+                    p.user.orgId,
+                    a.shootId,
+                    p.actor,
+                    "asset.updated",
+                    mapOf("filename" to a.filename, "earlierVersionsVisible" to visible.toString()),
+                    now(),
+                    p.user.id.value,
+                    ActorKind.TEAM,
+                    a.id.value,
+                ),
+            )
+        }
+        return view(p, id)
+    }
+
     fun delete(
         p: Principal,
         id: AssetId,

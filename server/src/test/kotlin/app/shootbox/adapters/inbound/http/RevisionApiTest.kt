@@ -654,4 +654,74 @@ class RevisionApiTest {
                 )
             parse(call(get, "/shoots/${w.shoot}/assets", cookie = w.t).bodyAsText()).items().size shouldBe 1
         }
+
+    @Test
+    fun `the photographer can keep the earlier versions of a file to the team`() =
+        apiTest {
+            val w = world()
+            val guest = join(w, "Leia O.")
+            val onV1 =
+                parse(call(post, "/assets/${w.asset}/comments", """{"body":"Crop it"}""", headers = guest).bodyAsText())
+                    .str("id")!!
+            addRevision(w.t, w.asset, TestFiles.jpeg(800, 500))
+            revisions(w, guest).map { it.str("number") } shouldBe listOf("2", "1")
+            asset(w).str("earlierVersionsVisible") shouldBe "true"
+
+            val r = call(patch, "/assets/${w.asset}", """{"earlierVersionsVisible":false}""", cookie = w.t)
+            r.status.value shouldBe 200
+            conforms("/assets/{assetId}", "patch", r, "Asset")
+            parse(r.bodyAsText()).str("earlierVersionsVisible") shouldBe "false"
+            // the guest now sees only the newest version and what was said on it
+            revisions(w, guest).map { it.str("number") } shouldBe listOf("2")
+            parse(call(get, "/assets/${w.asset}/changelog", headers = guest).bodyAsText()).items().map {
+                it.str("revision")
+            } shouldBe listOf("2")
+            call(get, "/assets/${w.asset}/renditions?revision=1", headers = guest).status.value shouldBe 404
+            parse(
+                call(get, "/assets/${w.asset}/comments", headers = guest).bodyAsText(),
+            ).items().map { it.str("id") } shouldBe
+                emptyList()
+            call(post, "/assets/${w.asset}/revisions/1/approve", headers = guest).status.value shouldBe 404
+            asset(w, guest).str("currentRevision") shouldBe "2"
+            // the team still has everything
+            revisions(w).map { it.str("number") } shouldBe listOf("2", "1")
+            parse(
+                call(get, "/assets/${w.asset}/comments", cookie = w.t).bodyAsText(),
+            ).items().map { it.str("id") } shouldBe
+                listOf(onV1)
+
+            call(patch, "/assets/${w.asset}", """{"earlierVersionsVisible":true}""", cookie = w.t)
+            revisions(w, guest).map { it.str("number") } shouldBe listOf("2", "1")
+
+            // only the team changes it, with a true or false
+            call(
+                patch,
+                "/assets/${w.asset}",
+                """{"earlierVersionsVisible":false}""",
+                headers = guest,
+            ).status.value shouldBe
+                401
+            call(
+                patch,
+                "/assets/${w.asset}",
+                """{"earlierVersionsVisible":false}""",
+                cookie = token("leia"),
+            ).status.value shouldBe
+                403
+            call(
+                patch,
+                "/assets/${w.asset}",
+                """{"earlierVersionsVisible":false}""",
+                cookie = token("lando"),
+            ).status.value shouldBe
+                404
+            call(patch, "/assets/${w.asset}", """{"earlierVersionsVisible":"no"}""", cookie = w.t).let {
+                it.status.value shouldBe 422
+                parse(it.bodyAsText())
+                    .field("errors")
+                    .jsonArray
+                    .single()
+                    .str("field") shouldBe "earlierVersionsVisible"
+            }
+        }
 }

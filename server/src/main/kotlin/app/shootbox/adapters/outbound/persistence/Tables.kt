@@ -66,6 +66,7 @@ object Assets : Table("assets") {
     val sha256 = varchar("sha256", 64).nullable()
     val createdBy = varchar("created_by", 100).nullable()
     val createdAt = long("created_at")
+    val earlierVersionsVisible = bool("earlier_versions_visible").default(true)
     override val primaryKey = PrimaryKey(id)
 }
 

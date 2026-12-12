@@ -95,7 +95,7 @@ Server AGPL-3.0. CLI and SDKs MIT. Add CONTRIBUTING.md, CODE_OF_CONDUCT.md, issu
 
 ## 7. Open questions
 
-- Screen 13 has a switch "Let client see earlier versions". On 2026-12-11 we decided that clients can see and pick earlier versions with no extra switch, and that a single version can be hidden with `visibleToClient: false`. The switch is shown, on and not usable for now. Should it work, and if so as what: hide all earlier versions from clients when the new one is uploaded, or a setting of the file?
+None open. Answered 2026-12-12, see decisions log.
 
 ## 8. Decisions log
 
@@ -206,6 +206,8 @@ Server AGPL-3.0. CLI and SDKs MIT. Add CONTRIBUTING.md, CODE_OF_CONDUCT.md, issu
 - 2026-12-12: The light-gray proofing theme is the lightbox of screen 14: neutral gray canvas whose brightness is kept in the browser, the ICC profile of the file, no pen. Which theme a gallery uses is set on the Appearance screen (16), which is not built yet, so real pages use dark for now; `/design/proofing` shows the theme.
 
 - 2026-12-12: Version history (screen 13) at `/shoots/{id}/a/{assetId}/versions`, reached from the photographer's lightbox ("Versions" next to Download, which the screens do not show). The original is compared with the chosen version (the newest at first) with a slider, side by side or alone; a click on a version card chooses it. The history lists, newest first, each version with its note, the comments it answers and the client's requests on it (team replies stay in the lightbox). Status pills: the newest version is approved, awaiting approval or has changes requested; an earlier one shows "Resolved in Vn", but a request answered by a newest version that is not approved yet still shows as "Changes requested". A new version is dropped or chosen, then uploaded in parts with the note; it answers the open client comments on the newest version. Version labels (such as "Retouched") are not asked for, as the screen has no field for them; such versions are named "V4".
+
+- 2026-12-12: "Let client see earlier versions" (screen 13) is a setting of each file, `earlierVersionsVisible` (migration V11, default on), changed with `PATCH /assets/{id}`. Off: clients see only the newest version shown to them, with the comments and drawings on it; renditions of earlier versions answer 404 for them. Their own comments on earlier versions are kept but out of their sight. This narrows the 2026-12-11 decision, which had no switch.
 
 ## 9. Next steps
 

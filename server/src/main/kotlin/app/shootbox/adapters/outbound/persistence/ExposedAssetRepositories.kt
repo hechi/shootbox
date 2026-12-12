@@ -80,6 +80,7 @@ class ExposedAssetRepository(
                 it[sha256] = asset.sha256
                 it[createdBy] = asset.createdBy
                 it[createdAt] = asset.createdAt.toEpochMilli()
+                it[earlierVersionsVisible] = asset.earlierVersionsVisible
             }
         }
     }
@@ -352,6 +353,7 @@ class ExposedAssetRepository(
                 it[currentRevision] = asset.currentRevision
                 it[originalKey] = asset.originalKey
                 it[sha256] = asset.sha256
+                it[earlierVersionsVisible] = asset.earlierVersionsVisible
             }
         }
     }
@@ -415,6 +417,7 @@ class ExposedAssetRepository(
             sha256 = this[Assets.sha256],
             createdBy = this[Assets.createdBy],
             createdAt = this[Assets.createdAt].toInstant(),
+            earlierVersionsVisible = this[Assets.earlierVersionsVisible],
         )
 }
 

@@ -221,7 +221,7 @@ export const en = {
   "versions.note": "What changed? (shown to the client)",
   "versions.notify": "Notify client about new version",
   "versions.earlier": "Let client see earlier versions",
-  "versions.earlierLater": "Not available yet",
+  "versions.settingFailed": "The setting was not saved. Try again.",
   "versions.open": "Versions",
   "versions.pin": "Mark {number}",
 

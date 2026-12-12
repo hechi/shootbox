@@ -68,6 +68,22 @@ export function VersionHistory({
   const [notify, setNotify] = useState(true);
   const [stage, setStage] = useState<Stage>({ kind: "idle" });
   const [dragging, setDragging] = useState(false);
+  const [earlier, setEarlier] = useState(asset.earlierVersionsVisible !== false);
+  const [settingError, setSettingError] = useState<string | null>(null);
+
+  const changeEarlier = async (visible: boolean) => {
+    setEarlier(visible);
+    setSettingError(null);
+    const res = await fetch(`/v1/assets/${asset.id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ earlierVersionsVisible: visible }),
+    }).catch(() => null);
+    if (!res?.ok) {
+      setEarlier(!visible);
+      setSettingError(t("versions.settingFailed"));
+    }
+  };
   const fileInput = useRef<HTMLInputElement>(null);
   const noteInput = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -525,17 +541,21 @@ export function VersionHistory({
               onChange={(e) => setNotify(e.currentTarget.checked)}
             />
           </label>
-          <label className={styles.toggleRow} title={t("versions.earlierLater")}>
+          <label className={styles.toggleRow}>
             <span>{t("versions.earlier")}</span>
             <input
               type="checkbox"
               role="switch"
               className={styles.toggle}
-              checked
-              readOnly
-              aria-disabled="true"
+              checked={earlier}
+              onChange={(e) => changeEarlier(e.currentTarget.checked)}
             />
           </label>
+          {settingError ? (
+            <p className={styles.settingError} role="alert">
+              {settingError}
+            </p>
+          ) : null}
         </aside>
       </div>
     </div>

@@ -481,6 +481,7 @@ class RepositoryTest {
                     width = 10,
                     colorProfile = null,
                     capturedAt = null,
+                    earlierVersionsVisible = false,
                 )
             assets.update(changed)
             assets.find(s.id, a.id) shouldBe changed

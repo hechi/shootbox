@@ -604,6 +604,8 @@
   transform: translateX(20px);
 }
 
-.toggle[aria-disabled="true"] {
-  cursor: not-allowed;
+.settingError {
+  margin: 8px 0 0;
+  color: var(--no);
+  font-size: 13px;
 }

@@ -129,4 +129,27 @@ describe("VersionHistory", () => {
     );
     expect(refresh).toHaveBeenCalled();
   });
+
+  it("keeps the earlier versions to the team when the switch is off, and takes it back if that fails", async () => {
+    const f = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", f);
+    show();
+    const toggle = screen.getByRole("switch", {
+      name: "Let client see earlier versions",
+    }) as HTMLInputElement;
+    expect(toggle.checked).toBe(true);
+    await act(async () => fireEvent.click(toggle));
+    expect(f).toHaveBeenCalledWith(
+      "/v1/assets/v6",
+      expect.objectContaining({ method: "PATCH", body: '{"earlierVersionsVisible":false}' }),
+    );
+    expect(toggle.checked).toBe(false);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}", { status: 500 })),
+    );
+    await act(async () => fireEvent.click(toggle));
+    expect(toggle.checked).toBe(false);
+    expect(screen.getByRole("alert").textContent).toBe("The setting was not saved. Try again.");
+  });
 });

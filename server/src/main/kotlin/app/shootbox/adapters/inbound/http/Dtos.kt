@@ -289,6 +289,7 @@ data class AssetDto(
     val currentRevision: Int,
     val review: ReviewSummaryDto? = null,
     val createdAt: String,
+    val earlierVersionsVisible: Boolean = true,
 )
 
 @Serializable
@@ -392,6 +393,7 @@ fun Asset.toDto() =
         capturedAt = capturedAt?.toString(),
         currentRevision = currentRevision,
         createdAt = createdAt.toString(),
+        earlierVersionsVisible = earlierVersionsVisible,
     )
 
 @Serializable

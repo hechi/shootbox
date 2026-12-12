@@ -60,20 +60,29 @@ class RevisionAccess(
     ): Revision {
         if (requested == null) return current(asset, access) ?: notFound("revision.not_found")
         val r = revisions.find(asset.id, requested) ?: notFound("revision.not_found")
-        if (access.guest != null && !seenByGuests(r)) notFound("revision.not_found")
+        if (access.guest != null && r.number !in visibleNumbers(asset)) notFound("revision.not_found")
         return r
     }
 
     /** The numbers of revisions guests may see, for filtering comments and annotations. */
-    fun visibleNumbers(assetId: AssetId): Set<Int> =
-        revisions
-            .listForAsset(assetId)
-            .filter(::seenByGuests)
-            .map { it.number }
-            .toSet()
+    fun visibleNumbers(asset: Asset): Set<Int> =
+        forGuests(asset, revisions.listForAsset(asset.id)).map { it.number }.toSet()
 
     companion object {
         fun seenByGuests(r: Revision) = r.visibleToClient && r.state == RevisionState.READY
+
+        /**
+         * The revisions guests see: finished and shown to clients, and of those only the newest one when the
+         * photographer keeps the earlier versions to the team.
+         */
+        fun forGuests(
+            asset: Asset,
+            all: List<Revision>,
+        ): List<Revision> {
+            val shown = all.filter(::seenByGuests)
+            if (asset.earlierVersionsVisible) return shown
+            return listOfNotNull(shown.maxByOrNull { it.number })
+        }
     }
 }
 
@@ -131,9 +140,8 @@ class RevisionService(
     ): List<RevisionDetail> {
         val (asset, access) = gate.asset(actor, assetId)
         val talk = comments.listForAsset(asset.id).groupBy { it.revision }
-        return revisions
-            .listForAsset(asset.id)
-            .filter { access.guest == null || RevisionAccess.seenByGuests(it) }
+        val all = revisions.listForAsset(asset.id)
+        return (if (access.guest == null) all else RevisionAccess.forGuests(asset, all))
             .map { detail(it, talk[it.number].orEmpty()) }
             .sortedByDescending { it.revision.number }
     }
@@ -349,7 +357,8 @@ class RevisionService(
         assetId: AssetId,
     ): List<ChangelogItem> {
         val (asset, access) = gate.asset(actor, assetId)
-        val all = revisions.listForAsset(asset.id).filter { access.guest == null || RevisionAccess.seenByGuests(it) }
+        val every = revisions.listForAsset(asset.id)
+        val all = if (access.guest == null) every else RevisionAccess.forGuests(asset, every)
         val items =
             all.flatMap { r ->
                 val created =

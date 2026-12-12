@@ -48,4 +48,14 @@ test("the photographer uploads a new version that answers the client's comment",
   await divider.focus();
   await page.keyboard.press("End");
   await expect(divider).toHaveAttribute("aria-valuenow", "100");
+
+  // the earlier versions can be kept to the team, and the setting stays
+  const earlier = page.getByRole("switch", { name: "Let client see earlier versions" });
+  await expect(earlier).toBeChecked();
+  await earlier.click();
+  await expect(earlier).not.toBeChecked();
+  await page.reload();
+  await expect(
+    page.getByRole("switch", { name: "Let client see earlier versions" }),
+  ).not.toBeChecked();
 });

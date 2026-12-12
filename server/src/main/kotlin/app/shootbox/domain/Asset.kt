@@ -30,6 +30,8 @@ data class Asset(
     val sha256: String? = null,
     val createdBy: String? = null,
     val createdAt: Instant,
+    /** Clients see the earlier versions too. Off: only the newest version shown to them. */
+    val earlierVersionsVisible: Boolean = true,
 )
 
 /** What a file really is, decided from its bytes. */

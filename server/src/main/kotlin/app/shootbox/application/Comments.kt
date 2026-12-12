@@ -122,7 +122,7 @@ class CommentService(
         requireTool(access)
         val all = comments.listForAsset(asset.id)
         if (access.guest == null) return all
-        val shown = seen.visibleNumbers(asset.id)
+        val shown = seen.visibleNumbers(asset)
         return all.filter { it.revision in shown }
     }
 
@@ -214,7 +214,7 @@ class CommentService(
                 if (e.kind == FailureKind.NOT_FOUND) notFound("comment.not_found") else throw e
             }
         requireTool(access)
-        if (access.guest != null && comment.revision !in seen.visibleNumbers(asset.id)) notFound("comment.not_found")
+        if (access.guest != null && comment.revision !in seen.visibleNumbers(asset)) notFound("comment.not_found")
         return Triple(comment, asset, access)
     }
 
@@ -252,7 +252,7 @@ class AnnotationService(
         requireTool(access)
         val all = annotations.listForAsset(asset.id)
         if (access.guest == null) return all
-        val shown = seen.visibleNumbers(asset.id)
+        val shown = seen.visibleNumbers(asset)
         return all.filter { it.revision in shown }
     }
 
@@ -296,7 +296,7 @@ class AnnotationService(
                 if (e.kind == FailureKind.NOT_FOUND) notFound("annotation.not_found") else throw e
             }
         requireTool(access)
-        if (access.guest != null && a.revision !in seen.visibleNumbers(asset.id)) notFound("annotation.not_found")
+        if (access.guest != null && a.revision !in seen.visibleNumbers(asset)) notFound("annotation.not_found")
         if (!isAuthor(a.author, access) && actor !is Actor.Staff) forbidden("annotation.not_author")
         annotations.delete(a.id)
         record(access, asset, "annotation.deleted")

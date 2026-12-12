@@ -24,8 +24,12 @@ import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
+import io.ktor.server.routing.patch
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import java.util.Base64
 import java.util.UUID
 
@@ -131,6 +135,15 @@ private fun Route.assetItemRoutes(
     get("/assets/{assetId}") {
         val p = authn.actor(call)
         call.respond(assets.view(p, AssetId(uuidOr404(call.parameters["assetId"], "asset.not_found"))).toDto())
+    }
+    patch("/assets/{assetId}") {
+        val p = authn.principal(call)
+        val id = AssetId(uuidOr404(call.parameters["assetId"], "asset.not_found"))
+        val body = call.receive<JsonObject>()
+        val visible =
+            (body["earlierVersionsVisible"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
+                ?: throw ValidationException(listOf(FieldError("earlierVersionsVisible", "request.boolean_required")))
+        call.respond(assets.setEarlierVersionsVisible(p, id, visible).toDto())
     }
     delete("/assets/{assetId}") {
         val p = authn.principal(call)
