@@ -169,6 +169,11 @@ class ShareService(
                 createdBy = p.user.id.value,
             )
         shares.create(link)
+        // the first link takes a shoot out of draft: it is shared now
+        if (shoot.status == ShootStatus.DRAFT) {
+            val shared = if (shoot.mode == ShootMode.PRESENTATION) ShootStatus.PRESENTING else ShootStatus.COLLABORATING
+            shoots.update(shoot.copy(status = shared, updatedAt = now()))
+        }
         record(p, link, "share.created", mapOf("role" to link.role.name.lowercase()))
         return link
     }

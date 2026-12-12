@@ -1382,6 +1382,7 @@ paths:
       tags: [Shares]
       operationId: createShareLink
       summary: Create a share link for clients or collaborators
+      description: The first link of a shoot that is still a draft moves it to `collaborating` (a collaboration) or `presenting` (a presentation).
       requestBody:
         required: true
         content:

@@ -631,4 +631,26 @@ class ShareApiTest {
             repeat(5) { call(post, "/shoots/${w.shoot}/selection:send", headers = g).status.value shouldBe 200 }
             call(post, "/shoots/${w.shoot}/selection:send", headers = g).status.value shouldBe 429
         }
+
+    @Test
+    fun `the first link takes a draft shoot out of draft, by its mode`() =
+        apiTest {
+            val t = token("han")
+
+            suspend fun status(id: String) = parse(call(get, "/shoots/$id", cookie = t).bodyAsText()).str("status")
+            val collab = newShoot(t, "Collab")
+            val pres =
+                parse(
+                    call(post, "/shoots", """{"name":"Pres","mode":"presentation"}""", cookie = t).bodyAsText(),
+                ).str("id")!!
+            status(collab) shouldBe "draft"
+            call(post, "/shoots/$collab/shares", """{"role":"client"}""", cookie = t).status.value shouldBe 201
+            call(post, "/shoots/$pres/shares", """{"role":"client"}""", cookie = t).status.value shouldBe 201
+            status(collab) shouldBe "collaborating"
+            status(pres) shouldBe "presenting"
+            // a shoot that is delivered stays delivered
+            call(patch, "/shoots/$pres", """{"status":"delivered"}""", cookie = t).status.value shouldBe 200
+            call(post, "/shoots/$pres/shares", """{"role":"client"}""", cookie = t).status.value shouldBe 201
+            status(pres) shouldBe "delivered"
+        }
 }
