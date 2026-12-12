@@ -48,6 +48,7 @@ export default async function StaffLightbox({ params, searchParams }: Props) {
         closeHref={`/shoots/${shootId}${search}`}
         tools={{}}
         canDownload
+        versionsHref={`/shoots/${shootId}/a/${assetId}/versions`}
       />
       <LiveRefresh shootId={shootId} />
     </>

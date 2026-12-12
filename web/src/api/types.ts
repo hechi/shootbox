@@ -22,3 +22,5 @@ export type Comment = Schemas["Comment"];
 export type Annotation = Schemas["Annotation"];
 export type Shape = Schemas["Shape"];
 export type ReviewState = Schemas["ReviewState"];
+export type Revision = Schemas["Revision"];
+export type Upload = Schemas["Upload"];

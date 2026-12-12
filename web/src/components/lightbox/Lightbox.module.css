@@ -48,8 +48,13 @@
   margin-left: 12px;
 }
 
-.download {
+.actions {
+  display: flex;
   justify-self: end;
+  gap: 24px;
+}
+
+.download {
   color: #9a98a0;
   font-size: 14px;
   line-height: 17px;
@@ -457,9 +462,12 @@ section:has(.flags) .section {
   justify-self: center;
 }
 
-.proof .download {
+.proof .actions {
   position: absolute;
   right: 118px;
+}
+
+.proof .download {
   color: #444;
   font-size: 15px;
   line-height: 18px;

@@ -68,6 +68,7 @@ export function Lightbox({
   closeHref,
   tools,
   canDownload,
+  versionsHref,
   gradients,
   initialPen = false,
 }: {
@@ -86,6 +87,8 @@ export function Lightbox({
   closeHref: string;
   tools: ReviewTools;
   canDownload: boolean;
+  /** The photographer's way to the versions of the file (screen 13). */
+  versionsHref?: string;
   /** Fixed pictures for design checks, by asset id. */
   gradients?: Record<string, [string, string]>;
   /** Start with the pen on, for design checks. */
@@ -254,13 +257,18 @@ export function Lightbox({
             {t("lightbox.position", { index: index + 1, total })}
           </span>
         </h1>
-        {canDownload ? (
-          <a href={`${api}/assets/${asset.id}/download`} className={styles.download}>
-            {t("lightbox.download")}
-          </a>
-        ) : (
-          <span />
-        )}
+        <span className={styles.actions}>
+          {versionsHref ? (
+            <Link href={versionsHref} className={styles.download}>
+              {t("versions.open")}
+            </Link>
+          ) : null}
+          {canDownload ? (
+            <a href={`${api}/assets/${asset.id}/download`} className={styles.download}>
+              {t("lightbox.download")}
+            </a>
+          ) : null}
+        </span>
       </header>
 
       <div className={styles.stage}>

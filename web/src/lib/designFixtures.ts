@@ -1,5 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { ActivityEvent, Annotation, Asset, AssetPage, ColorLabel, Comment } from "@/api/types";
+import type {
+  ActivityEvent,
+  Annotation,
+  Asset,
+  AssetPage,
+  ColorLabel,
+  Comment,
+  Revision,
+} from "@/api/types";
 import type { CardShoot } from "./shootCard";
 
 /**
@@ -284,3 +292,105 @@ export function lightboxFixture(now: Date) {
     gradients: Object.fromEntries(galleryGradients.slice(0, 8).map((g, i) => [`l${i + 1}`, g])),
   };
 }
+
+/** The data of the reference screen 13: three versions of IMG_0406.jpg and the comments on them. */
+export const versionsFixture = {
+  shoot: { id: "summer", name: "Summer campaign" },
+  asset: {
+    id: "v6",
+    shootId: "summer",
+    kind: "photo",
+    filename: "IMG_0406.jpg",
+    state: "ready",
+    width: 900,
+    height: 560,
+    createdAt: "2026-12-01T10:00:00Z",
+  } satisfies Asset,
+  revisions: [
+    {
+      number: 3,
+      label: "Retouched",
+      note: "Skin tone softened as requested. Sky left unchanged.",
+      state: "ready",
+      status: "awaiting-approval",
+      approved: false,
+      createdBy: "Han Solo",
+      createdAt: "2026-12-10T10:00:00Z",
+      resolvesCommentIds: ["k2"],
+    },
+    {
+      number: 2,
+      label: "Cropped tighter",
+      state: "ready",
+      status: "awaiting-approval",
+      approved: false,
+      createdBy: "Han Solo",
+      createdAt: "2026-12-05T10:00:00Z",
+      resolvesCommentIds: ["k1"],
+    },
+    {
+      number: 1,
+      label: "Original",
+      state: "ready",
+      status: "awaiting-approval",
+      approved: false,
+      createdBy: "Han Solo",
+      createdAt: "2026-12-01T10:00:00Z",
+    },
+  ] satisfies Revision[],
+  comments: [
+    {
+      id: "k1",
+      assetId: "v6",
+      revision: 1,
+      author: "Leia O.",
+      authorIsClient: true,
+      body: "Can we crop tighter on the left?",
+      resolved: true,
+      resolvedInRevision: 2,
+      createdAt: "2026-12-03T10:00:00Z",
+    },
+    {
+      id: "k0",
+      assetId: "v6",
+      revision: 1,
+      author: "Han Solo",
+      authorIsClient: false,
+      body: "Will do.",
+      createdAt: "2026-12-03T11:00:00Z",
+    },
+    {
+      id: "k2",
+      assetId: "v6",
+      revision: 2,
+      author: "Leia O.",
+      authorIsClient: true,
+      body: "Skin tone is slightly too warm. Rest is great.",
+      resolved: true,
+      resolvedInRevision: 3,
+      createdAt: "2026-12-06T10:00:00Z",
+    },
+  ] satisfies Comment[],
+  annotations: [
+    {
+      id: "p1",
+      assetId: "v6",
+      revision: 1,
+      author: "Leia O.",
+      createdAt: "2026-12-03T10:00:00Z",
+      shape: {
+        type: "ellipse",
+        color: "#e5483b",
+        points: [
+          [150 / 900, 156 / 560],
+          [270 / 900, 246 / 560],
+        ],
+      },
+    },
+  ] satisfies Annotation[],
+  gradients: {
+    1: ["#8ECAE6", "#219EBC"],
+    2: ["#9AD3EA", "#1E8FAE"],
+    3: ["#B7E4F5", "#12708E"],
+  } as Record<number, [string, string]>,
+};

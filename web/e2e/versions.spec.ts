@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { expect, test } from "@playwright/test";
+import path from "node:path";
+import { env, signIn } from "./login";
+
+const fixture = path.resolve(import.meta.dirname, "../../cli/e2e/fixtures/IMG_0401.jpg");
+
+test("the photographer uploads a new version that answers the client's comment", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await signIn(page);
+  // IMG_0403 of the client shoot has Chewie's comment from the lightbox test
+  await page.goto(`/shoots/${env("SHOOTBOX_E2E_CLIENT")}`);
+  await page.getByRole("list", { name: "Files" }).getByRole("button").nth(2).dblclick();
+  await page.getByRole("link", { name: "Versions" }).click();
+  await expect(page.getByRole("heading", { name: "IMG_0403.jpg", level: 1 })).toBeVisible();
+  await expect(page.getByText("V1 latest")).toBeVisible();
+  await expect(page.getByText(/Showing\s+V1/)).toBeVisible();
+
+  await page.getByLabel("Choose the edited file").setInputFiles(fixture);
+  await expect(page.getByText("IMG_0401.jpg is ready to upload")).toBeVisible();
+  await page
+    .getByRole("textbox", { name: "What changed? (shown to the client)" })
+    .fill("Brighter, as asked.");
+  await page.getByRole("button", { name: "Upload V2" }).click();
+
+  // the server makes the renditions, then the page shows the new version
+  await expect(page.getByText("V2 latest")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/Comparing\s+V1\s+with\s+V2/)).toBeVisible();
+  const v2 = page.getByRole("region", { name: "V2" });
+  await expect(v2.getByText("Awaiting approval")).toBeVisible();
+  await expect(v2.getByText("Brighter, as asked.")).toBeVisible();
+  await expect(v2.getByText("✓ Addresses Chewie's comment on V1")).toBeVisible();
+  const v1 = page.getByRole("region", { name: "V1" });
+  await expect(v1.getByText("Changes requested")).toBeVisible();
+  await expect(v1.getByText("This one for the poster.")).toBeVisible();
+  await expect
+    .poll(() =>
+      page
+        .getByRole("img", { name: "V2" })
+        .evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth),
+    )
+    .toBeGreaterThan(0);
+
+  // the slider moves with the keys
+  const divider = page.getByRole("slider", { name: "Divider between the versions" });
+  await divider.focus();
+  await page.keyboard.press("End");
+  await expect(divider).toHaveAttribute("aria-valuenow", "100");
+});

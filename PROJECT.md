@@ -95,7 +95,7 @@ Server AGPL-3.0. CLI and SDKs MIT. Add CONTRIBUTING.md, CODE_OF_CONDUCT.md, issu
 
 ## 7. Open questions
 
-None open. Answered 2026-12-12, see decisions log.
+- Screen 13 has a switch "Let client see earlier versions". On 2026-12-11 we decided that clients can see and pick earlier versions with no extra switch, and that a single version can be hidden with `visibleToClient: false`. The switch is shown, on and not usable for now. Should it work, and if so as what: hide all earlier versions from clients when the new one is uploaded, or a setting of the file?
 
 ## 8. Decisions log
 
@@ -205,9 +205,11 @@ None open. Answered 2026-12-12, see decisions log.
 - 2026-12-12: Lightbox (screens 08 and 14) at `/shoots/{id}/a/{assetId}` for the photographer and `/s/{token}/a/{assetId}` for clients, with the gallery's filter and order carried in the address. It opens with a double click or Enter in the editor grid and with a click or Enter on a client photo. Left and right go through the files, Escape closes, 0–5, H and R/Y/G/B/P mark. The photographer edits the team's marks and sees everybody's likes; a client edits their own. Comments are sent with Send or Enter. The pen draws freehand strokes in red, yellow or white, saved as annotations at once; Undo removes this visit's last stroke. Neighbours and the "6 / 248" position are found by reading the filtered list from the start (up to 25 pages of 200). Screen 08 now shows the color labels in Darktable order too.
 - 2026-12-12: The light-gray proofing theme is the lightbox of screen 14: neutral gray canvas whose brightness is kept in the browser, the ICC profile of the file, no pen. Which theme a gallery uses is set on the Appearance screen (16), which is not built yet, so real pages use dark for now; `/design/proofing` shows the theme.
 
+- 2026-12-12: Version history (screen 13) at `/shoots/{id}/a/{assetId}/versions`, reached from the photographer's lightbox ("Versions" next to Download, which the screens do not show). The original is compared with the chosen version (the newest at first) with a slider, side by side or alone; a click on a version card chooses it. The history lists, newest first, each version with its note, the comments it answers and the client's requests on it (team replies stay in the lightbox). Status pills: the newest version is approved, awaiting approval or has changes requested; an earlier one shows "Resolved in Vn", but a request answered by a newest version that is not approved yet still shows as "Changes requested". A new version is dropped or chosen, then uploaded in parts with the note; it answers the open client comments on the newest version. Version labels (such as "Retouched") are not asked for, as the screen has no field for them; such versions are named "V4".
+
 ## 9. Next steps
 
 1. Guest accounts and `claim` (one person, one set of picks across visits), branding in the public link info.
-2. The web UI against the reference screens (Next.js). Done: sign in, app frame, dashboard, gallery editor, client gallery, lightbox. Next: version history, activity, integrations.
+2. The web UI against the reference screens (Next.js). Done: sign in, app frame, dashboard, gallery editor, client gallery, lightbox, version history. Next: activity, integrations.
 3. Darktable label mapping and sync rules on the server (`/integrations/darktable/mapping`), the Darktable Lua plugin later.
 4. Delivery ZIP from approved revisions, email notifications (`notifyOnActivity`, `notifyClient`) and a digest, more news for clients (team replies, approvals), webhooks, branding and themes, privacy export and erase, 2FA, `/metrics`, watermarked renditions, S3 adapter, Docker Compose in `deploy/` (the image needs libvips-tools and ffmpeg).
