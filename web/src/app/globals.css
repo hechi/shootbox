@@ -22,7 +22,14 @@
   --maybe: #f2b600;
   --no: #e5483b;
   --info: #3b82f6;
+  --label-red: #e5483b;
+  --label-yellow: #f2b600;
+  --label-green: #3fb950;
+  --label-blue: #3b82f6;
   --label-purple: #8b5cf6;
+  --heading-quiet: #7a787d;
+  --line: #3a3a41;
+  --activity-card: #3a3418;
   --badge-collaboration: #4a4220;
   --badge-presentation: #1f3a26;
   --badge-draft: #2e2e34;

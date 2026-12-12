@@ -800,6 +800,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/shoots/{shootId}/viewers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who else has the shoot open right now
+         * @description Team members and clients who have the shoot's live updates (`/shoots/{shootId}/events`) open, each person once, in the order they came in. The caller is left out. A reader who left is noticed when the pings to them fail, within about 20 seconds. When somebody comes or goes, team members with the stream open get a `presence.changed` event (without an `id`, as it is not stored) and can ask again.
+         */
+        get: operations["listViewers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/shoots/{shootId}/events": {
         parameters: {
             query?: never;
@@ -809,8 +829,8 @@ export interface paths {
         };
         /**
          * Live events as Server-Sent Events
-         * @description The connection stays open and news arrives as it happens. Each message has `id` (the event id), `event` (the event type) and `data` (an `Event` as one line of JSON). A line `: ping` comes every 20 seconds while nothing happens, so proxies keep the connection open. Behind nginx, `X-Accel-Buffering: no` is already set.
-         *     Team members get all events of the shoot, and `asset.processed` when a file is ready. A client gets the news meant for clients, as in `GET /activity`.
+         * @description The connection stays open and news arrives as it happens. Each message has `id` (the event id), `event` (the event type) and `data` (an `Event` as one line of JSON). A line `: ping` comes every 10 seconds while nothing happens, so proxies keep the connection open. Behind nginx, `X-Accel-Buffering: no` is already set.
+         *     Team members get all events of the shoot, `asset.processed` when a file is ready and `presence.changed` when somebody else opens or closes the shoot (see `GET /shoots/{shootId}/viewers`). A client gets the news meant for clients, as in `GET /activity`.
          *     After a reconnect, send `Last-Event-ID` with the last event id you saw. The events after it, up to 200, come first and then the live ones. A reader that is too slow loses the oldest queued events and can ask for them the same way.
          *     Access is checked before anything is sent, so a wrong session gets a normal error response.
          */
@@ -1537,7 +1557,7 @@ export interface components {
         Event: {
             id: string;
             /** @enum {string} */
-            type: "gallery.visited" | "asset.uploaded" | "asset.processed" | "asset.downloaded" | "review.changed" | "comment.created" | "annotation.created" | "revision.created" | "revision.approved" | "revision.approval_withdrawn" | "share.created" | "share.revoked" | "delivery.ready";
+            type: "gallery.visited" | "asset.uploaded" | "asset.processed" | "asset.downloaded" | "review.changed" | "comment.created" | "annotation.created" | "revision.created" | "revision.approved" | "revision.approval_withdrawn" | "share.created" | "share.revoked" | "delivery.ready" | "presence.changed";
             shootId: components["schemas"]["Id"];
             assetId?: components["schemas"]["Id"];
             actor?: string;
@@ -1553,6 +1573,13 @@ export interface components {
                 [key: string]: unknown;
             };
             at: components["schemas"]["Timestamp"];
+        };
+        ViewerList: {
+            items: {
+                name: string;
+                /** @enum {string} */
+                kind: "team" | "client";
+            }[];
         };
         EventPage: {
             items: components["schemas"]["Event"][];
@@ -2095,6 +2122,8 @@ export interface operations {
             query?: {
                 minStars?: number;
                 label?: components["schemas"]["ColorLabel"];
+                /** @description true for assets with any color label, false for those without. */
+                hasLabel?: boolean;
                 flag?: components["schemas"]["Flag"];
                 liked?: boolean;
                 hasComments?: boolean;
@@ -3051,6 +3080,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["User"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    listViewers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shootId: components["parameters"]["ShootId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The viewers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ViewerList"];
                 };
             };
             "4XX": components["responses"]["Error"];

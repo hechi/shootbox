@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import type { ActivityEvent, AssetPage } from "@/api/types";
+import type { Translate } from "@/i18n";
+import type { GalleryQuery } from "@/lib/gallery";
+import type { Badge } from "@/lib/shootCard";
+import { AssetGrid } from "./AssetGrid";
+import { FilterPanel } from "./FilterPanel";
+import styles from "./Gallery.module.css";
+import { GalleryHeader } from "./GalleryHeader";
+import { GalleryViewProvider } from "./GalleryView";
+
+/** The photographer's view of one shoot (screen 05). */
+export function Gallery({
+  t,
+  shoot,
+  query,
+  apiQuery,
+  page,
+  viewers,
+  activity,
+  gradients,
+  initialSelected,
+}: {
+  t: Translate;
+  shoot: { id: string; name: string; badge: Badge | null };
+  query: GalleryQuery;
+  /** The query of the first page, for loading more. */
+  apiQuery: string;
+  page: AssetPage;
+  viewers: string[];
+  activity: ActivityEvent[];
+  gradients?: Record<string, [string, string]>;
+  initialSelected?: string;
+}) {
+  const filtered = query.filter.kind !== "all";
+  return (
+    <GalleryViewProvider>
+      <div className={styles.page}>
+        <GalleryHeader t={t} name={shoot.name} badge={shoot.badge} viewers={viewers} />
+        <div className={styles.body}>
+          <FilterPanel
+            t={t}
+            shootId={shoot.id}
+            query={query}
+            counts={page.counts}
+            activity={activity}
+          />
+          <main className={styles.main}>
+            <AssetGrid
+              shootId={shoot.id}
+              page={page}
+              query={apiQuery}
+              gradients={gradients}
+              initialSelected={initialSelected}
+              emptyText={t(filtered ? "gallery.none" : "gallery.empty")}
+            />
+          </main>
+        </div>
+      </div>
+    </GalleryViewProvider>
+  );
+}

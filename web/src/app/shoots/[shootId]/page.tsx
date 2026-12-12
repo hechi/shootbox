@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { ApiError, apiGet } from "@/api/server";
+import type { AssetPage, EventPage, Shoot, ViewerList } from "@/api/types";
+import { Gallery } from "@/components/gallery/Gallery";
+import { LiveRefresh } from "@/components/gallery/LiveRefresh";
+import { getT } from "@/i18n/server";
+import { assetQuery, parseGalleryQuery } from "@/lib/gallery";
+import { badgeOf } from "@/lib/shootCard";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+
+type Props = {
+  params: Promise<{ shootId: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
+
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function load<T>(path: string): Promise<T> {
+  try {
+    return await apiGet<T>(path);
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 404 || e.status === 403)) notFound();
+    throw e;
+  }
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { shootId } = await params;
+  if (!uuid.test(shootId)) return {};
+  const shoot = await load<Shoot>(`/shoots/${shootId}`);
+  return { title: shoot.name };
+}
+
+export default async function ShootPage({ params, searchParams }: Props) {
+  const { shootId } = await params;
+  if (!uuid.test(shootId)) notFound();
+  const query = parseGalleryQuery(await searchParams);
+  const api = assetQuery(query);
+  const [t, shoot, page, viewers, activity] = await Promise.all([
+    getT(),
+    load<Shoot>(`/shoots/${shootId}`),
+    load<AssetPage>(`/shoots/${shootId}/assets?${api}`),
+    load<ViewerList>(`/shoots/${shootId}/viewers`),
+    load<EventPage>(`/shoots/${shootId}/activity?actor=clients&limit=2`),
+  ]);
+  return (
+    <>
+      <Gallery
+        t={t}
+        shoot={{ id: shoot.id, name: shoot.name, badge: badgeOf({ ...shoot, stats: undefined }) }}
+        query={query}
+        apiQuery={api}
+        page={page}
+        viewers={viewers.items.map((v) => v.name)}
+        activity={activity.items}
+      />
+      <LiveRefresh shootId={shoot.id} />
+    </>
+  );
+}

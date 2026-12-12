@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+"use client";
+
+import type { Asset, AssetPage } from "@/api/types";
+import { useT } from "@/i18n/provider";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import styles from "./AssetGrid.module.css";
+import { AssetTile } from "./AssetTile";
+import { useGalleryView } from "./GalleryView";
+
+/** The step of the arrow keys: one file left or right, one row up or down. */
+export function nextIndex(
+  key: string,
+  index: number,
+  count: number,
+  columns: number,
+): number | null {
+  if (count === 0) return null;
+  const step: Record<string, number> = {
+    ArrowLeft: -1,
+    ArrowRight: 1,
+    ArrowUp: -columns,
+    ArrowDown: columns,
+  };
+  if (key === "Home") return 0;
+  if (key === "End") return count - 1;
+  const d = step[key];
+  if (d === undefined) return null;
+  const next = index + d;
+  return next < 0 || next >= count ? index : next;
+}
+
+/**
+ * The files of a gallery. One of them is selected; arrow keys, Home and End move the selection, as in a file
+ * manager. More pages load in the browser, with the filters of the page.
+ */
+export function AssetGrid({
+  shootId,
+  page,
+  query,
+  gradients,
+  emptyText,
+  initialSelected,
+}: {
+  shootId: string;
+  page: AssetPage;
+  /** The query of the first page, without the cursor. */
+  query: string;
+  gradients?: Record<string, [string, string]>;
+  emptyText: string;
+  /** The file selected at first. */
+  initialSelected?: string;
+}) {
+  const t = useT();
+  const { view } = useGalleryView();
+  const [more, setMore] = useState<Asset[]>([]);
+  const [cursor, setCursor] = useState(page.nextCursor ?? null);
+  const [loading, setLoading] = useState(false);
+  const [selected, setSelected] = useState<string | null>(initialSelected ?? null);
+  const list = useRef<HTMLUListElement>(null);
+
+  // A new first page (other filter, or live news) starts the list again.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- follows the page the server sent
+    setMore([]);
+    setCursor(page.nextCursor ?? null);
+  }, [page]);
+
+  const seen = new Set(page.items.map((a) => a.id));
+  const assets = [...page.items, ...more.filter((a) => !seen.has(a.id))];
+  const index = Math.max(
+    0,
+    assets.findIndex((a) => a.id === selected),
+  );
+
+  const columns = useCallback(() => {
+    const el = list.current;
+    if (!el) return 1;
+    return Math.max(1, getComputedStyle(el).gridTemplateColumns.split(" ").filter(Boolean).length);
+  }, []);
+
+  const onKeyDown = (e: KeyboardEvent<HTMLUListElement>) => {
+    const next = nextIndex(e.key, index, assets.length, columns());
+    if (next === null) return;
+    e.preventDefault();
+    const target = assets[next];
+    if (!target) return;
+    setSelected(target.id);
+    list.current?.querySelector<HTMLButtonElement>(`[data-asset="${target.id}"]`)?.focus();
+  };
+
+  const loadMore = async () => {
+    if (!cursor) return;
+    setLoading(true);
+    try {
+      const res = await fetch(
+        `/v1/shoots/${shootId}/assets?${query}&cursor=${encodeURIComponent(cursor)}`,
+      );
+      if (res.ok) {
+        const next = (await res.json()) as AssetPage;
+        setMore((m) => [...m, ...next.items]);
+        setCursor(next.nextCursor ?? null);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (assets.length === 0) return <p className={styles.empty}>{emptyText}</p>;
+  return (
+    <>
+      <ul ref={list} className={styles.grid} aria-label={t("gallery.grid")} onKeyDown={onKeyDown}>
+        {assets.map((asset, i) => (
+          <AssetTile
+            key={asset.id}
+            t={t}
+            asset={asset}
+            view={view}
+            selected={asset.id === selected}
+            focusable={i === index}
+            gradient={gradients?.[asset.id]}
+            onSelect={() => setSelected(asset.id)}
+          />
+        ))}
+      </ul>
+      {cursor ? (
+        <p className={styles.more}>
+          <button type="button" className={styles.moreButton} onClick={loadMore} disabled={loading}>
+            {t("gallery.more")}
+          </button>
+        </p>
+      ) : null}
+    </>
+  );
+}

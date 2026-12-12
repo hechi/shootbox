@@ -46,6 +46,29 @@ curl -sf -b "$JAR" -H 'Content-Type: application/json' -d '{"role":"client"}' "$
 seed '{"name":"Skywalker wedding","mode":"presentation","clientName":"Private client"}' >/dev/null
 seed '{"name":"Autumn lookbook","mode":"collaboration","clientName":"Naboo Couture"}' >/dev/null
 
+# a gallery with real files and the marks of a client
+json() { python3 -c "import sys,json; d=json.load(sys.stdin); print($1)"; }
+GALLERY=$(seed '{"name":"E2E Gallery","mode":"collaboration","clientName":"Naboo Couture"}')
+declare -A ASSET
+for n in 0401 0402 0403; do
+  f=$ROOT/cli/e2e/fixtures/IMG_$n.jpg
+  up=$(curl -sf -b "$JAR" -H 'Content-Type: application/json' \
+    -d "{\"filename\":\"IMG_$n.jpg\",\"size\":$(stat -c %s "$f"),\"contentType\":\"image/jpeg\"}" "$A/shoots/$GALLERY/assets" | json 'd["id"]')
+  curl -sf -b "$JAR" -X PUT --data-binary @"$f" "$A/uploads/$up/parts/1" >/dev/null
+  ASSET[$n]=$(curl -sf -b "$JAR" -X POST "$A/uploads/$up/complete" | json 'd["id"]')
+done
+for n in 0401 0402 0403; do
+  for _ in $(seq 1 60); do
+    [[ $(curl -sf -b "$JAR" "$A/assets/${ASSET[$n]}" | json 'd["state"]') == ready ]] && break; sleep 0.5
+  done
+done
+LINK=$(curl -sf -b "$JAR" -H 'Content-Type: application/json' -d '{"role":"client"}' "$A/shoots/$GALLERY/shares" | json 'd["url"].split("/s/")[1]')
+GUEST=$(curl -sf -H 'Content-Type: application/json' -d '{"displayName":"Leia O."}' "$A/share/$LINK/session" | json 'd["sessionToken"]')
+mark() { curl -sf -X PUT -H "X-Share-Session: $GUEST" -H 'Content-Type: application/json' -d "$3" "$A/assets/${ASSET[$1]}/$2" >/dev/null; }
+mark 0401 rating '{"stars":5}'; mark 0401 label '{"label":"green"}'; mark 0401 flag '{"flag":"yes"}'
+mark 0402 rating '{"stars":3}'; mark 0402 like '{"liked":true}'
+export SHOOTBOX_E2E_API=$A SHOOTBOX_E2E_GALLERY=$GALLERY SHOOTBOX_E2E_GUEST=$GUEST SHOOTBOX_E2E_ASSET3=${ASSET[0403]}
+
 # the standalone server expects the built files beside it
 mkdir -p "$WEB/.next/standalone/.next" && rm -rf "$WEB/.next/standalone/.next/static" && cp -r "$WEB/.next/static" "$WEB/.next/standalone/.next/static"
 [[ -d $WEB/public ]] && cp -r "$WEB/public" "$WEB/.next/standalone/" || true

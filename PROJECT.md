@@ -95,7 +95,7 @@ Server AGPL-3.0. CLI and SDKs MIT. Add CONTRIBUTING.md, CODE_OF_CONDUCT.md, issu
 
 ## 7. Open questions
 
-None open. Answered 2026-12-12, see decisions log.
+- Screen 05 puts marks on the photos at rest: the color label dot, the likes and comments chips and the clip length. AGENTS.md says "Photos get no overlays at rest". The gallery follows the approved screen for now. Which one wins, and should the client gallery (screen 07) do the same?
 
 ## 8. Decisions log
 
@@ -162,7 +162,7 @@ None open. Answered 2026-12-12, see decisions log.
 
 - 2026-12-12: Decided with the user: clients can see and select earlier versions. That is how it works now: a client sees every revision that is ready and not hidden, can open any of them (`?revision=` on renditions and downloads) and comment on it. The photographer can still keep a draft from clients with `visibleToClient: false` when creating a revision. No extra switch for hiding earlier versions is built. This closes the question about screen 13.
 - 2026-12-12: Step 8 built. Taking an approval back: `DELETE /assets/{id}/revisions/{n}/approve`. The team may withdraw any approval. A client only their own, while they may approve (the approver's id is stored). Repeating it changes nothing. It shows in the team's feed as `revision.approval_withdrawn`. The changelog lists only approvals that stand.
-- 2026-12-12: Live updates with Server-Sent Events, `GET /shoots/{id}/events`. Team members get all events of the shoot and `asset.processed`. Clients get the same news as in their feed. Access is checked before the stream starts. The audit log publishes to an in-process bus, so every recorded action is available live (one process only; a shared bus such as Redis can replace it behind the `LiveEvents` port). A reconnecting browser sends `Last-Event-ID` and gets up to 200 missed events first. A sign of life (`: ping`) comes every 20 seconds. A slow reader loses its oldest queued events (queue of 256).
+- 2026-12-12: Live updates with Server-Sent Events, `GET /shoots/{id}/events`. Team members get all events of the shoot and `asset.processed`. Clients get the same news as in their feed. Access is checked before the stream starts. The audit log publishes to an in-process bus, so every recorded action is available live (one process only; a shared bus such as Redis can replace it behind the `LiveEvents` port). A reconnecting browser sends `Last-Event-ID` and gets up to 200 missed events first. A sign of life (`: ping`) comes every 20 seconds (10 seconds since the viewers list, so a reader who left is noticed within about 20 seconds). A slow reader loses its oldest queued events (queue of 256).
 - 2026-12-12: Server tests: 558, all green on SQLite, MariaDB and PostgreSQL. ktlint and detekt clean.
 
 - 2026-12-12: Step 9 built. Client picks for the photographer. The team now sees what the clients chose: the asset list (summary, filters, sorts, filter panel counts), the pull for editors (`GET /shoots/{id}/reviews`) and the new `GET /assets/{id}/picks` all use one combined state per asset. Rule, as the spec says: the team's rating wins, and where the team gave none, the average of the clients' ratings (rounded half up for filters and for the pull, one decimal in the summary). The same for label and flag: the team's, else the most common among the clients (a tie goes to the first value of the enum). `likes` counts everybody who liked it. A client sees only their own marks.
@@ -192,9 +192,12 @@ None open. Answered 2026-12-12, see decisions log.
 - 2026-12-12: "Needs review" stays as built: a shoot needs review while a client comment is not resolved (confirmed).
 - 2026-12-12: The green dot on a dashboard card is `Shoot.stats.live`: somebody has the shoot's live updates open, or a team member or client did something there in the last 5 minutes (anything in the activity feed; the server's own work does not count). Open streams are counted by the live event bus of the process; with several instances that bus must be shared.
 
+- 2026-12-12: Gallery editor (screen 05) at `/shoots/{id}`. Filter and order are in the address (`?f=stars|labels|label-green|flag-yes|liked|comments|video&sort=name|date|likes`). The first 100 files come with the page, "Show more" loads the next pages in the browser by cursor. One file is selected; arrow keys, Home and End move the selection and only the selected tile is in the tab order. "Show file names" and "Show ratings" are kept in the browser (localStorage). The page listens to the shoot's live events and reloads its data at most about once a second, so marks, the live activity card and the viewers follow what clients do. The live activity card shows the two newest client entries. Sync / export, Share and Download all are shown but marked "not available yet" until their screens exist.
+- 2026-12-12: The server gained what the screen needs: `GET /shoots/{id}/viewers` (people with the live stream open, without the caller; kept in the process like the event bus), the live-only `presence.changed` event for team streams, and `hasLabel` on the asset list for the "Color labels" row. Netty only notices a reader who left when a write fails, which is the second ping after the close, so the ping comes every 10 seconds instead of 20 and a viewer who left disappears within about 20 seconds.
+
 ## 9. Next steps
 
 1. Guest accounts and `claim` (one person, one set of picks across visits), branding in the public link info.
-2. The web UI against the reference screens (Next.js). Done: sign in, app frame, dashboard. Next: gallery, client gallery, lightbox, version history, activity, integrations.
+2. The web UI against the reference screens (Next.js). Done: sign in, app frame, dashboard, gallery editor. Next: client gallery, lightbox, version history, activity, integrations.
 3. Darktable label mapping and sync rules on the server (`/integrations/darktable/mapping`), the Darktable Lua plugin later.
 4. Delivery ZIP from approved revisions, email notifications (`notifyOnActivity`, `notifyClient`) and a digest, more news for clients (team replies, approvals), webhooks, branding and themes, privacy export and erase, 2FA, `/metrics`, watermarked renditions, S3 adapter, Docker Compose in `deploy/` (the image needs libvips-tools and ffmpeg).

@@ -158,7 +158,8 @@ class LiveService(
     }
 
     companion object {
-        private const val HEARTBEAT_SECONDS = 20L
+        // Short enough to notice a reader who left within about two pings (the first write after a close still works).
+        private const val HEARTBEAT_SECONDS = 10L
         private const val REPLAY_MAX = 200
         private const val REMEMBER = 500
     }

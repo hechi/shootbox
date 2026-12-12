@@ -1,0 +1,117 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.bar {
+  display: flex;
+  align-items: center;
+  height: 72px;
+  padding: 0 138px 0 32px;
+  background: var(--surface);
+}
+
+.back {
+  width: 88px;
+  color: var(--text-4);
+  font-size: 15px;
+  line-height: 18px;
+}
+
+.back:hover {
+  color: var(--text);
+}
+
+.title {
+  margin: 0;
+  overflow: hidden;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 24px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 26px;
+  margin-left: 12px;
+  padding: 0 14px;
+  border-radius: 13px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 15px;
+}
+
+.collaboration {
+  background: var(--badge-collaboration);
+}
+
+.presentation {
+  background: var(--badge-presentation);
+}
+
+.draft {
+  background: var(--badge-draft);
+}
+
+.viewers {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0 0 0 28px;
+  color: var(--text-3);
+  font-size: 13px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--yes);
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  gap: 16px;
+}
+
+.button {
+  height: 44px;
+  border: 0;
+  border-radius: 22px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 17px;
+  cursor: pointer;
+}
+
+.button[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+.outline {
+  width: 150px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.share {
+  width: 110px;
+  background: var(--surface-strong);
+  color: #fff;
+  font-weight: 700;
+}
+
+.primary {
+  width: 150px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+}
