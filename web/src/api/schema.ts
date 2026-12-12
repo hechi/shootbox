@@ -391,6 +391,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/shoots/{shootId}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download all files of a shoot as one ZIP
+         * @description Streams the originals as they are now (the newest finished version; guests get the newest version shown to
+         *     them). Guests need the downloads tool on their link and on the shoot. Files that are not ready are left out.
+         *     A file name that appears twice gets " (2)" before its extension. At most two ZIP files are made at the same
+         *     time on a server; others are told to try again (429 `download.busy`).
+         */
+        get: operations["downloadShoot"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/media/{assetId}/{kind}": {
         parameters: {
             query?: never;
@@ -1233,7 +1256,7 @@ export interface components {
             /** @description Files that are marked yes (what the team and the clients chose together). */
             selected?: number;
             comments?: number;
-            /** @description Downloads of single files. Counted from the audit log. */
+            /** @description Downloads from the audit log. Each single file counts once, and each download of all files counts once. */
             downloads?: number;
             /** @description The share of files that are ready while others are still uploading or being processed. Left out otherwise. Failed files are not counted. */
             uploadProgress?: number;
@@ -1625,7 +1648,7 @@ export interface components {
         Event: {
             id: string;
             /** @enum {string} */
-            type: "gallery.visited" | "asset.uploaded" | "asset.processed" | "asset.downloaded" | "review.changed" | "comment.created" | "annotation.created" | "revision.created" | "revision.approved" | "revision.approval_withdrawn" | "share.created" | "share.revoked" | "delivery.ready" | "presence.changed" | "selection.sent";
+            type: "gallery.visited" | "asset.uploaded" | "asset.processed" | "asset.downloaded" | "shoot.downloaded" | "review.changed" | "comment.created" | "annotation.created" | "revision.created" | "revision.approved" | "revision.approval_withdrawn" | "share.created" | "share.revoked" | "delivery.ready" | "presence.changed" | "selection.sent";
             shootId: components["schemas"]["Id"];
             assetId?: components["schemas"]["Id"];
             actor?: string;
@@ -2482,6 +2505,33 @@ export interface operations {
                 content?: never;
             };
             403: components["responses"]["Error"];
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    downloadShoot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shootId: components["parameters"]["ShootId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ZIP file, written while it is sent. Its length is not known in advance. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
             "4XX": components["responses"]["Error"];
         };
     };

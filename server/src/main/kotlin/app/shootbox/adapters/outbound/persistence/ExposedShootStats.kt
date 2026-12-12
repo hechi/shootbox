@@ -25,7 +25,7 @@ import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 
 private const val YES = "yes"
-private const val DOWNLOADED = "asset.downloaded"
+private val DOWNLOADED = listOf("asset.downloaded", "shoot.downloaded")
 
 /** Shoots with a comment of a client that nobody has resolved yet. */
 internal fun shootsNeedingReview() =
@@ -61,7 +61,7 @@ internal fun shootStats(
     val downloads =
         AuditLogs
             .select(AuditLogs.shootId, downloadCount)
-            .where { (AuditLogs.shootId inList shootIds) and (AuditLogs.action eq DOWNLOADED) }
+            .where { (AuditLogs.shootId inList shootIds) and (AuditLogs.action inList DOWNLOADED) }
             .groupBy(AuditLogs.shootId)
             .associate { it[AuditLogs.shootId] to it[downloadCount] }
     val states = fileStates(shootIds)

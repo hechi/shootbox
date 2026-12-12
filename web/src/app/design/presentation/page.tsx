@@ -18,6 +18,7 @@ export default function DesignPresentation() {
       page={f.page}
       apiQuery=""
       gradients={f.gradients}
+      canDownload
     />
   );
 }

@@ -67,6 +67,7 @@ export default async function SharePage({ params, searchParams }: Props) {
         clientName={guest.clientName}
         shootDate={guest.shootDate}
         coverAssetId={guest.coverAssetId}
+        canDownload={guest.permissions.downloads === true}
         page={page}
         apiQuery={api}
       />

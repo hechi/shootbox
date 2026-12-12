@@ -738,6 +738,43 @@ paths:
         "403":
           $ref: "#/components/responses/Error"
 
+  /shoots/{shootId}/download:
+    get:
+      tags: [Delivery]
+      operationId: downloadShoot
+      security:
+        - sessionCookie: []
+        - apiKey: []
+        - shareSession: []
+      summary: Download all files of a shoot as one ZIP
+      description: |
+        Streams the originals as they are now (the newest finished version; guests get the newest version shown to
+        them). Guests need the downloads tool on their link and on the shoot. Files that are not ready are left out.
+        A file name that appears twice gets " (2)" before its extension. At most two ZIP files are made at the same
+        time on a server; others are told to try again (429 `download.busy`).
+      parameters:
+        - $ref: "#/components/parameters/ShootId"
+      responses:
+        "200":
+          description: The ZIP file, written while it is sent. Its length is not known in advance.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+        "4XX":
+          $ref: "#/components/responses/Error"
+
   /media/{assetId}/{kind}:
     get:
       tags: [Delivery]
@@ -2147,7 +2184,7 @@ components:
           type: integer
         downloads:
           type: integer
-          description: Downloads of single files. Counted from the audit log.
+          description: Downloads from the audit log. Each single file counts once, and each download of all files counts once.
         uploadProgress:
           type: number
           description: The share of files that are ready while others are still uploading or being processed. Left out otherwise. Failed files are not counted.
@@ -2926,6 +2963,7 @@ components:
             - asset.uploaded
             - asset.processed
             - asset.downloaded
+            - shoot.downloaded
             - review.changed
             - comment.created
             - annotation.created

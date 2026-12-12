@@ -17,6 +17,7 @@ export function GalleryHeader({
   mode,
   tools,
   sharePreset,
+  hasFiles = true,
 }: {
   t: Translate;
   name: string;
@@ -27,6 +28,8 @@ export function GalleryHeader({
   tools: ReviewTools;
   /** For design checks: open the share dialog with this link. */
   sharePreset?: ShareLink;
+  /** Without files there is nothing to download. */
+  hasFiles?: boolean;
 }) {
   const viewing = viewingText(t, viewers);
   return (
@@ -47,7 +50,7 @@ export function GalleryHeader({
         ) : null}
       </p>
       <div className={styles.actions}>
-        {/* Sync, sharing and delivery get their own screens. Until then the buttons say they are not ready. */}
+        {/* Sync gets its own screen. Until then the button says it is not ready. */}
         <button
           type="button"
           className={`${styles.button} ${styles.outline}`}
@@ -64,14 +67,24 @@ export function GalleryHeader({
           initialOpen={Boolean(sharePreset)}
           preset={sharePreset}
         />
-        <button
-          type="button"
-          className={`${styles.button} ${styles.primary}`}
-          aria-disabled="true"
-          title={t("nav.unavailable")}
-        >
-          {t("gallery.download")}
-        </button>
+        {hasFiles ? (
+          <a
+            className={`${styles.button} ${styles.primary}`}
+            href={`/v1/shoots/${shootId}/download`}
+            download
+          >
+            {t("gallery.download")}
+          </a>
+        ) : (
+          <button
+            type="button"
+            className={`${styles.button} ${styles.primary}`}
+            aria-disabled="true"
+            title={t("gallery.nothingToDownload")}
+          >
+            {t("gallery.download")}
+          </button>
+        )}
       </div>
     </header>
   );

@@ -29,6 +29,18 @@ describe("feed lines", () => {
       "Rey P. (team) uploaded 124 files to Food truck festival",
     );
   });
+  it("tell a download of the whole shoot with the number of files", () => {
+    const zip = {
+      ...downloaded!,
+      type: "shoot.downloaded",
+      count: 1,
+      data: { files: "248" },
+    } as ActivityEvent;
+    expect(feedTitle(t, zip).text).toBe(
+      "Skywalker family downloaded 248 files from Skywalker wedding",
+    );
+    expect(feedColor("shoot.downloaded")).toBe("var(--info)");
+  });
   it("give the time and the shoot, the team or how the shoot is shared", () => {
     expect(feedContext(t, tagged!, f.modes, now)).toBe("2 minutes ago  ·  Collaboration");
     expect(feedContext(t, commented!, f.modes, now)).toBe("14 minutes ago  ·  Summer campaign");

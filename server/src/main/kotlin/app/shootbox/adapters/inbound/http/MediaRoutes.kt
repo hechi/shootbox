@@ -6,8 +6,10 @@ import app.shootbox.application.FailureKind
 import app.shootbox.application.MediaAccess
 import app.shootbox.application.MediaFile
 import app.shootbox.application.ObjectStorage
+import app.shootbox.application.ShootArchive
 import app.shootbox.application.SignedRef
 import app.shootbox.domain.AssetId
+import app.shootbox.domain.ShootId
 import io.ktor.http.ContentDisposition
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -18,6 +20,7 @@ import io.ktor.server.plugins.origin
 import io.ktor.server.request.header
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
+import io.ktor.server.response.respondOutputStream
 import io.ktor.server.response.respondRedirect
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
@@ -25,7 +28,12 @@ import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.jvm.javaio.toByteReadChannel
 import kotlinx.serialization.Serializable
 import java.io.InputStream
+import java.io.OutputStream
 import java.util.UUID
+import java.util.concurrent.Semaphore
+import java.util.zip.Deflater
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 @Serializable
 data class RenditionDto(
@@ -108,6 +116,29 @@ fun Route.mediaRoutes(
         call.response.header(HttpHeaders.CacheControl, "no-store")
         call.respondRedirect(ref.url(call.baseUrl(settings)))
     }
+    get("/shoots/{shootId}/download") {
+        val actor = authn.actor(call)
+        val shootId =
+            runCatching { UUID.fromString(call.parameters["shootId"]) }.getOrNull()?.let { ShootId(it.toString()) }
+                ?: throw AppException(FailureKind.NOT_FOUND, "shoot.not_found")
+        if (!archiveSlots.tryAcquire()) {
+            call.response.header(HttpHeaders.RetryAfter, "30")
+            throw AppException(FailureKind.TOO_MANY_REQUESTS, "download.busy")
+        }
+        try {
+            val archive = media.archive(actor, shootId)
+            call.response.header(HttpHeaders.CacheControl, "no-store")
+            call.response.header(
+                HttpHeaders.ContentDisposition,
+                ContentDisposition.Attachment
+                    .withParameter(ContentDisposition.Parameters.FileName, zipName(archive.shootName))
+                    .toString(),
+            )
+            call.respondOutputStream(ContentType.Application.Zip) { writeZip(archive, storage) }
+        } finally {
+            archiveSlots.release()
+        }
+    }
     get("/media/{assetId}/{kind}") {
         val q = call.request.queryParameters
         val file =
@@ -119,6 +150,39 @@ fun Route.mediaRoutes(
                 q["sig"].orEmpty(),
             )
         call.respondFile(file, storage)
+    }
+}
+
+/** At most this many ZIP files are written at a time, to keep memory and disk reads small. */
+internal val archiveSlots = Semaphore(2)
+
+/** "Summer campaign.zip", with nothing in the name that a file system or a header could take badly. */
+internal fun zipName(shootName: String): String {
+    val base =
+        shootName
+            .map { if (it.isLetterOrDigit() || it in " ._-()") it else '_' }
+            .joinToString("")
+            .trim()
+            .take(100)
+            .ifEmpty { "shoot" }
+    return "$base.zip"
+}
+
+/** Files are already compressed, so they are stored as they are. A file that cannot be read is left out. */
+private fun OutputStream.writeZip(
+    archive: ShootArchive,
+    storage: ObjectStorage,
+) {
+    ZipOutputStream(this).use { zip ->
+        zip.setLevel(Deflater.NO_COMPRESSION)
+        for (e in archive.entries) {
+            val input = runCatching { storage.open(e.key) }.getOrNull() ?: continue
+            input.use {
+                zip.putNextEntry(ZipEntry(e.name))
+                it.copyTo(zip)
+                zip.closeEntry()
+            }
+        }
     }
 }
 

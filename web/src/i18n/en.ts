@@ -59,6 +59,7 @@ export const en = {
   "gallery.sync": "Sync / export",
   "gallery.share": "Share",
   "gallery.download": "Download all",
+  "gallery.nothingToDownload": "This shoot has no files yet.",
   "gallery.viewingOne": "{a} is viewing now",
   "gallery.viewingTwo": "{a} and {b} are viewing now",
   "gallery.viewingMany": "{a} and {others} others are viewing now",
@@ -174,6 +175,8 @@ export const en = {
   "lightbox.keys":
     "Keys: left and right go through the files, Escape closes, 1 to 5 rate, 0 clears, H hearts, R Y G B P set a label",
   "presentation.share": "Share",
+  "presentation.download": "Download",
+  "presentation.downloadAll": "Download all",
   "presentation.copied": "Link copied",
   "presentation.view": "View gallery",
   "presentation.photos.one": "{count} photo",

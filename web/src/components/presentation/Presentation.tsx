@@ -23,6 +23,7 @@ export function Presentation({
   page,
   apiQuery,
   gradients,
+  canDownload = false,
 }: {
   token: string;
   shootId: string;
@@ -34,6 +35,8 @@ export function Presentation({
   page: AssetPage;
   apiQuery: string;
   gradients?: Record<string, [string, string]>;
+  /** The link and the shoot allow downloads: the cover offers all files as one ZIP. */
+  canDownload?: boolean;
 }) {
   const t = useT();
   const [assets, setAssets] = useState<Asset[]>(page.items);
@@ -43,6 +46,7 @@ export function Presentation({
   const counts = page.counts ?? {};
   const clips = counts.video ?? 0;
   const photos = Math.max(0, (counts.all ?? assets.length) - clips);
+  const zip = `/g/v1/shoots/${shootId}/download`;
   const cover = coverAssetId ? (gradients?.[coverAssetId] ?? null) : null;
 
   const more = async () => {
@@ -87,9 +91,16 @@ export function Presentation({
         {coverAssetId && !gradients ? <span className={styles.scrim} /> : null}
         <div className={styles.bar}>
           <span className={styles.studio}>{studioName}</span>
-          <button type="button" className={styles.share} onClick={share}>
-            {copied ? t("presentation.copied") : t("presentation.share")}
-          </button>
+          <span className={styles.links}>
+            <button type="button" className={styles.share} onClick={share}>
+              {copied ? t("presentation.copied") : t("presentation.share")}
+            </button>
+            {canDownload ? (
+              <a className={styles.share} href={zip} download>
+                {t("presentation.download")}
+              </a>
+            ) : null}
+          </span>
         </div>
         <div className={styles.titles}>
           <h1 className={styles.title}>{shootName}</h1>
@@ -105,6 +116,11 @@ export function Presentation({
             <a className={styles.view} href="#photos">
               {t("presentation.view")}
             </a>
+            {canDownload ? (
+              <a className={styles.downloadAll} href={zip} download>
+                {t("presentation.downloadAll")}
+              </a>
+            ) : null}
           </div>
         </div>
       </header>

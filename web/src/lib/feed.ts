@@ -33,6 +33,7 @@ export function feedColor(type: ActivityEvent["type"]): string {
     case "share.revoked":
       return "var(--accent)";
     case "asset.downloaded":
+    case "shoot.downloaded":
     case "delivery.ready":
       return "var(--info)";
     default:
@@ -65,6 +66,13 @@ export function feedTitle(t: Translate, e: ActivityEvent): { text: string; names
       return { text: t("feed.uploaded", { actor, what, shoot }), namesShoot: true };
     case "asset.downloaded":
       return { text: t("feed.downloaded", { actor, what, shoot }), namesShoot: true };
+    case "shoot.downloaded": {
+      const files = Number(str(e.data, "files")) || 1;
+      return {
+        text: t("feed.downloaded", { actor, what: t.plural("feed.files", files), shoot }),
+        namesShoot: true,
+      };
+    }
     case "share.created":
       return { text: t("feed.shared", { actor, shoot }), namesShoot: true };
     case "share.revoked":

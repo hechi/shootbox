@@ -50,6 +50,11 @@
   text-transform: uppercase;
 }
 
+.links {
+  display: flex;
+  gap: 20px;
+}
+
 .share {
   padding: 0;
   border: 0;
@@ -108,6 +113,19 @@
   color: #111;
   font-size: 15px;
   font-weight: 700;
+}
+
+.downloadAll {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 170px;
+  height: 52px;
+  border-radius: 26px;
+  background: rgb(26 26 30 / 20%);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
 }
 
 .wall {

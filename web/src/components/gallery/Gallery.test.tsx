@@ -137,12 +137,12 @@ describe("FilterPanel", () => {
 });
 
 describe("GalleryHeader", () => {
+  const withT = ({ children }: { children: React.ReactNode }) => (
+    <I18nProvider locale="en" messages={en}>
+      {children}
+    </I18nProvider>
+  );
   it("names the viewers only when there are some", () => {
-    const withT = ({ children }: { children: React.ReactNode }) => (
-      <I18nProvider locale="en" messages={en}>
-        {children}
-      </I18nProvider>
-    );
     const { rerender } = render(
       <GalleryHeader
         t={t}
@@ -169,6 +169,26 @@ describe("GalleryHeader", () => {
     );
     expect(screen.getByText("Leia O. is viewing now")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Summer" })).toBeTruthy();
+    const all = screen.getByRole("link", { name: "Download all" });
+    expect(all.getAttribute("href")).toBe("/v1/shoots/s/download");
+    expect(all.hasAttribute("download")).toBe(true);
+  });
+
+  it("has nothing to download in a shoot without files", () => {
+    render(
+      <GalleryHeader
+        t={t}
+        name="Empty"
+        badge={null}
+        viewers={[]}
+        shootId="s"
+        mode="collaboration"
+        tools={{}}
+        hasFiles={false}
+      />,
+      { wrapper: withT },
+    );
+    expect(screen.queryByRole("link", { name: "Download all" })).toBeNull();
     expect(screen.getByRole("button", { name: "Download all" }).getAttribute("aria-disabled")).toBe(
       "true",
     );

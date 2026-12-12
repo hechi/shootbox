@@ -90,6 +90,12 @@
   cursor: pointer;
 }
 
+a.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .button[aria-disabled="true"] {
   cursor: not-allowed;
 }

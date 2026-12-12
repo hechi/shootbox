@@ -228,6 +228,7 @@ class ActivityService(
                 "guest.joined" to "gallery.visited",
                 "asset.uploaded" to "asset.uploaded",
                 "asset.downloaded" to "asset.downloaded",
+                "shoot.downloaded" to "shoot.downloaded",
                 "review.changed" to "review.changed",
                 "comment.created" to "comment.created",
                 "annotation.created" to "annotation.created",

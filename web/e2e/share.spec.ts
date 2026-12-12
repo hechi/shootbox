@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { expect, test } from "@playwright/test";
+import { expect, test, type Download } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import { env, signIn } from "./login";
+
+/** The names in a ZIP can be read in its file headers, so no unzip is needed to see what is in it. */
+async function zipNames(download: Download): Promise<string[]> {
+  const bytes = await readFile((await download.path())!);
+  expect(bytes.subarray(0, 4).toString("latin1")).toBe("PK\x03\x04");
+  const text = bytes.toString("latin1");
+  return ["IMG_0401.jpg", "IMG_0402.jpg", "IMG_0403.jpg"].filter((n) => text.includes(n));
+}
 
 test("the photographer shares the gallery: link, tools, password and end date", async ({
   page,
@@ -71,6 +80,14 @@ test("the photographer shares the gallery: link, tools, password and end date", 
   );
   await again.getByRole("button", { name: "Done" }).click();
   await page.reload();
+
+  // the photographer's "Download all" gives the same ZIP
+  const [mine] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("link", { name: "Download all" }).click(),
+  ]);
+  expect(await zipNames(mine)).toEqual(["IMG_0401.jpg", "IMG_0402.jpg", "IMG_0403.jpg"]);
+
   await page.goto("/");
   await expect(page.getByRole("link", { name: /E2E Gallery/ })).toContainText("Presentation");
 
@@ -86,6 +103,13 @@ test("the photographer shares the gallery: link, tools, password and end date", 
   const wall = visitor.getByRole("main", { name: "Photos" });
   await expect(wall.getByRole("link")).toHaveCount(3);
   await expect(visitor.locator("header img").first()).toHaveJSProperty("complete", true);
+  // downloads are on for this link: all files come as one ZIP
+  const [zip] = await Promise.all([
+    visitor.waitForEvent("download"),
+    visitor.getByRole("link", { name: "Download all" }).click(),
+  ]);
+  expect(zip.suggestedFilename()).toBe("E2E Gallery.zip");
+  expect(await zipNames(zip)).toEqual(["IMG_0401.jpg", "IMG_0402.jpg", "IMG_0403.jpg"]);
   await wall.getByRole("link", { name: "IMG_0402.jpg" }).click();
   await expect(visitor.getByRole("heading", { level: 1 })).toHaveText(/IMG_0402\.jpg/);
   await client.close();

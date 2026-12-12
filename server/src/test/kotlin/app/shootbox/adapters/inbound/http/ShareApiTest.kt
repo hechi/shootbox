@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package app.shootbox.adapters.inbound.http
 
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldStartWith
 import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsBytes
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpMethod
 import kotlinx.serialization.json.JsonElement
@@ -661,5 +663,145 @@ class ShareApiTest {
             call(patch, "/shoots/$pres", """{"status":"delivered"}""", cookie = t).status.value shouldBe 200
             call(post, "/shoots/$pres/shares", """{"role":"client"}""", cookie = t).status.value shouldBe 201
             status(pres) shouldBe "delivered"
+        }
+
+    // ---- all files as one ZIP ----
+
+    private fun zipOf(r: HttpResponse): Map<String, ByteArray> =
+        kotlinx.coroutines.runBlocking { r.bodyAsBytes() }.let { bytes ->
+            java.util.zip
+                .ZipInputStream(bytes.inputStream())
+                .use { zin ->
+                    generateSequence { zin.nextEntry }.associate { it.name to zin.readBytes() }
+                }
+        }
+
+    @Test
+    fun `the team downloads the finished originals of a shoot as one ZIP, and it is counted and audited`() =
+        apiTest {
+            val w = world()
+            // a second file with the same name, finished too
+            val again = uploadFile(w.t, w.shoot, "IMG_1.jpg", TestFiles.jpeg(120, 80))
+            harness.drainJobs()
+            // one more that is still being processed
+            uploadFile(w.t, w.shoot, "IMG_3.jpg", TestFiles.jpeg(100, 70))
+            val r = call(get, "/shoots/${w.shoot}/download", cookie = w.t)
+            r.status.value shouldBe 200
+            r.headers["Content-Type"] shouldBe "application/zip"
+            r.headers["Content-Disposition"]!! shouldBe "attachment; filename=Summer.zip"
+            r.headers["Cache-Control"] shouldBe "no-store"
+            val files = zipOf(r)
+            // the file that is still being processed is left out; the same name is told apart
+            files.keys.sorted() shouldBe listOf("IMG_1 (2).jpg", "IMG_1.jpg", "IMG_2.jpg")
+            // the bytes are the originals (which of the two same-named files comes first is not fixed)
+            val sizes =
+                listOf(
+                    w.ready,
+                    again,
+                ).map { parse(call(get, "/assets/$it", cookie = w.t).bodyAsText()).str("size") }
+            listOf("IMG_1.jpg", "IMG_1 (2).jpg").map { files.getValue(it).size.toString() }.toSet() shouldBe
+                sizes.toSet()
+
+            // the audit log, the activity feed and the shoot's download count know
+            val rows =
+                harness.persistence.dataSource.connection.use { c ->
+                    c
+                        .createStatement()
+                        .executeQuery(
+                            "SELECT actor, data FROM audit_log WHERE action = 'shoot.downloaded'",
+                        ).use { rs ->
+                            generateSequence { if (rs.next()) rs.getString(1) to rs.getString(2) else null }.toList()
+                        }
+                }
+            rows.size shouldBe 1
+            rows[0].second.replace(" ", "") shouldBe """{"files":"3"}"""
+            val feed = call(get, "/activity", cookie = w.t)
+            conforms("/activity", "get", feed, null)
+            parse(feed.bodyAsText()).items().map { it.str("type") } shouldContain "shoot.downloaded"
+            parse(call(get, "/shoots/${w.shoot}", cookie = w.t).bodyAsText()).str("stats", "downloads") shouldBe "1"
+        }
+
+    @Test
+    fun `a guest downloads the ZIP only with the downloads tool, and only what the link shows`() =
+        apiTest {
+            val w = world(tools = """{"downloads":true}""")
+            val off = join(link(w, """{"role":"client","permissions":{"downloads":false}}"""), "Rey P.")
+            val on = join(link(w, """{"role":"client","permissions":{"downloads":true}}"""), "Lando C.")
+            call(get, "/shoots/${w.shoot}/download", headers = guest(off)).let {
+                it.status.value shouldBe 403
+                parse(it.bodyAsText()).str("code") shouldBe "share.downloads_disabled"
+            }
+            call(get, "/shoots/${w.shoot}/download").status.value shouldBe 401
+            val ok = call(get, "/shoots/${w.shoot}/download", headers = guest(on))
+            ok.status.value shouldBe 200
+            zipOf(ok).keys shouldBe setOf("IMG_1.jpg")
+            val who =
+                harness.persistence.dataSource.connection.use { c ->
+                    c
+                        .createStatement()
+                        .executeQuery(
+                            "SELECT actor FROM audit_log WHERE action = 'shoot.downloaded'",
+                        ).use { rs ->
+                            generateSequence { if (rs.next()) rs.getString(1) else null }.toList()
+                        }
+                }
+            who shouldBe listOf("Lando C.")
+            // a guest of another shoot has nothing here
+            val other = newShoot(w.t, "Other")
+            call(get, "/shoots/$other/download", headers = guest(on)).status.value shouldBe 404
+            // the shoot switches downloads off: the link cannot override it
+            call(patch, "/shoots/${w.shoot}", """{"enabledTools":{"downloads":false}}""", cookie = w.t)
+            call(get, "/shoots/${w.shoot}/download", headers = guest(on)).status.value shouldBe 403
+        }
+
+    @Test
+    fun `a guest gets the version shown to clients, not a hidden newer one`() =
+        apiTest {
+            val w = world(tools = """{"downloads":true}""")
+            val on = join(link(w, """{"role":"client","permissions":{"downloads":true}}"""), "Lando C.")
+            val before = zipOf(call(get, "/shoots/${w.shoot}/download", headers = guest(on))).getValue("IMG_1.jpg")
+            val newer = TestFiles.jpeg(90, 60)
+            addRevision(w.t, w.ready, newer, extra = ""","visibleToClient":false""", name = "IMG_1.jpg")
+            // the team gets the newest version, the guest the one shown to clients
+            zipOf(
+                call(get, "/shoots/${w.shoot}/download", cookie = w.t),
+            ).getValue("IMG_1.jpg").contentEquals(newer) shouldBe
+                true
+            zipOf(
+                call(get, "/shoots/${w.shoot}/download", headers = guest(on)),
+            ).getValue("IMG_1.jpg").contentEquals(before) shouldBe
+                true
+        }
+
+    @Test
+    fun `a shoot without finished files, or without a shoot, has no ZIP`() =
+        apiTest {
+            val t = token("han")
+            val empty = newShoot(t, "Empty")
+            call(get, "/shoots/$empty/download", cookie = t).let {
+                it.status.value shouldBe 404
+                parse(it.bodyAsText()).str("code") shouldBe "shoot.no_files"
+            }
+            call(get, "/shoots/00000000-0000-4000-8000-000000000000/download", cookie = t).status.value shouldBe 404
+            call(get, "/shoots/nope/download", cookie = t).status.value shouldBe 404
+        }
+
+    @Test
+    fun `only two ZIP files are written at a time, the rest are told to come back`() =
+        apiTest {
+            val w = world()
+            archiveSlots.acquire(2)
+            try {
+                val r = call(get, "/shoots/${w.shoot}/download", cookie = w.t)
+                r.status.value shouldBe 429
+                r.headers["Retry-After"] shouldBe "30"
+                parse(r.bodyAsText()).str("code") shouldBe "download.busy"
+            } finally {
+                archiveSlots.release(2)
+            }
+            // a free slot is given back after each ZIP, also when it failed
+            call(get, "/shoots/${w.shoot}/download", cookie = w.t).status.value shouldBe 200
+            call(get, "/shoots/nope/download", cookie = w.t).status.value shouldBe 404
+            archiveSlots.availablePermits() shouldBe 2
         }
 }

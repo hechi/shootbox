@@ -47,6 +47,7 @@ export function Gallery({
           mode={shoot.mode}
           tools={shoot.tools}
           sharePreset={sharePreset}
+          hasFiles={(page.counts?.all ?? page.items.length) > 0}
         />
         <div className={styles.body}>
           <FilterPanel

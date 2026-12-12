@@ -57,9 +57,16 @@ describe("Presentation", () => {
     );
   });
 
-  it("has no download button, since there is no download of all files yet", () => {
-    show(page);
+  it("offers the ZIP only when the link allows downloads", () => {
+    const { unmount } = show(page);
     expect(screen.queryByText(/download/i)).toBeNull();
+    unmount();
+    show(page, { canDownload: true });
+    for (const name of ["Download", "Download all"]) {
+      const a = screen.getByRole("link", { name });
+      expect(a.getAttribute("href")).toBe("/g/v1/shoots/s/download");
+      expect(a.hasAttribute("download")).toBe(true);
+    }
   });
 
   it("copies the link of the page", async () => {

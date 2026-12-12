@@ -6,6 +6,7 @@ import app.shootbox.domain.AssetId
 import app.shootbox.domain.AssetState
 import app.shootbox.domain.Revision
 import app.shootbox.domain.RevisionState
+import app.shootbox.domain.ShootId
 import app.shootbox.domain.atRevision
 import java.time.Clock
 import java.time.Duration
@@ -255,6 +256,38 @@ data class RenditionLink(
     val ref: SignedRef,
 )
 
+/** One file of a shoot ZIP: its name inside the ZIP and where it is stored. */
+data class ArchiveEntry(
+    val name: String,
+    val key: String,
+)
+
+data class ShootArchive(
+    val shootName: String,
+    val entries: List<ArchiveEntry>,
+)
+
+/** A name that is free in a ZIP: no folders in it, and " (2)" before the extension when it is taken. */
+internal fun uniqueName(
+    filename: String,
+    taken: MutableSet<String>,
+): String {
+    val clean =
+        filename
+            .replace('/', '_')
+            .replace('\\', '_')
+            .trim()
+            .ifEmpty { "file" }
+    val dot = clean.lastIndexOf('.').takeIf { it > 0 } ?: clean.length
+    var candidate = clean
+    var n = 2
+    while (!taken.add(candidate.lowercase())) {
+        candidate = "${clean.substring(0, dot)} ($n)${clean.substring(dot)}"
+        n++
+    }
+    return candidate
+}
+
 /** What the media route streams. */
 data class MediaFile(
     val key: String,
@@ -370,6 +403,37 @@ class MediaAccess(
         return ref(a.id, ORIGINAL, r.number)
     }
 
+    /**
+     * The originals of a shoot for one ZIP, as the actor sees them now: finished files only, the newest version they
+     * may see. Writing the audit entry here records who asked for the files.
+     */
+    fun archive(
+        actor: Actor,
+        shootId: ShootId,
+    ): ShootArchive {
+        val access = gate.shoot(actor, shootId)
+        if (access.guest != null && !access.guest.tools.downloads) forbidden("share.downloads_disabled")
+        val shoot = shoots.find(access.orgId, shootId) ?: notFound("shoot.not_found")
+        val names = mutableSetOf<String>()
+        val entries = mutableListOf<ArchiveEntry>()
+        var after: AssetPageKey? = null
+        do {
+            val page = assets.list(shootId, AssetFilter(readyOnly = true), after, ARCHIVE_PAGE)
+            for (a in page.items) {
+                val r = seen.current(a, access)
+                val key = r?.originalKey
+                if (r == null || key == null || r.state != RevisionState.READY) continue
+                entries += ArchiveEntry(uniqueName(r.filename, names), key)
+            }
+            after = page.next
+        } while (after != null)
+        if (entries.isEmpty()) notFound("shoot.no_files")
+        audit.record(
+            access.entry(ids, shootId, null, "shoot.downloaded", mapOf("files" to entries.size.toString()), now()),
+        )
+        return ShootArchive(shoot.shoot.name, entries)
+    }
+
     /** Checks the signature and expiry, then returns what to stream. No sign-in needed: the signature is the grant. */
     fun resolve(
         assetId: AssetId,
@@ -395,5 +459,6 @@ class MediaAccess(
     companion object {
         const val ORIGINAL = "original"
         private const val LINK_MINUTES = 10L
+        private const val ARCHIVE_PAGE = 200
     }
 }
