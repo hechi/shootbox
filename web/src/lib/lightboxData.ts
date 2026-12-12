@@ -69,6 +69,7 @@ export async function lightboxData(
   filter: GalleryFilter,
   assetId: string,
   tools: { comments?: boolean; annotations?: boolean } = {},
+  clipQuery?: string,
 ): Promise<LightboxData> {
   const [asset, comments, annotations, near] = await Promise.all([
     get<Asset>(`/assets/${assetId}`),
@@ -80,10 +81,15 @@ export async function lightboxData(
       : get<{ items: Annotation[] }>(`/assets/${assetId}/annotations`),
     neighbours(get, shootId, query, filter, assetId),
   ]);
+  // a clip goes through the clips (screen 18: "3 / 6 clips"), whatever the gallery's filter was
+  const clips =
+    asset.kind === "video" && filter.kind !== "video" && clipQuery
+      ? await neighbours(get, shootId, clipQuery, { kind: "video" }, assetId)
+      : null;
   return {
     asset,
     comments: comments.items,
     annotations: annotations.items,
-    neighbours: near ?? { index: 0, total: 1, previous: null, next: null, strip: [asset] },
+    neighbours: clips ?? near ?? { index: 0, total: 1, previous: null, next: null, strip: [asset] },
   };
 }

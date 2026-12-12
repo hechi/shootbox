@@ -4,13 +4,14 @@ import { describe, expect, it } from "vitest";
 import {
   aspectOf,
   noteAnchor,
+  notePlace,
   relativeTime,
   shapePath,
   shortName,
   simplify,
   stripWindow,
 } from "./lightbox";
-import { neighbours } from "./lightboxData";
+import { lightboxData, neighbours } from "./lightboxData";
 
 const t = createT("en");
 
@@ -149,5 +150,97 @@ describe("neighbours", () => {
   });
   it("gives up on a file the list does not have", async () => {
     expect(await neighbours(get, "s", "q", { kind: "all" }, "zz")).toBeNull();
+  });
+});
+
+describe("lightboxData for a clip", () => {
+  const file = (id: string, kind: "photo" | "video") => ({
+    id,
+    shootId: "s",
+    kind,
+    filename: id,
+    state: "ready" as const,
+    createdAt: "",
+  });
+  const asked: string[] = [];
+  const get = async <T>(path: string) => {
+    asked.push(path);
+    if (path === "/assets/v2") return file("v2", "video") as T;
+    if (path === "/assets/p1") return file("p1", "photo") as T;
+    if (path.endsWith("/comments") || path.endsWith("/annotations")) return { items: [] } as T;
+    if (path.includes("kind=video"))
+      return { items: [file("v1", "video"), file("v2", "video")], counts: { video: 2 } } as T;
+    return {
+      items: [file("p1", "photo"), file("v1", "video"), file("v2", "video")],
+      counts: { all: 3 },
+    } as T;
+  };
+
+  it("goes through the clips only, whatever the gallery's filter was", async () => {
+    const data = await lightboxData(
+      get,
+      "s",
+      "limit=200",
+      { kind: "all" },
+      "v2",
+      {},
+      "limit=200&kind=video",
+    );
+    expect(data.neighbours.strip.map((a) => a.id)).toEqual(["v1", "v2"]);
+    expect(data.neighbours.previous?.id).toBe("v1");
+  });
+  it("leaves a photo with the gallery's list", async () => {
+    const data = await lightboxData(
+      get,
+      "s",
+      "limit=200",
+      { kind: "all" },
+      "p1",
+      {},
+      "limit=200&kind=video",
+    );
+    expect(data.neighbours.strip.map((a) => a.id)).toEqual(["p1", "v1", "v2"]);
+  });
+});
+
+describe("notePlace", () => {
+  it("centers the note under a circle or a box", () => {
+    expect(
+      notePlace({
+        type: "ellipse",
+        points: [
+          [0.2, 0.1],
+          [0.6, 0.5],
+        ],
+      }),
+    ).toEqual({ x: 0.4, y: 0.5, centered: true });
+    expect(
+      notePlace({
+        type: "rect",
+        points: [
+          [0.6, 0.5],
+          [0.2, 0.1],
+        ],
+      }),
+    ).toEqual({
+      x: 0.4,
+      y: 0.5,
+      centered: true,
+    });
+  });
+  it("puts it at the end of a line or a pin", () => {
+    expect(
+      notePlace({
+        type: "arrow",
+        points: [
+          [0.1, 0.1],
+          [0.3, 0.4],
+        ],
+      }),
+    ).toEqual({
+      x: 0.3,
+      y: 0.4,
+      centered: false,
+    });
   });
 });

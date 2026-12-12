@@ -93,6 +93,20 @@ export function noteAnchor(shape: Shape): [number, number] {
   return [last[0] ?? 0, last[1] ?? 0];
 }
 
+/**
+ * Where a shape's note is written, in fractions of the picture: under a circle or box, centered; at the end of a line
+ * otherwise.
+ */
+export function notePlace(shape: Shape): { x: number; y: number; centered: boolean } {
+  if (shape.type === "ellipse" || shape.type === "rect") {
+    const xs = shape.points.map((p) => p[0] ?? 0);
+    const ys = shape.points.map((p) => p[1] ?? 0);
+    return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: Math.max(...ys), centered: true };
+  }
+  const [x, y] = noteAnchor(shape);
+  return { x, y, centered: false };
+}
+
 /** The shape of the picture, for fitting the stage around it. Unknown sizes are 3:2. */
 export function aspectOf(asset: Pick<Asset, "width" | "height">): number {
   return asset.width && asset.height ? asset.width / asset.height : 1.5;

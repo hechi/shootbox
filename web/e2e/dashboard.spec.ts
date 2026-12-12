@@ -24,11 +24,11 @@ test("sign in, see the shoots, filter and search", async ({ page }) => {
 
   await expect(page.getByRole("heading", { name: "Shoots", level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Summer campaign" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "All 5" })).toHaveAttribute("aria-current", "true");
-  await expect(page.getByRole("link", { name: "Collaborating 4" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "All 6" })).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("link", { name: "Collaborating 5" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Presenting 1" })).toBeVisible();
   const live = page.getByRole("img", { name: "Someone is in this shoot right now" });
-  await expect(live).toHaveCount(3);
+  await expect(live).toHaveCount(4);
   await expect(
     page.getByRole("listitem").filter({ hasText: "Summer campaign" }).locator(live),
   ).toHaveCount(1);
@@ -38,7 +38,7 @@ test("sign in, see the shoots, filter and search", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Skywalker wedding" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Summer campaign" })).toHaveCount(0);
 
-  await page.getByRole("link", { name: "All 5" }).click();
+  await page.getByRole("link", { name: "All 6" }).click();
   await expect(page).toHaveURL(/localhost|127\.0\.0\.1:\d+\/$/);
   await page.getByRole("searchbox").fill("naboo");
   await page.getByRole("searchbox").press("Enter");

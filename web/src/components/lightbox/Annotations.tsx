@@ -2,7 +2,7 @@
 "use client";
 
 import type { Annotation, Shape } from "@/api/types";
-import { clamp01, noteAnchor, shapePath, simplify } from "@/lib/lightbox";
+import { clamp01, notePlace, shapePath, simplify } from "@/lib/lightbox";
 import { useRef, useState, type PointerEvent } from "react";
 import styles from "./Lightbox.module.css";
 
@@ -76,7 +76,7 @@ export function Annotations({
     >
       {shapes.map(({ key, shape, note }) => {
         const stroke = shape.color ?? "#e5483b";
-        const [nx, ny] = noteAnchor(shape);
+        const place = notePlace(shape);
         return (
           <g key={key}>
             <path
@@ -89,7 +89,13 @@ export function Annotations({
               vectorEffect="non-scaling-stroke"
             />
             {note ? (
-              <text x={nx * w - 120} y={ny * h - 8} fill={stroke} className={styles.note}>
+              <text
+                x={place.centered ? place.x * w : place.x * w - 120}
+                y={place.centered ? place.y * h + 31 : place.y * h - 8}
+                textAnchor={place.centered ? "middle" : undefined}
+                fill={stroke}
+                className={styles.note}
+              >
                 {note}
               </text>
             ) : null}

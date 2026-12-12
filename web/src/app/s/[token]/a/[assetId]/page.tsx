@@ -43,6 +43,7 @@ export default async function GuestLightbox({ params, searchParams }: Props) {
       filter,
       assetId,
       tools,
+      assetQuery({ filter: { kind: "video" }, sort: "name" }, 200),
     );
   } catch (e) {
     if (e instanceof ApiError && (e.status === 404 || e.status === 403)) notFound();

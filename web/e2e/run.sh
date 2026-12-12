@@ -84,6 +84,22 @@ curl -sf -b "$JAR" -X DELETE "$A/shares/$(echo "$GONE" | json 'd["id"]')" >/dev/
 export SHOOTBOX_E2E_CLIENT=$CLIENT SHOOTBOX_E2E_CLIENT_LINK=$CLIENT_LINK SHOOTBOX_E2E_LOCKED_LINK=$LOCKED_LINK
 export SHOOTBOX_E2E_GONE_LINK=$(echo "$GONE" | json 'd["url"].split("/s/")[1]')
 
+# two short clips for the video review
+CLIPS=$(seed '{"name":"E2E Clips","mode":"collaboration","clientName":"Mos Eisley Eats"}')
+for c in a b; do
+  f=$WEB/e2e/fixtures/clip-$c.mp4
+  up=$(curl -sf -b "$JAR" -H 'Content-Type: application/json' \
+    -d "{\"filename\":\"CLIP_$c.mp4\",\"size\":$(stat -c %s "$f"),\"contentType\":\"video/mp4\"}" "$A/shoots/$CLIPS/assets" | json 'd["id"]')
+  curl -sf -b "$JAR" -X PUT --data-binary @"$f" "$A/uploads/$up/parts/1" >/dev/null
+  ASSET[clip$c]=$(curl -sf -b "$JAR" -X POST "$A/uploads/$up/complete" | json 'd["id"]')
+done
+for c in a b; do
+  for _ in $(seq 1 120); do
+    [[ $(curl -sf -b "$JAR" "$A/assets/${ASSET[clip$c]}" | json 'd["state"]') == ready ]] && break; sleep 0.5
+  done
+done
+export SHOOTBOX_E2E_CLIPS=$CLIPS SHOOTBOX_E2E_CLIP_A=${ASSET[clipa]} SHOOTBOX_E2E_CLIP_B=${ASSET[clipb]}
+
 # the standalone server expects the built files beside it
 mkdir -p "$WEB/.next/standalone/.next" && rm -rf "$WEB/.next/standalone/.next/static" && cp -r "$WEB/.next/static" "$WEB/.next/standalone/.next/static"
 [[ -d $WEB/public ]] && cp -r "$WEB/public" "$WEB/.next/standalone/" || true

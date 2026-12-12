@@ -230,3 +230,101 @@ describe("Lightbox", () => {
     );
   });
 });
+
+describe("Lightbox with a clip", () => {
+  const clip: Asset = {
+    ...asset,
+    id: "v3",
+    kind: "video",
+    filename: "CLIP_0004.mp4",
+    durationMs: 24000,
+    width: 1920,
+    height: 1080,
+  };
+  const at = (id: string, startMs: number, endMs?: number): Comment => ({
+    ...comment,
+    id,
+    assetId: "v3",
+    body: `note ${id}`,
+    timecode: { startMs, endMs },
+  });
+
+  it("shows the player, the clips and the comments in the order of the clip", () => {
+    show({
+      asset: clip,
+      index: 2,
+      total: 6,
+      strip: [{ asset: clip, href: "/x" }],
+      comments: [
+        { ...comment, id: "reply", body: "reply" },
+        at("late", 15000),
+        at("early", 7000, 9000),
+      ],
+    });
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(
+      /CLIP_0004\.mp4\s*3 \/ 6 clips/,
+    );
+    expect(screen.getByText("0:00 / 0:24")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Clips in this shoot" })).toBeTruthy();
+    expect(screen.getByText("Comments on the timeline")).toBeTruthy();
+    const bodies = screen.getAllByRole("listitem").map((li) => li.textContent);
+    expect(bodies.findIndex((b) => b?.includes("note early"))).toBeLessThan(
+      bodies.findIndex((b) => b?.includes("note late")),
+    );
+    expect(bodies.at(-1)).toContain("reply");
+  });
+
+  it("goes to a comment's time and takes its range for the next comment", () => {
+    show({ asset: clip, comments: [at("early", 7000, 9000)] });
+    fireEvent.click(screen.getByRole("button", { name: "Go to 0:07" }));
+    expect(screen.getByText("0:07 / 0:24")).toBeTruthy();
+    expect(screen.getByLabelText("Add a comment").getAttribute("placeholder")).toBe(
+      "Comment at 0:07 – 0:09",
+    );
+  });
+
+  it("sends a comment with the time it belongs to", async () => {
+    const fetchMock = vi.fn(
+      async (_url: string, init?: RequestInit) =>
+        new Response(
+          JSON.stringify({
+            ...comment,
+            id: "new",
+            body: "hi",
+            timecode: JSON.parse(String(init?.body)).timecode,
+          }),
+          {
+            status: 201,
+          },
+        ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    show({ asset: clip, comments: [at("early", 7000)] });
+    fireEvent.click(screen.getByRole("button", { name: "Go to 0:07" }));
+    fireEvent.change(screen.getByLabelText("Add a comment"), { target: { value: "hi" } });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Send" })));
+    expect(fetchMock.mock.calls[0]![0]).toBe("/v1/assets/v3/comments");
+    expect(JSON.parse(String(fetchMock.mock.calls[0]![1]?.body))).toEqual({
+      body: "hi",
+      timecode: { startMs: 7000 },
+    });
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps the track's own arrow keys, and C goes to the comment field", () => {
+    show({ asset: clip, comments: [] });
+    push.mockClear();
+    const track = screen.getByRole("slider", { name: "Position in the clip" });
+    fireEvent.keyDown(track, { key: "ArrowRight" });
+    expect(push).not.toHaveBeenCalled();
+    expect(screen.getByText("0:05 / 0:24")).toBeTruthy();
+    fireEvent.keyDown(track, { key: "c" });
+    expect(document.activeElement).toBe(screen.getByLabelText("Add a comment"));
+  });
+
+  it("has no player for a photo", () => {
+    show();
+    expect(screen.queryByRole("slider")).toBeNull();
+    expect(screen.queryByText("Clips in this shoot")).toBeNull();
+  });
+});

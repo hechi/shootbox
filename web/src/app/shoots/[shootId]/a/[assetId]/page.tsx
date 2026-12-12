@@ -24,7 +24,15 @@ export default async function StaffLightbox({ params, searchParams }: Props) {
   const search = gallerySearch(query);
   let data;
   try {
-    data = await lightboxData(apiGet, shootId, assetQuery(query, 200), query.filter, assetId);
+    data = await lightboxData(
+      apiGet,
+      shootId,
+      assetQuery(query, 200),
+      query.filter,
+      assetId,
+      {},
+      assetQuery({ ...query, filter: { kind: "video" } }, 200),
+    );
   } catch (e) {
     if (e instanceof ApiError && (e.status === 404 || e.status === 403)) notFound();
     throw e;

@@ -529,3 +529,89 @@ export const shareFixture = {
     createdAt: "2026-12-01T10:00:00Z",
   } satisfies ShareLink,
 };
+
+/** The data of the reference screen 18: clip CLIP_0004.mp4, the third of six, stopped at 0:07 with a section selected. */
+export function videoFixture(now: Date) {
+  const minutesAgo = (m: number) => new Date(now.getTime() - m * 60_000).toISOString();
+  const durations = [12000, 8000, 24000, 18000, 15000, 31000];
+  const gradients: Record<string, [string, string]> = {
+    v1: ["#e5483b", "#a02018"],
+    v2: ["#f4a261", "#c9553a"],
+    v3: ["#2a6f6a", "#10262a"],
+    v4: ["#8fcbe6", "#2aa0c4"],
+    v5: ["#b5839d", "#6d597a"],
+    v6: ["#a0c95a", "#3f6b3a"],
+  };
+  const assets = durations.map((durationMs, i): Asset => ({
+    id: `v${i + 1}`,
+    shootId: "summer",
+    kind: "video",
+    filename: `CLIP_000${i + 2}.mp4`,
+    state: "ready",
+    durationMs,
+    width: 1920,
+    height: 1080,
+    createdAt: "2026-12-12T10:00:00Z",
+    review: {
+      stars: 3,
+      label: "green",
+      likes: 2,
+      mine: {
+        assetId: `v${i + 1}`,
+        version: 1,
+        stars: 3,
+        label: "green",
+        flag: "yes",
+        liked: true,
+      },
+    },
+  }));
+  const comments: Comment[] = [
+    {
+      id: "c2",
+      assetId: "v3",
+      author: "Lando C.",
+      authorIsClient: true,
+      body: "Music is too loud here. Can we lower it?",
+      timecode: { startMs: 15000 },
+      createdAt: minutesAgo(14),
+    },
+    {
+      id: "c1",
+      assetId: "v3",
+      author: "Leia O.",
+      authorIsClient: true,
+      body: "Cut this moment shorter, the wave is too long.",
+      timecode: { startMs: 7000, endMs: 9000 },
+      createdAt: minutesAgo(2),
+    },
+    {
+      id: "c3",
+      assetId: "v3",
+      author: "Han Solo",
+      authorIsClient: false,
+      body: "Got it. I will upload a v2 with a shorter cut.",
+      createdAt: minutesAgo(0),
+    },
+  ];
+  // the circle of screen 18, in fractions of the 960 by 520 player
+  const annotations: Annotation[] = [
+    {
+      id: "n1",
+      assetId: "v3",
+      author: "Leia O.",
+      createdAt: minutesAgo(2),
+      note: "cut here",
+      timecode: { startMs: 7000 },
+      shape: {
+        type: "ellipse",
+        color: "#e5483b",
+        points: [
+          [600 / 960, 94 / 520],
+          [790 / 960, 244 / 520],
+        ],
+      },
+    },
+  ];
+  return { assets, current: assets[2]!, comments, annotations, gradients };
+}

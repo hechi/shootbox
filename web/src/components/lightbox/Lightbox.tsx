@@ -6,10 +6,12 @@ import { useT } from "@/i18n/provider";
 import { trayLabels } from "@/lib/clientGallery";
 import { formatDuration } from "@/lib/gallery";
 import { aspectOf, relativeTime, shortName } from "@/lib/lightbox";
+import { commentTimecode, FRAME_MS, onShow, type Range } from "@/lib/video";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { Annotations } from "./Annotations";
+import { VideoStage } from "./VideoStage";
 import styles from "./Lightbox.module.css";
 
 export type LightboxTheme = "dark" | "light-gray";
@@ -46,6 +48,14 @@ function marksOf(asset: Asset, mode: "staff" | "guest"): Marks {
   };
 }
 
+/** Comments in the order of the clip: those on the timeline by time, then the others as they came. */
+function onTimeline(list: Comment[]): Comment[] {
+  const timed = list
+    .filter((c) => c.timecode)
+    .sort((a, b) => a.timecode!.startMs - b.timecode!.startMs);
+  return [...timed, ...list.filter((c) => !c.timecode)];
+}
+
 export type StripItem = { asset: Asset; href: string };
 
 /**
@@ -71,6 +81,7 @@ export function Lightbox({
   versionsHref,
   gradients,
   initialPen = false,
+  initialVideo,
 }: {
   mode: "staff" | "guest";
   /** "/v1" for the photographer, "/g/v1" on a share link. */
@@ -93,6 +104,8 @@ export function Lightbox({
   gradients?: Record<string, [string, string]>;
   /** Start with the pen on, for design checks. */
   initialPen?: boolean;
+  /** Where a clip stands, for design checks: the time, the selected section, and whether it plays. */
+  initialVideo?: { timeMs: number; selection: Range | null; playing: boolean };
 }) {
   const t = useT();
   const router = useRouter();
@@ -107,6 +120,10 @@ export function Lightbox({
   const [error, setError] = useState<string | null>(null);
   const [brightness, setBrightness] = useState(50);
   const root = useRef<HTMLDivElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [timeMs, setTimeMs] = useState(initialVideo?.timeMs ?? 0);
+  const [selection, setSelection] = useState<Range | null>(initialVideo?.selection ?? null);
+  const isVideo = asset.kind === "video";
   const proof = theme === "light-gray";
 
   // another file: start from what the server sent for it
@@ -118,8 +135,12 @@ export function Lightbox({
     setAnnotations(initialAnnotations);
     setMine([]);
     setError(null);
+    if (!initialVideo) {
+      setTimeMs(0);
+      setSelection(null);
+    }
     /* eslint-enable react-hooks/set-state-in-effect */
-  }, [asset, mode, initialComments, initialAnnotations]);
+  }, [asset, mode, initialComments, initialAnnotations, initialVideo]);
 
   useEffect(() => {
     const raw = localStorage.getItem("sb.proof.brightness");
@@ -189,10 +210,13 @@ export function Lightbox({
     const form = e.currentTarget;
     const body = String(new FormData(form).get("body") ?? "").trim();
     if (!body) return;
+    const timecode = isVideo
+      ? commentTimecode(selection, timeMs, asset.durationMs ?? 0)
+      : undefined;
     const res = await fetch(`${api}/assets/${asset.id}/comments`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ body }),
+      body: JSON.stringify(timecode ? { body, timecode } : { body }),
     }).catch(() => null);
     if (!res?.ok) {
       setError(t("lightbox.commentFailed"));
@@ -200,7 +224,14 @@ export function Lightbox({
     }
     const made = (await res.json()) as Comment;
     setComments((c) => [...c, made]);
+    setSelection(null);
     form.reset();
+  };
+
+  const seek = (ms: number) => {
+    const at = Math.max(0, Math.min(ms, asset.durationMs ?? 0));
+    if (videoRef.current) videoRef.current.currentTime = at / 1000;
+    setTimeMs(at);
   };
 
   // keys work anywhere in the lightbox, except while typing
@@ -209,11 +240,25 @@ export function Lightbox({
       const target = e.target as HTMLElement | null;
       if (
         target &&
-        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable ||
+          // the track keeps its own arrow keys
+          (target.getAttribute?.("role") === "slider" && e.key.startsWith("Arrow")))
       )
         return;
       if (e.altKey || e.ctrlKey || e.metaKey) return;
-      if (e.key === "ArrowLeft" && previousHref) router.push(previousHref);
+      const clip = videoRef.current;
+      if (isVideo && e.key === " " && clip) {
+        if (clip.paused) void clip.play().catch(() => undefined);
+        else clip.pause();
+      } else if (isVideo && (e.key === "," || e.key === ".")) {
+        clip?.pause();
+        seek(timeMs + (e.key === "." ? FRAME_MS : -FRAME_MS));
+      } else if (isVideo && (e.key === "c" || e.key === "C") && tools.comments !== false) {
+        clip?.pause();
+        root.current?.querySelector<HTMLInputElement>("input[name=body]")?.focus();
+      } else if (e.key === "ArrowLeft" && previousHref) router.push(previousHref);
       else if (e.key === "ArrowRight" && nextHref) router.push(nextHref);
       else if (e.key === "Escape") router.push(closeHref);
       else if (/^[0-5]$/.test(e.key) && tools.stars !== false) change({ stars: Number(e.key) });
@@ -229,6 +274,13 @@ export function Lightbox({
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  const timePlaceholder = () =>
+    selection?.endMs !== undefined
+      ? t("video.commentRange", {
+          from: formatDuration(selection.startMs),
+          to: formatDuration(selection.endMs),
+        })
+      : t("video.commentAt", { time: formatDuration(selection?.startMs ?? timeMs) });
   const aspect = aspectOf(asset);
   const gradient = gradients?.[asset.id];
   const media = (kind: string) => `${api}/assets/${asset.id}/renditions/${kind}`;
@@ -237,7 +289,7 @@ export function Lightbox({
   return (
     <div
       ref={root}
-      className={`${styles.box} ${proof ? styles.proof : ""}`}
+      className={`${styles.box} ${proof ? styles.proof : ""} ${isVideo ? styles.videoBox : ""}`}
       data-theme={theme}
       style={
         proof ? ({ "--canvas": `hsl(0 0% ${30 + brightness * 0.5}%)` } as CSSProperties) : undefined
@@ -254,7 +306,7 @@ export function Lightbox({
         <h1 className={styles.title}>
           {asset.filename}
           <span className={styles.position}>
-            {t("lightbox.position", { index: index + 1, total })}
+            {t(isVideo ? "video.position" : "lightbox.position", { index: index + 1, total })}
           </span>
         </h1>
         <span className={styles.actions}>
@@ -271,31 +323,39 @@ export function Lightbox({
         </span>
       </header>
 
-      <div className={styles.stage}>
-        <div className={styles.fit} style={{ "--aspect": String(aspect) } as CSSProperties}>
-          {gradient ? (
-            <div
-              className={styles.picture}
-              style={{ background: `linear-gradient(${gradient[0]}, ${gradient[1]})` }}
-            />
-          ) : asset.kind === "video" ? (
-            <video
-              className={styles.picture}
-              src={media("video-720p")}
-              poster={media("poster")}
-              controls
-              preload="metadata"
-              aria-label={t("gallery.video", { duration: formatDuration(asset.durationMs ?? 0) })}
-            />
-          ) : (
-            // eslint-disable-next-line @next/next/no-img-element -- the address is a redirect to a signed link
-            <img
-              className={styles.picture}
-              src={media("preview")}
-              alt={t("lightbox.photo", { name: asset.filename })}
-            />
-          )}
-          {asset.kind !== "video" ? (
+      {isVideo ? (
+        <div className={styles.videoColumn}>
+          <VideoStage
+            asset={asset}
+            src={media("video-720p")}
+            poster={media("poster")}
+            gradient={gradient}
+            videoRef={videoRef}
+            comments={comments}
+            annotations={annotations}
+            timeMs={timeMs}
+            onTime={setTimeMs}
+            selection={selection}
+            onSelect={setSelection}
+            initialPlaying={initialVideo?.playing}
+          />
+        </div>
+      ) : (
+        <div className={styles.stage}>
+          <div className={styles.fit} style={{ "--aspect": String(aspect) } as CSSProperties}>
+            {gradient ? (
+              <div
+                className={styles.picture}
+                style={{ background: `linear-gradient(${gradient[0]}, ${gradient[1]})` }}
+              />
+            ) : (
+              // eslint-disable-next-line @next/next/no-img-element -- the address is a redirect to a signed link
+              <img
+                className={styles.picture}
+                src={media("preview")}
+                alt={t("lightbox.photo", { name: asset.filename })}
+              />
+            )}
             <Annotations
               items={annotations}
               aspect={aspect}
@@ -303,43 +363,43 @@ export function Lightbox({
               color={penColor}
               onDraw={draw}
             />
-          ) : null}
-          {canDraw && asset.kind !== "video" ? (
-            <div className={styles.tools}>
-              <button
-                type="button"
-                className={`${styles.tool} ${pen ? styles.toolOn : ""}`}
-                aria-pressed={pen}
-                onClick={() => setPen(!pen)}
-              >
-                {t("lightbox.pen")}
-              </button>
-              <button
-                type="button"
-                className={styles.tool}
-                onClick={undo}
-                disabled={mine.length === 0}
-              >
-                {t("lightbox.undo")}
-              </button>
-              {penColors.map((c) => (
+            {canDraw ? (
+              <div className={styles.tools}>
                 <button
-                  key={c.name}
                   type="button"
-                  className={`${styles.penColor} ${penColor === c.value ? styles.penOn : ""}`}
-                  style={{ background: c.value }}
-                  aria-label={t("lightbox.penColor", { color: t(`color.${c.name}`) })}
-                  aria-pressed={penColor === c.value}
-                  onClick={() => {
-                    setPenColor(c.value);
-                    setPen(true);
-                  }}
-                />
-              ))}
-            </div>
-          ) : null}
+                  className={`${styles.tool} ${pen ? styles.toolOn : ""}`}
+                  aria-pressed={pen}
+                  onClick={() => setPen(!pen)}
+                >
+                  {t("lightbox.pen")}
+                </button>
+                <button
+                  type="button"
+                  className={styles.tool}
+                  onClick={undo}
+                  disabled={mine.length === 0}
+                >
+                  {t("lightbox.undo")}
+                </button>
+                {penColors.map((c) => (
+                  <button
+                    key={c.name}
+                    type="button"
+                    className={`${styles.penColor} ${penColor === c.value ? styles.penOn : ""}`}
+                    style={{ background: c.value }}
+                    aria-label={t("lightbox.penColor", { color: t(`color.${c.name}`) })}
+                    aria-pressed={penColor === c.value}
+                    onClick={() => {
+                      setPenColor(c.value);
+                      setPen(true);
+                    }}
+                  />
+                ))}
+              </div>
+            ) : null}
+          </div>
         </div>
-      </div>
+      )}
 
       {proof ? (
         <div className={styles.proofBar}>
@@ -367,25 +427,31 @@ export function Lightbox({
       ) : null}
 
       <nav className={styles.strip} aria-label={t("lightbox.strip")}>
-        {strip.map((s) => {
-          const g = gradients?.[s.asset.id];
-          const current = s.asset.id === asset.id;
-          return (
-            <Link
-              key={s.asset.id}
-              href={s.href}
-              className={`${styles.thumb} ${current ? styles.current : ""}`}
-              aria-current={current ? "true" : undefined}
-              aria-label={s.asset.filename}
-              style={g ? { background: `linear-gradient(${g[0]}, ${g[1]})` } : undefined}
-            >
-              {!g ? (
-                // eslint-disable-next-line @next/next/no-img-element -- the address is a redirect to a signed link
-                <img src={`${api}/assets/${s.asset.id}/renditions/thumb`} alt="" loading="lazy" />
-              ) : null}
-            </Link>
-          );
-        })}
+        {isVideo ? <h2 className={styles.stripTitle}>{t("video.clips")}</h2> : null}
+        <div className={styles.thumbs}>
+          {strip.map((s) => {
+            const g = gradients?.[s.asset.id];
+            const current = s.asset.id === asset.id;
+            return (
+              <Link
+                key={s.asset.id}
+                href={s.href}
+                className={`${styles.thumb} ${current ? styles.current : ""}`}
+                aria-current={current ? "true" : undefined}
+                aria-label={s.asset.filename}
+                style={g ? { background: `linear-gradient(${g[0]}, ${g[1]})` } : undefined}
+              >
+                {!g ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- the address is a redirect to a signed link
+                  <img src={`${api}/assets/${s.asset.id}/renditions/thumb`} alt="" loading="lazy" />
+                ) : null}
+                {isVideo ? (
+                  <span className={styles.length}>▶ {formatDuration(s.asset.durationMs ?? 0)}</span>
+                ) : null}
+              </Link>
+            );
+          })}
+        </div>
         {previousHref ? (
           <Link href={previousHref} className={styles.hidden}>
             {t("lightbox.previous")}
@@ -444,7 +510,7 @@ export function Lightbox({
         ) : null}
         {tools.flags !== false || tools.likes !== false ? (
           <section>
-            <h3 className={styles.section}>{t("lightbox.flag")}</h3>
+            {!isVideo ? <h3 className={styles.section}>{t("lightbox.flag")}</h3> : null}
             <div className={styles.flags}>
               {tools.flags !== false
                 ? (["yes", "maybe", "no"] as const).map((f) => (
@@ -480,17 +546,32 @@ export function Lightbox({
         ) : null}
         {tools.comments !== false ? (
           <section className={styles.commentsSection}>
-            <h3 className={`${styles.section} ${styles.strong}`}>{t("lightbox.comments")}</h3>
+            <h3 className={`${styles.section} ${styles.strong}`}>
+              {t(isVideo ? "video.comments" : "lightbox.comments")}
+            </h3>
             <ol className={styles.comments}>
               {comments.length === 0 ? (
                 <li className={styles.noComments}>{t("lightbox.noComments")}</li>
               ) : null}
-              {comments.map((c) => (
+              {(isVideo ? onTimeline(comments) : comments).map((c) => (
                 <li
                   key={c.id}
                   className={`${styles.comment} ${c.authorIsClient === false ? styles.team : ""} ${c.resolved ? styles.resolved : ""}`}
                 >
                   <p className={styles.commentHead}>
+                    {isVideo && c.timecode ? (
+                      <button
+                        type="button"
+                        className={`${styles.chip} ${onShow(c.timecode, timeMs) ? styles.chipNow : ""}`}
+                        aria-label={t("video.jump", { time: formatDuration(c.timecode.startMs) })}
+                        onClick={() => {
+                          seek(c.timecode!.startMs);
+                          setSelection(c.timecode!.endMs !== undefined ? { ...c.timecode! } : null);
+                        }}
+                      >
+                        {formatDuration(c.timecode.startMs)}
+                      </button>
+                    ) : null}
                     <span>{shortName(c.author)}</span>
                     <span className={styles.when}>{relativeTime(t, c.createdAt)}</span>
                     {c.resolved ? (
@@ -510,7 +591,7 @@ export function Lightbox({
               <input
                 name="body"
                 className={styles.input}
-                placeholder={t("lightbox.addComment")}
+                placeholder={isVideo ? timePlaceholder() : t("lightbox.addComment")}
                 aria-label={t("lightbox.addComment")}
                 maxLength={4000}
                 autoComplete="off"

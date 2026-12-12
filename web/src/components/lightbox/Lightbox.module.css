@@ -690,3 +690,321 @@ section:has(.flags) .section {
 .proof .input::placeholder {
   color: #888;
 }
+
+/* ---- video review (screen 18) ---- */
+.videoBox {
+  grid-template-rows: 76px auto 1fr;
+}
+
+.videoBox .panel {
+  height: calc(100vh - 196px);
+  padding-bottom: 14px;
+}
+
+.videoColumn {
+  grid-column: 1;
+  min-width: 0;
+}
+
+.player {
+  position: relative;
+  height: calc(100vh - 380px);
+  min-height: 300px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #000;
+}
+
+.clip {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  cursor: pointer;
+}
+
+.timeChip {
+  position: absolute;
+  top: 16px;
+  left: 20px;
+  height: 28px;
+  padding: 0 14px;
+  border-radius: 14px;
+  background: rgb(0 0 0 / 70%);
+  color: #fff;
+  font-size: 12px;
+  line-height: 28px;
+}
+
+.controls {
+  height: 118px;
+  margin-top: 16px;
+  padding: 16px 35px 0 20px;
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.transport {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 44px;
+}
+
+.playButton {
+  display: grid;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #111;
+  font-family: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.clock {
+  flex: none;
+  width: 75px;
+  margin-right: 19px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 17px;
+  font-variant-numeric: tabular-nums;
+}
+
+.trackBox {
+  position: relative;
+  flex: 1;
+  height: 18px;
+  margin-right: 18px;
+}
+
+.track {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.rail,
+.progress {
+  position: absolute;
+  top: 6px;
+  left: 0;
+  height: 6px;
+  border-radius: 3px;
+}
+
+.rail {
+  width: 100%;
+  background: #3a3a40;
+}
+
+.progress {
+  background: var(--accent);
+}
+
+.range {
+  position: absolute;
+  top: 2px;
+  height: 14px;
+  border-radius: 4px;
+  background: rgb(255 216 77 / 33%);
+}
+
+.playhead {
+  position: absolute;
+  top: 0;
+  width: 18px;
+  height: 18px;
+  margin-left: -9px;
+  border-radius: 50%;
+  background: var(--text);
+}
+
+.marker {
+  position: absolute;
+  top: -14px;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.markerRed {
+  background: #e5483b;
+}
+
+.markerBlue {
+  background: #3b82f6;
+}
+
+.options {
+  display: flex;
+  flex: none;
+  gap: 18px;
+}
+
+.option {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--heading-quiet-2, #8e8c88);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 16px;
+}
+
+button.option {
+  cursor: pointer;
+}
+
+button.option:hover {
+  color: var(--accent);
+}
+
+.videoHelp {
+  margin: 20px 0 0;
+  color: #8e8c88;
+  font-size: 12px;
+  line-height: 15px;
+}
+
+.videoBox .strip {
+  flex-direction: column;
+  gap: 11px;
+  margin-top: 18px;
+}
+
+.stripTitle {
+  margin: 0;
+  color: var(--heading-quiet);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 1.5px;
+  line-height: 13px;
+  text-transform: uppercase;
+}
+
+.thumbs {
+  display: flex;
+  gap: 12px;
+}
+
+.videoBox .thumb {
+  position: relative;
+  width: 128px;
+  height: 80px;
+}
+
+.videoBox .current {
+  outline-width: 3px;
+  outline-offset: -3px;
+  outline-color: var(--accent);
+}
+
+.length {
+  position: absolute;
+  bottom: 9px;
+  left: 12px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 13px;
+}
+
+.videoBox .panelTitle {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.videoBox .comment {
+  min-height: 0;
+  padding: 14px 14px 16px;
+}
+
+.videoBox .commentBody {
+  margin-top: 8px;
+  font-size: 14px;
+  line-height: 17px;
+}
+
+.videoBox .commentHead:has(.chip) + .commentBody {
+  margin-top: 12px;
+}
+
+.chip {
+  display: inline-block;
+  width: 48px;
+  height: 24px;
+  margin-right: 10px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: #3b82f6;
+  color: #fff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 24px;
+  text-align: center;
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.chipNow {
+  background: var(--accent);
+  color: #111;
+}
+
+.videoBox .compose {
+  flex-direction: row;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.videoBox .input {
+  flex: 1;
+  order: 1;
+  min-width: 0;
+  height: 44px;
+  border-radius: 22px;
+}
+
+.videoBox .send {
+  order: 2;
+  width: 80px;
+  height: 44px;
+  border-radius: 22px;
+}
+
+.videoBox .section {
+  margin: 16px 0 11px;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 13px;
+}
+
+.videoBox .panelTitle + section > .section {
+  margin: 24px 0 7px;
+}
+
+.videoBox .commentsSection .section {
+  margin: 32px 0 13px;
+}
+
+.videoBox .flags {
+  flex-wrap: nowrap;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.videoBox .comment:has(.chip) {
+  min-height: 100px;
+}
