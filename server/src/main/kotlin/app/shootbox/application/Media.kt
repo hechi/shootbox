@@ -320,6 +320,23 @@ class MediaAccess(
             .map { RenditionLink(it, ref(a.id, it.kind.wire, r.number)) }
     }
 
+    /**
+     * A signed link to one rendition. Pages use it for pictures: the address of the picture stays the same, and each
+     * time it is opened it leads to a fresh link.
+     */
+    fun link(
+        actor: Actor,
+        id: AssetId,
+        kind: String,
+        revision: Int?,
+    ): SignedRef {
+        val wire = RenditionKind.fromWire(kind) ?: notFound("rendition.not_found")
+        val (a, access) = gate.asset(actor, id)
+        val r = seen.resolve(a, access, revision)
+        renditions.find(a.id, r.number, wire) ?: notFound("rendition.not_found")
+        return ref(a.id, wire.wire, r.number)
+    }
+
     fun download(
         p: Principal,
         id: AssetId,

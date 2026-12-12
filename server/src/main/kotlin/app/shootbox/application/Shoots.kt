@@ -90,6 +90,12 @@ class ShootService(
         return shoots.list(p.user.orgId, scoped, after, limit.coerceIn(1, MAX_LIMIT))
     }
 
+    /** Numbers for the filters of the list. They do not depend on the filters that are set. */
+    fun counts(p: Principal): ShootCounts {
+        if (!Policy.canViewShoots(p.user.role)) forbidden()
+        return shoots.counts(p.user.orgId, if (p.isShootRestricted) p.shootIds!!.map { it.value }.toSet() else null)
+    }
+
     fun get(
         p: Principal,
         id: ShootId,

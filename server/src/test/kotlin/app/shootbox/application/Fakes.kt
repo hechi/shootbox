@@ -111,6 +111,11 @@ class FakeShoots : ShootRepository {
 
     override fun orgOf(id: ShootId) = rows[id]?.orgId
 
+    override fun counts(
+        orgId: OrgId,
+        ids: Set<String>?,
+    ) = ShootCounts(rows.values.count { it.orgId == orgId && (ids == null || it.id.value in ids) })
+
     override fun update(shoot: Shoot) {
         rows[shoot.id] = shoot
     }

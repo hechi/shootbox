@@ -59,6 +59,8 @@ private fun SignedRef.url(base: String) = base + path()
 private fun revisionParam(call: ApplicationCall): Int? =
     call.request.queryParameters["revision"]?.let { it.toIntOrNull()?.takeIf { n -> n >= 1 } ?: noRevision() }
 
+private const val REDIRECT_SECONDS = 300
+
 private fun badSignature(): Nothing = throw AppException(FailureKind.FORBIDDEN, "media.bad_signature")
 
 private fun noRevision(): Nothing = throw AppException(FailureKind.NOT_FOUND, "revision.not_found")
@@ -85,6 +87,19 @@ fun Route.mediaRoutes(
             }
         call.response.header(HttpHeaders.CacheControl, "no-store")
         call.respond(RenditionListDto(items))
+    }
+    get("/assets/{assetId}/renditions/{kind}") {
+        val actor = authn.actor(call)
+        val ref =
+            media.link(
+                actor,
+                assetIdOr404(call.parameters["assetId"]),
+                call.parameters["kind"].orEmpty(),
+                revisionParam(call),
+            )
+        // The link lives for ten minutes. The redirect may be kept for half of that.
+        call.response.header(HttpHeaders.CacheControl, "private, max-age=$REDIRECT_SECONDS")
+        call.respondRedirect(ref.url(call.baseUrl(settings)))
     }
     get("/assets/{assetId}/download") {
         val p = authn.actor(call)

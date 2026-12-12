@@ -57,6 +57,8 @@ data class ShootFilter(
     val status: ShootStatus? = null,
     /** Only these shoots. Used for API keys limited to some shoots. */
     val ids: Set<String>? = null,
+    /** Only shoots with a comment of a client that nobody has resolved. False: only the others. */
+    val needsReview: Boolean? = null,
 )
 
 /** Sort key of a page: newest first, ties broken by id. */
@@ -70,9 +72,30 @@ data class Page<T>(
     val next: PageKey?,
 )
 
+/** What happened in a shoot, for its card in the list. */
+data class ShootStats(
+    /** Likes of the team and the clients on all files. */
+    val likes: Long = 0,
+    /** Files that are marked yes. */
+    val selected: Long = 0,
+    val comments: Long = 0,
+    val downloads: Long = 0,
+    /** The share of files that are ready while others are still uploading or being processed. Else null. */
+    val uploadProgress: Double? = null,
+)
+
+/** How many shoots there are, for the filters of the list. Archived shoots are not counted. */
+data class ShootCounts(
+    val all: Int = 0,
+    val collaboration: Int = 0,
+    val presentation: Int = 0,
+    val needsReview: Int = 0,
+)
+
 data class ShootView(
     val shoot: Shoot,
     val assetCount: Long,
+    val stats: ShootStats = ShootStats(),
 )
 
 interface ShootRepository {
@@ -92,6 +115,12 @@ interface ShootRepository {
         after: PageKey?,
         limit: Int,
     ): Page<ShootView>
+
+    /** Counts for the filters of the list. [ids] limits them to some shoots, as for API keys. */
+    fun counts(
+        orgId: OrgId,
+        ids: Set<String>?,
+    ): ShootCounts
 
     fun update(shoot: Shoot)
 

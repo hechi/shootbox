@@ -7,8 +7,10 @@ import app.shootbox.application.Credentials
 import app.shootbox.application.Page
 import app.shootbox.application.PageKey
 import app.shootbox.application.SessionRepository
+import app.shootbox.application.ShootCounts
 import app.shootbox.application.ShootFilter
 import app.shootbox.application.ShootRepository
+import app.shootbox.application.ShootStats
 import app.shootbox.application.ShootView
 import app.shootbox.application.StoredSession
 import app.shootbox.application.UserRepository
@@ -44,6 +46,7 @@ import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.core.like
 import org.jetbrains.exposed.v1.core.lowerCase
 import org.jetbrains.exposed.v1.core.neq
+import org.jetbrains.exposed.v1.core.notInSubQuery
 import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
@@ -207,7 +210,13 @@ class ExposedShootRepository(
                 .selectAll()
                 .where { (Shoots.id eq id.value) and (Shoots.orgId eq orgId.value) }
                 .singleOrNull()
-                ?.let { ShootView(it.toShoot(), assetCounts(listOf(id.value))[id.value] ?: 0) }
+                ?.let {
+                    ShootView(
+                        it.toShoot(),
+                        assetCounts(listOf(id.value))[id.value] ?: 0,
+                        shootStats(listOf(id.value))[id.value] ?: ShootStats(),
+                    )
+                }
         }
 
     override fun orgOf(id: ShootId): OrgId? =
@@ -235,6 +244,11 @@ class ExposedShootRepository(
                 }
             filter.mode?.let { where = where and (Shoots.mode eq it.name.lowercase()) }
             filter.ids?.let { where = where and (Shoots.id inList it) }
+            when (filter.needsReview) {
+                true -> where = where and (Shoots.id inSubQuery shootsNeedingReview())
+                false -> where = where and (Shoots.id notInSubQuery shootsNeedingReview())
+                null -> Unit
+            }
             filter.query?.trim()?.takeIf { it.isNotEmpty() }?.let { q ->
                 val pattern = LikePattern("%${escapeLike(q.lowercase())}%", ESCAPE)
                 where = where and (
@@ -257,8 +271,17 @@ class ExposedShootRepository(
                     .limit(limit + 1)
                     .toList()
             val pageRows = rows.take(limit)
-            val counts = assetCounts(pageRows.map { it[Shoots.id] })
-            val items = pageRows.map { ShootView(it.toShoot(), counts[it[Shoots.id]] ?: 0) }
+            val ids = pageRows.map { it[Shoots.id] }
+            val counts = assetCounts(ids)
+            val stats = shootStats(ids)
+            val items =
+                pageRows.map {
+                    ShootView(
+                        it.toShoot(),
+                        counts[it[Shoots.id]] ?: 0,
+                        stats[it[Shoots.id]] ?: ShootStats(),
+                    )
+                }
             val next =
                 if (rows.size > limit) {
                     PageKey(
@@ -272,6 +295,11 @@ class ExposedShootRepository(
                 }
             Page(items, next)
         }
+
+    override fun counts(
+        orgId: OrgId,
+        ids: Set<String>?,
+    ): ShootCounts = transaction(db) { shootCounts(orgId.value, ids) }
 
     override fun update(shoot: Shoot) {
         transaction(db) {

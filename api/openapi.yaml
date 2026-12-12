@@ -233,13 +233,19 @@ paths:
           in: query
           schema:
             $ref: "#/components/schemas/ShootStatus"
+        - name: needsReview
+          in: query
+          description: |
+            `true`: only shoots with a comment of a client that nobody has resolved. `false`: only the others.
+          schema:
+            type: boolean
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/Limit"
       responses:
         "4XX":
           $ref: "#/components/responses/Error"
         "200":
-          description: A page of shoots.
+          description: A page of shoots. The first page (no cursor) also has `counts` for the filters.
           content:
             application/json:
               schema:
@@ -636,6 +642,43 @@ paths:
                     type: array
                     items:
                       $ref: "#/components/schemas/Rendition"
+  /assets/{assetId}/renditions/{kind}:
+    get:
+      tags: [Assets]
+      operationId: openRendition
+      security:
+        - sessionCookie: []
+        - apiKey: []
+        - shareSession: []
+      summary: One rendition by address
+      description: |
+        For pictures in a page: `<img src="/v1/assets/{id}/renditions/thumb">`. The address stays the same and each request leads to a fresh signed link (302). The redirect may be kept by the browser for five minutes. Use `revision` for another revision than the current one. 404 if the file has no such rendition yet or the revision is not shown to the caller.
+      parameters:
+        - $ref: "#/components/parameters/AssetId"
+        - name: kind
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [thumb, preview, poster, video-720p, watermarked-preview]
+        - name: revision
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "302":
+          description: Redirect to a short-lived signed URL.
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri
+            Cache-Control:
+              schema:
+                type: string
   /assets/{assetId}/download:
     get:
       tags: [Delivery]
@@ -1983,17 +2026,22 @@ components:
           $ref: "#/components/schemas/Timestamp"
     ShootStats:
       type: object
+      description: What happened in the shoot, for its card in the list.
       properties:
         likes:
           type: integer
+          description: Likes of the team and the clients on all files.
         selected:
           type: integer
+          description: Files that are marked yes (what the team and the clients chose together).
         comments:
           type: integer
         downloads:
           type: integer
+          description: Downloads of single files. Counted from the audit log.
         uploadProgress:
           type: number
+          description: The share of files that are ready while others are still uploading or being processed. Left out otherwise. Failed files are not counted.
           minimum: 0
           maximum: 1
     ReviewTools:
@@ -2069,6 +2117,20 @@ components:
             $ref: "#/components/schemas/Shoot"
         nextCursor:
           type: [string, "null"]
+        counts:
+          type: object
+          description: |
+            Numbers for the filters of the list. They count the shoots that are not archived, whatever filters are set. Only on the first page (no cursor).
+          required: [all, collaboration, presentation, needsReview]
+          properties:
+            all:
+              type: integer
+            collaboration:
+              type: integer
+            presentation:
+              type: integer
+            needsReview:
+              type: integer
     Member:
       type: object
       required: [id, role, displayName]

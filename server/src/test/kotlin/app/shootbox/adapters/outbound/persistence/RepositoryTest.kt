@@ -1812,6 +1812,106 @@ class RepositoryTest {
             activity.readAt("u1") shouldBe t0.plusSeconds(60)
             activity.readAt("u2") shouldBe t0.plusSeconds(5)
         }
+
+    // ---- shoot cards: stats, counts, needs review ----
+
+    private fun clientComment(
+        a: app.shootbox.domain.Asset,
+        n: Int,
+        client: Boolean = true,
+        resolved: Boolean = false,
+    ) = comment(a, n).copy(author = author(client = client), resolved = resolved)
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `a shoot shows likes, selected files, comments, downloads and upload progress`(kind: DbKind) =
+        withDb(kind) {
+            val busy = shoot(name = "Busy")
+            val quiet = shoot(name = "Quiet")
+            shoots.create(busy)
+            shoots.create(quiet)
+            val ready = (1..3).map { newAsset(busy.id, it) }
+            val processing = newAsset(busy.id, 4).copy(state = app.shootbox.domain.AssetState.PROCESSING)
+            val uploading = newAsset(busy.id, 5).copy(state = app.shootbox.domain.AssetState.UPLOADING)
+            val failed = newAsset(busy.id, 6).copy(state = app.shootbox.domain.AssetState.FAILED)
+            val other = newAsset(quiet.id, 7)
+            (ready + listOf(processing, uploading, failed, other)).forEach { assets.create(it) }
+            val yes = app.shootbox.domain.Flag.YES
+            reviews.save("team", rec(ready[0], 1, 5, flag = yes, liked = true), 0)
+            reviews.save("guest-1", rec(ready[0], 1, 4, liked = true), 0)
+            reviews.save("guest-1", rec(ready[1], 1, 3, flag = yes, liked = true), 0)
+            reviews.save("guest-2", rec(ready[2], 1, 2), 0)
+            reviews.save("team", rec(other, 1, 5, flag = yes, liked = true), 0) // another shoot
+            comments.create(comment(ready[0], 1))
+            comments.create(comment(ready[0], 2))
+            comments.create(comment(other, 3))
+            repeat(
+                2,
+            ) { audit.record(logged(it, "asset.downloaded", busy.id, app.shootbox.application.ActorKind.CLIENT, "g")) }
+            audit.record(logged(9, "asset.downloaded", quiet.id, app.shootbox.application.ActorKind.CLIENT, "g"))
+            audit.record(logged(10, "comment.created", busy.id, app.shootbox.application.ActorKind.CLIENT, "g"))
+
+            val view = shoots.find(org1, busy.id)!!
+            view.assetCount shouldBe 6
+            view.stats.likes shouldBe 3
+            view.stats.selected shouldBe 2
+            view.stats.comments shouldBe 2
+            view.stats.downloads shouldBe 2
+            // 3 ready, 2 on the way, the failed one is not waited for
+            view.stats.uploadProgress shouldBe 3.0 / 5.0
+            shoots.find(org1, quiet.id)!!.stats.let {
+                it.likes shouldBe 1
+                it.selected shouldBe 1
+                it.comments shouldBe 1
+                it.downloads shouldBe 1
+                it.uploadProgress shouldBe null
+            }
+            val listed = shoots.list(org1, ShootFilter(), null, 10).items.associateBy { it.shoot.name }
+            listed.getValue("Busy").stats shouldBe view.stats
+            listed.getValue("Quiet").stats.likes shouldBe 1
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `a shoot needs review while a client comment is open, and counts follow`(kind: DbKind) =
+        withDb(kind) {
+            val a = shoot(name = "A", mode = ShootMode.COLLABORATION)
+            val b = shoot(name = "B", mode = ShootMode.PRESENTATION)
+            val c = shoot(name = "C", mode = ShootMode.COLLABORATION)
+            val d = shoot(name = "D", mode = ShootMode.COLLABORATION, status = ShootStatus.ARCHIVED)
+            val e = shoot(name = "E", mode = ShootMode.PRESENTATION)
+            listOf(a, b, c, d, e).forEach { shoots.create(it) }
+            val assetOf =
+                listOf(a, b, c, d, e).mapIndexed {
+                    i,
+                    s,
+                    ->
+                    newAsset(s.id, 10 + i).also { x -> assets.create(x) }
+                }
+            comments.create(clientComment(assetOf[0], 1)) // open, by a client
+            comments.create(clientComment(assetOf[1], 2, resolved = true)) // answered
+            comments.create(clientComment(assetOf[2], 3, client = false)) // by the team
+            comments.create(clientComment(assetOf[3], 4)) // open, but the shoot is archived
+            comments.create(clientComment(assetOf[4], 5))
+            comments.create(clientComment(assetOf[4], 6, resolved = true))
+
+            fun names(f: ShootFilter) =
+                shoots
+                    .list(org1, f, null, 20)
+                    .items
+                    .map { it.shoot.name }
+                    .sorted()
+            names(ShootFilter(needsReview = true)) shouldContainExactly listOf("A", "E")
+            names(ShootFilter(needsReview = false)) shouldContainExactly listOf("B", "C")
+            names(ShootFilter(needsReview = true, mode = ShootMode.PRESENTATION)) shouldContainExactly listOf("E")
+            names(ShootFilter()) shouldContainExactly listOf("A", "B", "C", "E")
+
+            shoots.counts(org1, null) shouldBe
+                app.shootbox.application.ShootCounts(all = 4, collaboration = 2, presentation = 2, needsReview = 2)
+            shoots.counts(org1, setOf(a.id.value, b.id.value)) shouldBe
+                app.shootbox.application.ShootCounts(all = 2, collaboration = 1, presentation = 1, needsReview = 1)
+            shoots.counts(org2, null) shouldBe app.shootbox.application.ShootCounts()
+        }
 }
 
 private infix fun Any?.shouldNotBe(other: Any?) {

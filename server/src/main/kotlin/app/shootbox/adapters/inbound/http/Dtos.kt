@@ -8,6 +8,7 @@ import app.shootbox.application.CreatedApiKey
 import app.shootbox.application.NewApiKey
 import app.shootbox.application.NewShoot
 import app.shootbox.application.ShootChanges
+import app.shootbox.application.ShootCounts
 import app.shootbox.application.ShootView
 import app.shootbox.application.UploadView
 import app.shootbox.domain.ApiScope
@@ -69,6 +70,7 @@ data class ShootStatsDto(
     val selected: Long = 0,
     val comments: Long = 0,
     val downloads: Long = 0,
+    val uploadProgress: Double? = null,
 )
 
 @Serializable
@@ -96,6 +98,7 @@ fun ShootView.toDto() =
         status = shoot.status.name.lowercase(),
         coverAssetId = shoot.coverAssetId,
         assetCount = assetCount,
+        stats = ShootStatsDto(stats.likes, stats.selected, stats.comments, stats.downloads, stats.uploadProgress),
         enabledTools = shoot.tools.toDto(),
         tags = shoot.tags,
         createdAt = shoot.createdAt.toString(),
@@ -106,7 +109,18 @@ fun ShootView.toDto() =
 data class ShootPageDto(
     val items: List<ShootDto>,
     val nextCursor: String? = null,
+    val counts: ShootCountsDto? = null,
 )
+
+@Serializable
+data class ShootCountsDto(
+    val all: Int,
+    val collaboration: Int,
+    val presentation: Int,
+    val needsReview: Int,
+)
+
+fun ShootCounts.toDto() = ShootCountsDto(all, collaboration, presentation, needsReview)
 
 @Serializable
 data class ShootCreateRequest(

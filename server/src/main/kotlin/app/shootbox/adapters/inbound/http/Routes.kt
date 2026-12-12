@@ -94,9 +94,12 @@ fun Route.shootRoutes(
                 query = q["q"]?.take(200),
                 mode = q["mode"]?.let(::parseMode),
                 status = q["status"]?.let(::parseStatus),
+                needsReview = q.boolParam("needsReview"),
             )
-        val page = shoots.list(p, filter, q["cursor"]?.let(::decodeCursor), limit ?: DEFAULT_LIMIT)
-        call.respond(ShootPageDto(page.items.map { it.toDto() }, page.next?.let(::encodeCursor)))
+        val cursor = q["cursor"]?.let(::decodeCursor)
+        val page = shoots.list(p, filter, cursor, limit ?: DEFAULT_LIMIT)
+        val counts = if (cursor == null) shoots.counts(p).toDto() else null
+        call.respond(ShootPageDto(page.items.map { it.toDto() }, page.next?.let(::encodeCursor), counts))
     }
     post("/shoots") {
         val p = call.principal()
