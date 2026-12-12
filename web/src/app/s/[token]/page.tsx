@@ -2,14 +2,17 @@
 import { guestGet } from "@/api/guest";
 import { ApiError } from "@/api/server";
 import type { AssetPage, ShareGuest, SharePublic } from "@/api/types";
+import { BrandScope } from "@/components/brand/BrandScope";
 import { ClientGallery } from "@/components/client/ClientGallery";
 import { ClientHeader } from "@/components/client/ClientHeader";
 import { GuestJoin } from "@/components/client/GuestJoin";
 import { Presentation } from "@/components/presentation/Presentation";
 import { getT } from "@/i18n/server";
+import { defaultAccent } from "@/lib/brand";
 import { assetQuery, parseGalleryQuery } from "@/lib/gallery";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import type { ReactNode } from "react";
 
 type Props = {
   params: Promise<{ token: string }>;
@@ -46,19 +49,27 @@ export default async function SharePage({ params, searchParams }: Props) {
   const guest = await guestOf(token);
   if (!guest) {
     return (
-      <GuestJoin
-        token={token}
-        studioName={info.studioName}
-        shootName={info.shootName}
-        passwordRequired={info.passwordRequired}
-      />
+      <BrandScope theme={info.theme} accent={info.accentColor ?? defaultAccent[info.theme]}>
+        <GuestJoin
+          token={token}
+          studioName={info.studioName}
+          shootName={info.shootName}
+          passwordRequired={info.passwordRequired}
+        />
+      </BrandScope>
     );
   }
   const { filter } = parseGalleryQuery(await searchParams);
   const api = assetQuery({ filter, sort: "name" });
   const page = await guestGet<AssetPage>(`/shoots/${guest.shootId}/assets?${api}`);
+  const look = guest.branding;
+  const scoped = (children: ReactNode) => (
+    <BrandScope theme={look.theme} accent={look.accentColor}>
+      {children}
+    </BrandScope>
+  );
   if (info.mode === "presentation") {
-    return (
+    return scoped(
       <Presentation
         token={token}
         shootId={guest.shootId}
@@ -70,10 +81,10 @@ export default async function SharePage({ params, searchParams }: Props) {
         canDownload={guest.permissions.downloads === true}
         page={page}
         apiQuery={api}
-      />
+      />,
     );
   }
-  return (
+  return scoped(
     <>
       <ClientHeader
         t={t}
@@ -90,7 +101,7 @@ export default async function SharePage({ params, searchParams }: Props) {
         page={page}
         apiQuery={api}
       />
-    </>
+    </>,
   );
 }
 

@@ -152,6 +152,14 @@ class ApiHarness : AutoCloseable {
             limits = UploadLimits(partSize = PART_SIZE),
         )
 
+    val brandingService =
+        app.shootbox.application.BrandingService(
+            app.shootbox.adapters.outbound.persistence
+                .ExposedBrandingRepository(persistence.db),
+            audit,
+            ids,
+            clock,
+        )
     val deps =
         Dependencies(
             health = CheckHealth(emptyList()),
@@ -248,7 +256,10 @@ class ApiHarness : AutoCloseable {
                     audit,
                     clock,
                     studioNameOf = users::organizationName,
+                    brandingOf = brandingService::forOrg,
                 ),
+            branding = brandingService,
+            organizationName = users::organizationName,
             storage = storage,
             apiKeys = ApiKeyService(ExposedApiKeyRepository(persistence.db), users, shootRepo, audit, ids, clock),
             version = "test",
@@ -311,9 +322,11 @@ class ApiHarness : AutoCloseable {
             deps.storageUsage,
             deps.shares,
             deps.guests,
+            deps.branding,
             deps.storage,
             "test",
             deps.settings,
+            deps.organizationName,
         )
 
     companion object {

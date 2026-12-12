@@ -2,6 +2,7 @@
 import { guestGet } from "@/api/guest";
 import { ApiError } from "@/api/server";
 import type { ShareGuest } from "@/api/types";
+import { BrandScope } from "@/components/brand/BrandScope";
 import { Lightbox } from "@/components/lightbox/Lightbox";
 import { assetQuery, parseGalleryQuery } from "@/lib/gallery";
 import { lightboxData } from "@/lib/lightboxData";
@@ -51,21 +52,27 @@ export default async function GuestLightbox({ params, searchParams }: Props) {
   }
   const href = (id: string) => `/s/${token}/a/${id}${search}`;
   const n = data.neighbours;
+  const look = guest.branding;
   return (
-    <Lightbox
-      mode="guest"
-      api="/g/v1"
-      asset={data.asset}
-      comments={data.comments}
-      annotations={data.annotations}
-      index={n.index}
-      total={n.total}
-      strip={n.strip.map((a) => ({ asset: a, href: href(a.id) }))}
-      previousHref={n.previous ? href(n.previous.id) : undefined}
-      nextHref={n.next ? href(n.next.id) : undefined}
-      closeHref={`/s/${token}${search}`}
-      tools={tools}
-      canDownload={tools.downloads === true}
-    />
+    <BrandScope theme={look.theme} accent={look.accentColor}>
+      <Lightbox
+        theme={look.theme}
+        canvasBrightness={look.proofingCanvasBrightness}
+        showColorProfile={look.showColorProfile}
+        mode="guest"
+        api="/g/v1"
+        asset={data.asset}
+        comments={data.comments}
+        annotations={data.annotations}
+        index={n.index}
+        total={n.total}
+        strip={n.strip.map((a) => ({ asset: a, href: href(a.id) }))}
+        previousHref={n.previous ? href(n.previous.id) : undefined}
+        nextHref={n.next ? href(n.next.id) : undefined}
+        closeHref={`/s/${token}${search}`}
+        tools={tools}
+        canDownload={tools.downloads === true}
+      />
+    </BrandScope>
   );
 }

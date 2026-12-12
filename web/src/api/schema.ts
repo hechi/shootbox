@@ -1106,7 +1106,13 @@ export interface paths {
         };
         /** Branding and theme settings */
         get: operations["getBranding"];
-        /** Update branding and theme settings */
+        /**
+         * Update branding and theme settings
+         * @description Owners and admins only, and not with an API key. The fields that are sent are changed, the others stay as they
+         *     are. `accentColor` and `studioName` set to `null` go back to the theme's own accent and to the name of the
+         *     organization. `GET` shows the name of the organization as `studioName` while none is set.
+         *     These settings are what clients see on share links that have "Your branding" on.
+         */
         put: operations["setBranding"];
         post?: never;
         delete?: never;
@@ -1616,6 +1622,7 @@ export interface components {
             coverAssetId?: string;
             /** @description The day of the shoot. Until a shoot has a date of its own this is the day it was made. */
             shootDate?: components["schemas"]["Timestamp"];
+            branding: components["schemas"]["LinkBranding"];
             role: components["schemas"]["ShareRole"];
             permissions: components["schemas"]["ReviewTools"];
         };
@@ -1718,16 +1725,34 @@ export interface components {
             shootId?: components["schemas"]["Id"];
         };
         Branding: {
-            studioName?: string;
-            /** Format: uri */
+            /** @description The name shown to clients. In a response it is the name of the organization while none was chosen. */
+            studioName?: string | null;
+            /**
+             * Format: uri
+             * @description Not set yet. A logo cannot be uploaded.
+             */
             logoUrl?: string;
-            accentColor?: string;
+            /** @description The accent of the galleries. Absent or null means the theme's own accent. */
+            accentColor?: string | null;
             theme: components["schemas"]["Theme"];
             /** @description Brightness of the neutral canvas in the proofing theme. */
             proofingCanvasBrightness?: number;
+            /** @description Shows the ICC profile of a photo in the proofing theme. */
             showColorProfile?: boolean;
+            /** @description Kept for later. Nothing draws a soft proof yet. */
             softProof?: boolean;
+            /** @description Kept for later. Clients have no theme switch yet. */
             clientsMayChangeTheme?: boolean;
+        };
+        /** @description The look of a gallery for the people on a link. A link with "Your branding" off gets the default look. */
+        LinkBranding: {
+            theme: components["schemas"]["Theme"];
+            /** @description The chosen accent, or the theme's own. */
+            accentColor: string;
+            proofingCanvasBrightness: number;
+            showColorProfile: boolean;
+            softProof: boolean;
+            clientsMayChangeTheme: boolean;
         };
     };
     responses: {

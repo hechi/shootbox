@@ -27,7 +27,7 @@
   grid-template-columns: 1fr auto 1fr;
   align-items: start;
   padding-top: 28px;
-  color: #fff;
+  color: var(--text);
 }
 
 .close {
@@ -55,7 +55,7 @@
 }
 
 .download {
-  color: #9a98a0;
+  color: var(--text-4);
   font-size: 14px;
   line-height: 17px;
 }
@@ -250,7 +250,7 @@
 }
 
 .hint {
-  color: #666;
+  color: var(--text-4);
   font-size: 12px;
 }
 
@@ -269,7 +269,7 @@
 }
 
 .labelOn {
-  outline: 3px solid #8e8c88;
+  outline: 3px solid var(--text-4);
   outline-offset: -1.5px;
 }
 
@@ -315,7 +315,7 @@ section:has(.flags) .section {
 }
 
 .flagOn {
-  background: #1f3d26;
+  background: var(--pill-yes);
   color: var(--text);
 }
 
@@ -324,7 +324,7 @@ section:has(.flags) .section {
 }
 
 .heartOn {
-  background: #3d2220;
+  background: var(--pill-heart);
   color: var(--no);
   font-weight: 700;
 }

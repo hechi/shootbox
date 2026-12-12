@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+"use client";
+
+import { useT } from "@/i18n/provider";
+import Link from "next/link";
+import styles from "./SettingsLinks.module.css";
+
+/** The pages under Settings, next to the way back to the shoots. */
+export function SettingsLinks({ current }: { current: "integrations" | "appearance" }) {
+  const t = useT();
+  return (
+    <>
+      {(["integrations", "appearance"] as const).map((page) => (
+        <Link
+          key={page}
+          href={`/settings/${page}`}
+          className={`${styles.link} ${page === current ? styles.current : ""}`}
+          aria-current={page === current ? "page" : undefined}
+        >
+          {t(`settings.${page}`)}
+        </Link>
+      ))}
+    </>
+  );
+}

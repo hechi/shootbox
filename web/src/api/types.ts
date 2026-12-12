@@ -29,3 +29,6 @@ export type ApiKeyCreated = Schemas["ApiKeyCreated"];
 export type ApiScope = Schemas["ApiScope"];
 export type ShareLink = Schemas["ShareLink"];
 export type ShootMode = Schemas["ShootMode"];
+export type Theme = Schemas["Theme"];
+export type Branding = Schemas["Branding"];
+export type LinkBranding = Schemas["LinkBranding"];

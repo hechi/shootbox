@@ -270,3 +270,16 @@ object Revisions : Table("revisions") {
     val colorProfile = varchar("color_profile", 200).nullable()
     override val primaryKey = PrimaryKey(assetId, revision)
 }
+
+object OrgBranding : Table("org_branding") {
+    val orgId = varchar("org_id", 36)
+    val theme = varchar("theme", 20)
+    val accentColor = varchar("accent_color", 7).nullable()
+    val studioName = varchar("studio_name", 80).nullable()
+    val proofingBrightness = integer("proofing_brightness")
+    val showColorProfile = bool("show_color_profile")
+    val softProof = bool("soft_proof")
+    val clientsSetTheme = bool("clients_set_theme")
+    val updatedAt = long("updated_at")
+    override val primaryKey = PrimaryKey(orgId)
+}

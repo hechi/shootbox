@@ -81,6 +81,7 @@ CLIENT_LINK=$(share '{"role":"client"}' | json 'd["url"].split("/s/")[1]')
 LOCKED_LINK=$(share '{"role":"client","password":"secret1"}' | json 'd["url"].split("/s/")[1]')
 GONE=$(share '{"role":"client"}')
 curl -sf -b "$JAR" -X DELETE "$A/shares/$(echo "$GONE" | json 'd["id"]')" >/dev/null
+export SHOOTBOX_E2E_CLIENT_ASSET=${ASSET[c0401]}
 export SHOOTBOX_E2E_CLIENT=$CLIENT SHOOTBOX_E2E_CLIENT_LINK=$CLIENT_LINK SHOOTBOX_E2E_LOCKED_LINK=$LOCKED_LINK
 export SHOOTBOX_E2E_GONE_LINK=$(echo "$GONE" | json 'd["url"].split("/s/")[1]')
 

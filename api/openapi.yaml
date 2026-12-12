@@ -1862,6 +1862,11 @@ paths:
       tags: [Settings]
       operationId: setBranding
       summary: Update branding and theme settings
+      description: |
+        Owners and admins only, and not with an API key. The fields that are sent are changed, the others stay as they
+        are. `accentColor` and `studioName` set to `null` go back to the theme's own accent and to the name of the
+        organization. `GET` shows the name of the organization as `studioName` while none is set.
+        These settings are what clients see on share links that have "Your branding" on.
       requestBody:
         required: true
         content:
@@ -2875,7 +2880,7 @@ components:
           type: boolean
     ShareGuest:
       type: object
-      required: [displayName, shootId, shootName, role, permissions]
+      required: [displayName, shootId, shootName, role, permissions, branding]
       properties:
         displayName:
           type: string
@@ -2894,6 +2899,8 @@ components:
         shootDate:
           description: The day of the shoot. Until a shoot has a date of its own this is the day it was made.
           $ref: "#/components/schemas/Timestamp"
+        branding:
+          $ref: "#/components/schemas/LinkBranding"
         role:
           $ref: "#/components/schemas/ShareRole"
         permissions:
@@ -3100,13 +3107,21 @@ components:
       required: [theme]
       properties:
         studioName:
-          type: string
+          oneOf:
+            - type: string
+              maxLength: 80
+            - type: "null"
+          description: The name shown to clients. In a response it is the name of the organization while none was chosen.
         logoUrl:
           type: string
           format: uri
+          description: Not set yet. A logo cannot be uploaded.
         accentColor:
-          type: string
-          pattern: "^#[0-9a-fA-F]{6}$"
+          oneOf:
+            - type: string
+              pattern: "^#[0-9a-fA-F]{6}$"
+            - type: "null"
+          description: The accent of the galleries. Absent or null means the theme's own accent.
         theme:
           $ref: "#/components/schemas/Theme"
         proofingCanvasBrightness:
@@ -3114,6 +3129,30 @@ components:
           minimum: 0
           maximum: 100
           description: Brightness of the neutral canvas in the proofing theme.
+        showColorProfile:
+          type: boolean
+          description: Shows the ICC profile of a photo in the proofing theme.
+        softProof:
+          type: boolean
+          description: Kept for later. Nothing draws a soft proof yet.
+        clientsMayChangeTheme:
+          type: boolean
+          description: Kept for later. Clients have no theme switch yet.
+    LinkBranding:
+      type: object
+      description: The look of a gallery for the people on a link. A link with "Your branding" off gets the default look.
+      required: [theme, accentColor, proofingCanvasBrightness, showColorProfile, softProof, clientsMayChangeTheme]
+      properties:
+        theme:
+          $ref: "#/components/schemas/Theme"
+        accentColor:
+          type: string
+          pattern: "^#[0-9a-fA-F]{6}$"
+          description: The chosen accent, or the theme's own.
+        proofingCanvasBrightness:
+          type: integer
+          minimum: 0
+          maximum: 100
         showColorProfile:
           type: boolean
         softProof:

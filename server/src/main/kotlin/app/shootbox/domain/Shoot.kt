@@ -117,6 +117,8 @@ object Policy {
     fun canPurgeShoots(role: Role) = role == Role.OWNER || role == Role.ADMIN
 
     fun canViewShoots(role: Role) = role != Role.CLIENT
+
+    fun canManageOrganization(role: Role) = role == Role.OWNER || role == Role.ADMIN
 }
 
 /** What both [this] and [other] allow. A link can only narrow what the shoot allows. */

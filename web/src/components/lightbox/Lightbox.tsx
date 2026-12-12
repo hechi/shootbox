@@ -1,7 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 "use client";
 
-import type { Annotation, Asset, ColorLabel, Comment, Flag, ReviewTools, Shape } from "@/api/types";
+import type {
+  Annotation,
+  Asset,
+  ColorLabel,
+  Comment,
+  Flag,
+  ReviewTools,
+  Shape,
+  Theme,
+} from "@/api/types";
 import { useT } from "@/i18n/provider";
 import { trayLabels } from "@/lib/clientGallery";
 import { formatDuration } from "@/lib/gallery";
@@ -14,7 +23,7 @@ import { Annotations } from "./Annotations";
 import { VideoStage } from "./VideoStage";
 import styles from "./Lightbox.module.css";
 
-export type LightboxTheme = "dark" | "light-gray";
+export type LightboxTheme = Theme;
 
 type Marks = { stars: number; label: ColorLabel | null; flag: Flag | null; liked: boolean };
 
@@ -82,6 +91,8 @@ export function Lightbox({
   gradients,
   initialPen = false,
   initialVideo,
+  canvasBrightness = 50,
+  showColorProfile = true,
 }: {
   mode: "staff" | "guest";
   /** "/v1" for the photographer, "/g/v1" on a share link. */
@@ -106,6 +117,10 @@ export function Lightbox({
   initialPen?: boolean;
   /** Where a clip stands, for design checks: the time, the selected section, and whether it plays. */
   initialVideo?: { timeMs: number; selection: Range | null; playing: boolean };
+  /** How bright the neutral canvas of the proofing theme starts, until the person moves the slider. */
+  canvasBrightness?: number;
+  /** Show the ICC profile of the file in the proofing theme. */
+  showColorProfile?: boolean;
 }) {
   const t = useT();
   const router = useRouter();
@@ -118,7 +133,7 @@ export function Lightbox({
   const [pen, setPen] = useState(initialPen);
   const [penColor, setPenColor] = useState<string>(penColors[0].value);
   const [error, setError] = useState<string | null>(null);
-  const [brightness, setBrightness] = useState(50);
+  const [brightness, setBrightness] = useState(canvasBrightness);
   const root = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [timeMs, setTimeMs] = useState(initialVideo?.timeMs ?? 0);
@@ -418,11 +433,13 @@ export function Lightbox({
             />
           </label>
           <span className={styles.proofNote}>{t("lightbox.proofTheme")}</span>
-          <span className={styles.icc}>
-            {asset.colorProfile
-              ? t("lightbox.icc", { profile: asset.colorProfile })
-              : t("lightbox.iccUnknown")}
-          </span>
+          {showColorProfile ? (
+            <span className={styles.icc}>
+              {asset.colorProfile
+                ? t("lightbox.icc", { profile: asset.colorProfile })
+                : t("lightbox.iccUnknown")}
+            </span>
+          ) : null}
         </div>
       ) : null}
 

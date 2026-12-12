@@ -1,0 +1,6 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.scope {
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+}

@@ -134,6 +134,14 @@ function ShareDialog({
     if (res) setLoad({ kind: "ready", link: (await res.json()) as ShareLink });
   };
 
+  /** "Your branding" moves at once and goes back if the server says no. */
+  const switchBranding = async (on: boolean) => {
+    if (!link) return;
+    const before = link;
+    setLoad({ kind: "ready", link: { ...link, useBranding: on } });
+    if (!(await patchLink({ useBranding: on }))) setLoad({ kind: "ready", link: before });
+  };
+
   const chooseMode = async (next: ShootMode) => {
     if (next === mode) return;
     const before = mode;
@@ -329,25 +337,29 @@ function ShareDialog({
                 </button>
               ) : null}
             </div>
-            {(["watermark", "branding", "notify"] as const).map((k) => (
-              <label key={k} className={styles.row} title={t("share.later")}>
-                <span>{t(`share.${k}`)}</span>
-                <input
-                  type="checkbox"
-                  role="switch"
-                  className={styles.toggle}
-                  checked={
-                    k === "watermark"
-                      ? Boolean(link.watermark)
-                      : k === "branding"
-                        ? link.useBranding !== false
-                        : link.notifyOnActivity !== false
-                  }
-                  disabled
-                  readOnly
-                />
-              </label>
-            ))}
+            {(["watermark", "branding", "notify"] as const).map((k) => {
+              const usable = k === "branding";
+              return (
+                <label key={k} className={styles.row} title={usable ? undefined : t("share.later")}>
+                  <span>{t(`share.${k}`)}</span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    className={styles.toggle}
+                    checked={
+                      k === "watermark"
+                        ? Boolean(link.watermark)
+                        : k === "branding"
+                          ? link.useBranding !== false
+                          : link.notifyOnActivity !== false
+                    }
+                    disabled={!usable}
+                    readOnly={!usable}
+                    onChange={usable ? (e) => switchBranding(e.currentTarget.checked) : undefined}
+                  />
+                </label>
+              );
+            })}
           </div>
         </>
       ) : null}

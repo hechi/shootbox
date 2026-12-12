@@ -14,6 +14,7 @@ import app.shootbox.adapters.outbound.persistence.ExposedAnnotationRepository
 import app.shootbox.adapters.outbound.persistence.ExposedApiKeyRepository
 import app.shootbox.adapters.outbound.persistence.ExposedAssetRepository
 import app.shootbox.adapters.outbound.persistence.ExposedAuditLog
+import app.shootbox.adapters.outbound.persistence.ExposedBrandingRepository
 import app.shootbox.adapters.outbound.persistence.ExposedCommentRepository
 import app.shootbox.adapters.outbound.persistence.ExposedJobQueue
 import app.shootbox.adapters.outbound.persistence.ExposedRenditionRepository
@@ -39,6 +40,7 @@ import app.shootbox.application.AssetService
 import app.shootbox.application.AuditLog
 import app.shootbox.application.AuthService
 import app.shootbox.application.BootstrapOwner
+import app.shootbox.application.BrandingService
 import app.shootbox.application.CheckHealth
 import app.shootbox.application.CommentService
 import app.shootbox.application.GuestService
@@ -134,6 +136,7 @@ private class Repos(
     val activity = ExposedActivityRepository(db)
     val storageUsage = ExposedStorageUsageRepository(db)
     val apiKeys = ExposedApiKeyRepository(db)
+    val branding = ExposedBrandingRepository(db)
 }
 
 private fun assemble(
@@ -151,6 +154,7 @@ private fun assemble(
     val rebuilt = r.reviews.rebuildMissingSummaries()
     if (rebuilt > 0) log.info("Worked out the review summary of {} assets", rebuilt)
     val worker = WorkerLoop(processing).also { it.start() }
+    val branding = BrandingService(r.branding, audit, ids, clock)
     val guests =
         GuestService(
             r.shares,
@@ -161,6 +165,7 @@ private fun assemble(
             audit,
             clock,
             studioNameOf = users::organizationName,
+            brandingOf = branding::forOrg,
         )
     val sweeper: Timer =
         timer(name = "session-sweeper", daemon = true, initialDelay = HOUR_MS, period = HOUR_MS) {
@@ -204,6 +209,8 @@ private fun assemble(
             storageUsage = StorageUsageService(r.storageUsage, config.storageQuotaBytes),
             shares = ShareService(r.shares, r.shoots, hasher, ids, audit, clock),
             guests = guests,
+            branding = branding,
+            organizationName = users::organizationName,
             storage = storage,
             apiKeys = ApiKeyService(r.apiKeys, users, r.shoots, audit, ids, clock),
             version = object {}.javaClass.`package`?.implementationVersion ?: "dev",

@@ -25,8 +25,12 @@
   line-height: 18px;
 }
 
-.back {
+.links {
+  display: flex;
   margin-top: 10px;
+}
+
+.back {
   color: var(--text-4);
   font-size: 15px;
   line-height: 18px;

@@ -174,4 +174,25 @@ describe("ShareDialog", () => {
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Done" })));
     await waitFor(() => expect(refresh).toHaveBeenCalled());
   });
+
+  it("switches your branding on the link, and takes it back when that fails", async () => {
+    const calls = server([shareFixture.link], { useBranding: false });
+    await open();
+    const branding = (await screen.findByRole("switch", {
+      name: "Your branding",
+    })) as HTMLInputElement;
+    expect(branding.disabled).toBe(false);
+    expect(branding.checked).toBe(true);
+    await act(async () => fireEvent.click(branding));
+    expect(JSON.parse(String(calls.at(-1)?.[1]?.body))).toEqual({ useBranding: false });
+    expect(calls.at(-1)?.[0]).toBe("/v1/shares/l1");
+    expect(branding.checked).toBe(false);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}", { status: 500 })),
+    );
+    await act(async () => fireEvent.click(branding));
+    expect(branding.checked).toBe(false);
+    expect(screen.getByRole("alert").textContent).toBe("That change was not saved. Try again.");
+  });
 });

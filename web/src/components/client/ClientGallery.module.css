@@ -63,7 +63,7 @@
 .pillOn,
 .pillOn:hover {
   background: var(--surface-strong);
-  color: #fff;
+  color: var(--text);
   font-weight: 600;
 }
 
@@ -269,7 +269,7 @@
   border: 0;
   border-radius: 18px;
   background: var(--surface);
-  color: #9a98a0;
+  color: var(--text-4);
   font-family: inherit;
   font-size: 16px;
   line-height: 19px;
@@ -349,7 +349,7 @@
 
 .count {
   min-width: 82px;
-  color: #fff;
+  color: var(--text);
   font-size: 15px;
   font-weight: 600;
   line-height: 18px;

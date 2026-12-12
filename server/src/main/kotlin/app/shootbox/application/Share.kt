@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package app.shootbox.application
 
+import app.shootbox.domain.Branding
 import app.shootbox.domain.FieldError
 import app.shootbox.domain.OrgId
 import app.shootbox.domain.Policy
@@ -98,6 +99,7 @@ data class SharePublicInfo(
     val passwordRequired: Boolean,
     /** The name of the photographer's organization, shown as the brand of the gallery. */
     val studioName: String? = null,
+    val branding: Branding = Branding(),
 )
 
 /** Who a guest is on their link, for the pages of the gallery. */
@@ -108,6 +110,7 @@ data class GuestInfo(
     val clientName: String? = null,
     val coverAssetId: String? = null,
     val shootDate: Instant? = null,
+    val branding: Branding = Branding(),
 )
 
 data class GuestSessionResult(
@@ -301,6 +304,7 @@ class GuestService(
     private val clock: Clock,
     private val sessionLifetime: Duration = Duration.ofDays(SESSION_DAYS),
     private val studioNameOf: (OrgId) -> String? = { null },
+    private val brandingOf: (OrgId) -> Branding = { Branding() },
 ) {
     private fun now() = clock.instant().truncatedTo(ChronoUnit.MILLIS)
 
@@ -321,13 +325,26 @@ class GuestService(
         return shares.findByToken(token) ?: notFound("share.not_found")
     }
 
+    /** A link with "Your branding" off shows the default look, whatever the organization chose. */
+    private fun lookOf(
+        link: ShareLink,
+        org: OrgId,
+    ): Branding = if (link.useBranding) brandingOf(org) else Branding()
+
     fun publicInfo(
         token: String,
         address: String,
     ): SharePublicInfo {
         val link = linkByToken(token, address)
         val shoot = usable(link)
-        return SharePublicInfo(shoot.name, shoot.mode, link.passwordHash != null, studioNameOf(shoot.orgId))
+        val look = lookOf(link, shoot.orgId)
+        return SharePublicInfo(
+            shoot.name,
+            shoot.mode,
+            link.passwordHash != null,
+            look.studioName ?: studioNameOf(shoot.orgId),
+            look,
+        )
     }
 
     /** The guest of this link. A session of another link, or none, is refused as if it were not valid. */
@@ -343,10 +360,11 @@ class GuestService(
         return GuestInfo(
             guest,
             shoot.name,
-            studioNameOf(shoot.orgId),
+            lookOf(link, shoot.orgId).studioName ?: studioNameOf(shoot.orgId),
             shoot.clientName,
             shoot.coverAssetId,
             shoot.createdAt,
+            lookOf(link, shoot.orgId),
         )
     }
 

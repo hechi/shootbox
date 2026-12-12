@@ -11,6 +11,7 @@ import app.shootbox.application.StoredSession
 import app.shootbox.application.Upload
 import app.shootbox.application.UploadPart
 import app.shootbox.application.UploadState
+import app.shootbox.domain.Branding
 import app.shootbox.domain.OrgId
 import app.shootbox.domain.Organization
 import app.shootbox.domain.ReviewTools
@@ -19,6 +20,7 @@ import app.shootbox.domain.Shoot
 import app.shootbox.domain.ShootId
 import app.shootbox.domain.ShootMode
 import app.shootbox.domain.ShootStatus
+import app.shootbox.domain.Theme
 import app.shootbox.domain.User
 import app.shootbox.domain.UserId
 import io.kotest.assertions.throwables.shouldThrow
@@ -56,6 +58,7 @@ class RepositoryTest {
         val revisions = ExposedRevisionRepository(p.db)
         val activity = ExposedActivityRepository(p.db)
         val storageUsage = ExposedStorageUsageRepository(p.db)
+        val branding = ExposedBrandingRepository(p.db)
     }
 
     private fun withDb(
@@ -2057,6 +2060,34 @@ class RepositoryTest {
                 )
             shoots.find(org1, shootsByName.getValue("Active").id)!!.stats.passwordProtected shouldBe true
             shoots.find(org1, shootsByName.getValue("Revoked").id)!!.stats.passwordProtected shouldBe false
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `branding is saved once per organization, replaced as a whole and read back`(kind: DbKind) =
+        withDb(kind) {
+            branding.find(org1) shouldBe null
+            val first =
+                Branding(
+                    theme = Theme.LIGHT_GRAY,
+                    accentColor = "#ABCDEF",
+                    studioName = "Solo Studio",
+                    proofingCanvasBrightness = 56,
+                    showColorProfile = false,
+                    softProof = true,
+                    clientsMayChangeTheme = true,
+                )
+            branding.save(org1, first, t0)
+            branding.find(org1) shouldBe first
+            // saving again replaces the row, and may clear the optional fields
+            val second = Branding(theme = Theme.MARITIME)
+            branding.save(org1, second, t0.plusSeconds(5))
+            branding.find(org1) shouldBe second
+            branding.find(org2) shouldBe null
+            branding.save(org2, first, t0)
+            branding.find(org2) shouldBe first
+            branding.find(org1) shouldBe second
+            transaction(p.db) { OrgBranding.selectAll().count() } shouldBe 2L
         }
 }
 

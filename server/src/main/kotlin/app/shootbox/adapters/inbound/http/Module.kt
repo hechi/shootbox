@@ -6,6 +6,7 @@ import app.shootbox.application.AnnotationService
 import app.shootbox.application.ApiKeyService
 import app.shootbox.application.AssetService
 import app.shootbox.application.AuthService
+import app.shootbox.application.BrandingService
 import app.shootbox.application.CheckHealth
 import app.shootbox.application.CommentService
 import app.shootbox.application.GuestService
@@ -19,6 +20,7 @@ import app.shootbox.application.ShootService
 import app.shootbox.application.StorageUsageService
 import app.shootbox.application.UploadService
 import app.shootbox.application.ViewerService
+import app.shootbox.domain.OrgId
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
@@ -57,9 +59,12 @@ class Dependencies(
     val storageUsage: StorageUsageService,
     val shares: ShareService,
     val guests: GuestService,
+    val branding: BrandingService,
     val storage: ObjectStorage,
     val version: String,
     val settings: HttpSettings = HttpSettings(),
+    /** The name of an organization, the studio name of its galleries until it sets its own. */
+    val organizationName: (OrgId) -> String? = { null },
 )
 
 /** The HTTP adapter. All routes live under /v1, as declared in api/openapi.yaml. */
@@ -89,6 +94,7 @@ fun Application.shootboxModule(deps: Dependencies) {
             activityRoutes(authn, deps.activity)
             eventRoutes(authn, deps.live, deps.viewers)
             orgRoutes(authn, deps.storageUsage)
+            brandingRoutes(authn, deps.branding, deps.organizationName)
             shareRoutes(authn, deps.shares, deps.guests, deps.settings)
         }
     }

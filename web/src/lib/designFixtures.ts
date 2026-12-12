@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type {
+  Branding,
   ActivityEvent,
   Annotation,
   ApiKey,
@@ -647,4 +648,15 @@ export const presentationFixture = {
     p5: ["#b5838d", "#6d597a"],
     p6: ["#e9c46a", "#f4a261"],
   } as Record<string, [string, string]>,
+};
+
+/** The data of the reference screen 16: the proofing theme chosen, the ICC and soft-proof switches on. */
+export const appearanceFixture: Branding = {
+  theme: "light-gray",
+  studioName: "Han Solo",
+  accentColor: "#FFD84D",
+  proofingCanvasBrightness: 56,
+  showColorProfile: true,
+  softProof: true,
+  clientsMayChangeTheme: false,
 };

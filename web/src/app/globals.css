@@ -2,8 +2,8 @@
 
 /*
  * Design tokens. Components use these variables and never a color of their own, so a theme only changes the values.
- * The dark theme is the first of four: light, light-gray (for proofing, with no color around the photos) and the
- * maritime preset follow.
+ * The dark theme is the base. Light, light-gray (for proofing, with no color around the photos) and maritime override
+ * the values below for the galleries clients see; the photographer's own pages are always dark.
  */
 :root,
 [data-theme="dark"] {
@@ -35,6 +35,9 @@
   --badge-draft: #2e2e34;
   --cover-empty-top: #2b2b31;
   --cover-empty-bottom: #1a1a1e;
+  --lightbox-bg: #0b0b0d;
+  --pill-yes: #1f3d26;
+  --pill-heart: #3d2220;
 
   --radius: 12px;
   --radius-card: 16px;
@@ -45,6 +48,84 @@
   --space-4: 24px;
   --space-5: 32px;
   --font: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+/* The other looks of a gallery for clients (screen 16). Only values differ, so every component works in all of them. */
+[data-theme="light"] {
+  --bg: #f4f2ee;
+  --surface: #ffffff;
+  --surface-active: #ebe8e2;
+  --surface-strong: #e3e0d9;
+  --track: #d6d3cc;
+  --text: #1a1a1a;
+  --text-2: #333333;
+  --text-3: #555555;
+  --text-4: #6f6d69;
+  --yes: #2e9e44;
+  --maybe: #c28f00;
+  --no: #d63b2e;
+  --heading-quiet: #8a8884;
+  --line: #d6d3cc;
+  --activity-card: #fbf0c6;
+  --badge-collaboration: #f3e6a8;
+  --badge-presentation: #cfe9d5;
+  --badge-draft: #e3e0d9;
+  --cover-empty-top: #e3e0d9;
+  --cover-empty-bottom: #ffffff;
+  --lightbox-bg: #f4f2ee;
+  --pill-yes: #d4efda;
+  --pill-heart: #fbdad6;
+}
+
+[data-theme="light-gray"] {
+  --bg: #8c8c8c;
+  --surface: #dcdcdc;
+  --surface-active: #cfcfcf;
+  --surface-strong: #c4c4c4;
+  --track: #a8a8a8;
+  --text: #111111;
+  --text-2: #222222;
+  --text-3: #2a2a2a;
+  --text-4: #444444;
+  --yes: #1f7a33;
+  --maybe: #a87800;
+  --no: #b3261e;
+  --heading-quiet: #555555;
+  --line: #7a7a7a;
+  --activity-card: #e8e0b8;
+  --badge-collaboration: #d9cf9a;
+  --badge-presentation: #b9d8c0;
+  --badge-draft: #c4c4c4;
+  --cover-empty-top: #c4c4c4;
+  --cover-empty-bottom: #dcdcdc;
+  --lightbox-bg: #8c8c8c;
+  --pill-yes: #c7e6ce;
+  --pill-heart: #f2cfcb;
+}
+
+[data-theme="maritime"] {
+  --bg: #0b2540;
+  --surface: #123a5e;
+  --surface-active: #1a4a74;
+  --surface-strong: #205683;
+  --track: #1d4a73;
+  --text: #eaf4ff;
+  --text-2: #cfe3f7;
+  --text-3: #9fc3e6;
+  --text-4: #7fa6cc;
+  --accent: #4db8ff;
+  --on-accent: #06223a;
+  --heading-quiet: #7fa6cc;
+  --line: #2a5a88;
+  --activity-card: #14405f;
+  --badge-collaboration: #14405f;
+  --badge-presentation: #14504a;
+  --badge-draft: #1d4a73;
+  --cover-empty-top: #205683;
+  --cover-empty-bottom: #123a5e;
+  --lightbox-bg: #0b2540;
+  --pill-yes: #145a3a;
+  --pill-heart: #5a2a3a;
 }
 
 *,

@@ -74,6 +74,7 @@ data class SharePublicDto(
     val guestsMayRegister: Boolean,
     val theme: String,
     val studioName: String? = null,
+    val accentColor: String? = null,
 )
 
 @Serializable
@@ -85,6 +86,7 @@ data class ShareGuestDto(
     val clientName: String? = null,
     val coverAssetId: String? = null,
     val shootDate: String? = null,
+    val branding: LinkBrandingDto,
     val role: String,
     val permissions: ReviewToolsDto,
 )
@@ -146,8 +148,9 @@ private fun Route.publicShareRoutes(
                 info.mode.name.lowercase(),
                 info.passwordRequired,
                 false,
-                "dark",
+                info.branding.theme.wire,
                 info.studioName,
+                info.branding.forLink().accentColor,
             ),
         )
     }
@@ -164,6 +167,7 @@ private fun Route.publicShareRoutes(
                 me.clientName,
                 me.coverAssetId,
                 me.shootDate?.toString(),
+                me.branding.forLink(),
                 g.role.name.lowercase(),
                 g.tools.toDto(),
             ),
