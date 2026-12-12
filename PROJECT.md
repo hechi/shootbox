@@ -209,9 +209,11 @@ None open. Answered 2026-12-12, see decisions log.
 
 - 2026-12-12: "Let client see earlier versions" (screen 13) is a setting of each file, `earlierVersionsVisible` (migration V11, default on), changed with `PATCH /assets/{id}`. Off: clients see only the newest version shown to them, with the comments and drawings on it; renditions of earlier versions answer 404 for them. Their own comments on earlier versions are kept but out of their sight. This narrows the 2026-12-11 decision, which had no switch.
 
+- 2026-12-12: Activity feed (screen 11) at `/activity`, linked from the sidebar, which shows the unread count. Filters Everyone, Me, My team and Clients are in the address (`?actor=`). Each entry has a dot coloured by kind (marks and approvals green, comments red, visits and links yellow, downloads blue, uploads and the rest purple), a sentence such as "Leia O. tagged 3 photos green in Summer campaign", and a second line with the time and the shoot (when the sentence does not name it), "Team" for the team's work, or how the shoot is shared. Team members are written "Rey P. (team)". Unread entries have a red dot; "Mark all as read" clears them. An entry leads to its file or shoot. Not as on the screen: the comment text is not quoted (comment texts are kept out of the audit log), "for the first time" and "(ZIP)" are not known, a visitor's place is not recorded, and the sidebar keeps its storage meter, which screen 11 leaves out.
+
 ## 9. Next steps
 
 1. Guest accounts and `claim` (one person, one set of picks across visits), branding in the public link info.
-2. The web UI against the reference screens (Next.js). Done: sign in, app frame, dashboard, gallery editor, client gallery, lightbox, version history. Next: activity, integrations.
+2. The web UI against the reference screens (Next.js). Done: sign in, app frame, dashboard, gallery editor, client gallery, lightbox, version history, activity. Next: integrations.
 3. Darktable label mapping and sync rules on the server (`/integrations/darktable/mapping`), the Darktable Lua plugin later.
 4. Delivery ZIP from approved revisions, email notifications (`notifyOnActivity`, `notifyClient`) and a digest, more news for clients (team replies, approvals), webhooks, branding and themes, privacy export and erase, 2FA, `/metrics`, watermarked renditions, S3 adapter, Docker Compose in `deploy/` (the image needs libvips-tools and ffmpeg).

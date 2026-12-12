@@ -12,7 +12,7 @@ const items: { key: NavKey; label: MessageKey; href?: string }[] = [
   { key: "shoots", label: "nav.shoots", href: "/" },
   { key: "inbox", label: "nav.inbox" },
   { key: "collections", label: "nav.collections" },
-  { key: "activity", label: "nav.activity" },
+  { key: "activity", label: "nav.activity", href: "/activity" },
   { key: "archive", label: "nav.archive" },
   { key: "team", label: "nav.team" },
   { key: "settings", label: "nav.settings" },

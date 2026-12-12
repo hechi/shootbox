@@ -28,7 +28,7 @@ newest_web=$(find "$WEB/src" -type f -newer "$WEB/.next/BUILD_ID" -print -quit 2
 [[ -z $newest_web || ! -f $WEB/.next/BUILD_ID ]] || { echo "the web build is older than $newest_web: run pnpm build" >&2; exit 1; }
 [[ -f $WEB/.next/BUILD_ID ]] || { echo "build the web app first: pnpm build" >&2; exit 1; }
 
-SHOOTBOX_DATA_DIR=$WORK/data SHOOTBOX_PORT=$API_PORT SHOOTBOX_COOKIE_SECURE=false SHOOTBOX_ORG_NAME='Rebel Photo' \
+SHOOTBOX_DATA_DIR=$WORK/data SHOOTBOX_PORT=$API_PORT SHOOTBOX_COOKIE_SECURE=false SHOOTBOX_ORG_NAME='Rebel Photo' SHOOTBOX_ADMIN_NAME='Han Solo' \
   SHOOTBOX_ADMIN_EMAIL=han@rebels.example SHOOTBOX_ADMIN_PASSWORD='a long passphrase here' \
   "$SERVER_BIN" >"$WORK/server.log" 2>&1 &
 SERVER_PID=$!

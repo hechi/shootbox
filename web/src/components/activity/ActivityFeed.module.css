@@ -1,0 +1,156 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.title {
+  margin: 2px 0 -2px;
+  font-size: 36px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  line-height: 44px;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  max-width: 1100px;
+  margin-top: 28px;
+}
+
+.pills {
+  display: flex;
+  flex: 1;
+  gap: 10px;
+}
+
+.pill {
+  display: grid;
+  min-width: 70px;
+  height: 36px;
+  padding: 0 23px;
+  place-items: center;
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 16px;
+}
+
+.pill:first-child {
+  padding: 0 20px;
+}
+
+.pill:hover {
+  background: var(--surface-active);
+}
+
+.pillOn,
+.pillOn:hover {
+  background: var(--surface-strong);
+  color: #fff;
+  font-weight: 600;
+}
+
+.markRead {
+  margin-right: 33px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 17px;
+  cursor: pointer;
+}
+
+.markRead:hover {
+  color: var(--text);
+}
+
+.markRead:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 1100px;
+  margin: 34px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.entry {
+  position: relative;
+  display: flex;
+  gap: 20px;
+  min-height: 80px;
+  padding: 20px 50px 18px 24px;
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+a.entry:hover {
+  background: var(--surface-active);
+}
+
+.dot {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.what {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.context {
+  margin-top: 8px;
+  color: var(--text-4);
+  font-size: 13px;
+  line-height: 16px;
+  white-space: pre;
+}
+
+.unread {
+  position: absolute;
+  top: 35px;
+  right: 20px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--no);
+}
+
+.empty {
+  margin-top: 64px;
+  color: var(--text-4);
+}
+
+.moreRow {
+  max-width: 1100px;
+  margin: 32px 0 0;
+  text-align: center;
+}
+
+.more {
+  height: 44px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
