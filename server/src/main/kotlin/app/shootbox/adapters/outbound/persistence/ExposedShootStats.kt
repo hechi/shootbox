@@ -12,10 +12,14 @@ import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.count
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.inSubQuery
 import org.jetbrains.exposed.v1.core.intLiteral
+import org.jetbrains.exposed.v1.core.isNotNull
+import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.neq
+import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.core.sum
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
@@ -31,7 +35,10 @@ internal fun shootsNeedingReview() =
         .where { (Comments.resolved eq false) and (Comments.authorIsClient eq true) }
 
 /** The numbers on the cards of the given shoots. Call it inside a transaction. */
-internal fun shootStats(shootIds: List<String>): Map<String, ShootStats> {
+internal fun shootStats(
+    shootIds: List<String>,
+    nowMs: Long,
+): Map<String, ShootStats> {
     if (shootIds.isEmpty()) return emptyMap()
     val likes = ReviewSummaries.likes.sum()
     val selected = Case().When(ReviewSummaries.flag eq YES, intLiteral(1)).Else(intLiteral(0)).sum()
@@ -58,6 +65,7 @@ internal fun shootStats(shootIds: List<String>): Map<String, ShootStats> {
             .groupBy(AuditLogs.shootId)
             .associate { it[AuditLogs.shootId] to it[downloadCount] }
     val states = fileStates(shootIds)
+    val protected = passwordProtected(shootIds, nowMs)
     return shootIds.associateWith { id ->
         ShootStats(
             likes = marks[id]?.first?.toLong() ?: 0,
@@ -65,9 +73,25 @@ internal fun shootStats(shootIds: List<String>): Map<String, ShootStats> {
             comments = comments[id] ?: 0,
             downloads = downloads[id] ?: 0,
             uploadProgress = states[id],
+            passwordProtected = id in protected,
         )
     }
 }
+
+/** The shoots that have a share link with a password that works now: not revoked and not expired. */
+private fun passwordProtected(
+    shootIds: List<String>,
+    nowMs: Long,
+): Set<String> =
+    ShareLinks
+        .select(ShareLinks.shootId)
+        .withDistinct()
+        .where {
+            (ShareLinks.shootId inList shootIds) and ShareLinks.revokedAt.isNull() and
+                ShareLinks.passwordHash.isNotNull() and
+                (ShareLinks.expiresAt.isNull() or (ShareLinks.expiresAt greater nowMs))
+        }.map { it[ShareLinks.shootId] }
+        .toSet()
 
 /** Per shoot, the share of its files that are ready, for shoots that still have files on their way. */
 private fun fileStates(shootIds: List<String>): Map<String, Double> {

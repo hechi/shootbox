@@ -246,4 +246,31 @@ class ShootCardsApiTest {
             parse(call(get, "/shoots/$s", cookie = t).bodyAsText()).str("coverAssetId") shouldBe second
             call(get, "/assets/$second/renditions/thumb", cookie = t).status.value shouldBe 302
         }
+
+    @Test
+    fun `a card says when the link of the shoot has a password`() =
+        apiTest {
+            val t = token("han")
+            val s = shoot(t, "Locked", "presentation")
+
+            suspend fun locked() =
+                parse(call(get, "/shoots/$s", cookie = t).bodyAsText()).str("stats", "passwordProtected")
+            locked() shouldBe "false"
+            val link =
+                parse(
+                    call(
+                        post,
+                        "/shoots/$s/shares",
+                        """{"role":"client","password":"secret1"}""",
+                        cookie = t,
+                    ).bodyAsText(),
+                )
+            locked() shouldBe "true"
+            parse(
+                call(get, "/shoots", cookie = t).bodyAsText(),
+            ).shootNamed("Locked").str("stats", "passwordProtected") shouldBe
+                "true"
+            call(HttpMethod.Delete, "/shares/${link.str("id")}", cookie = t)
+            locked() shouldBe "false"
+        }
 }

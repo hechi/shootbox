@@ -1983,6 +1983,50 @@ class RepositoryTest {
         assets.delete(a.id)
         shoots.find(org1, s.id)!!.shoot.coverAssetId shouldBe null
     }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `a shoot is password protected while a link with a password works`(kind: DbKind) =
+        withDb(kind) {
+            val now = Instant.now()
+            val names = listOf("Active", "Revoked", "Expired", "OpenLink", "Future", "NoLink")
+            val shootsByName = names.associateWith { shoot(name = it).also { s -> shoots.create(s) } }
+            var n = 0
+
+            fun add(
+                name: String,
+                password: Boolean,
+                revoked: Boolean = false,
+                expires: Instant? = null,
+            ) = shares.create(
+                link(shootsByName.getValue(name).id, ++n).copy(
+                    passwordHash = if (password) "hash" else null,
+                    revokedAt = if (revoked) now else null,
+                    expiresAt = expires,
+                ),
+            )
+            add("Active", password = true)
+            add("Revoked", password = true, revoked = true)
+            add("Expired", password = true, expires = now.minusSeconds(3600))
+            add("OpenLink", password = false)
+            add("Future", password = true, expires = now.plusSeconds(3600))
+            val byName =
+                shoots.list(org1, ShootFilter(), null, 20).items.associate {
+                    it.shoot.name to
+                        it.stats.passwordProtected
+                }
+            byName shouldBe
+                mapOf(
+                    "Active" to true,
+                    "Revoked" to false,
+                    "Expired" to false,
+                    "OpenLink" to false,
+                    "Future" to true,
+                    "NoLink" to false,
+                )
+            shoots.find(org1, shootsByName.getValue("Active").id)!!.stats.passwordProtected shouldBe true
+            shoots.find(org1, shootsByName.getValue("Revoked").id)!!.stats.passwordProtected shouldBe false
+        }
 }
 
 private infix fun Any?.shouldNotBe(other: Any?) {

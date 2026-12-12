@@ -71,6 +71,7 @@ data class ShootStatsDto(
     val comments: Long = 0,
     val downloads: Long = 0,
     val uploadProgress: Double? = null,
+    val passwordProtected: Boolean = false,
 )
 
 @Serializable
@@ -98,7 +99,15 @@ fun ShootView.toDto() =
         status = shoot.status.name.lowercase(),
         coverAssetId = shoot.coverAssetId,
         assetCount = assetCount,
-        stats = ShootStatsDto(stats.likes, stats.selected, stats.comments, stats.downloads, stats.uploadProgress),
+        stats =
+            ShootStatsDto(
+                stats.likes,
+                stats.selected,
+                stats.comments,
+                stats.downloads,
+                stats.uploadProgress,
+                stats.passwordProtected,
+            ),
         enabledTools = shoot.tools.toDto(),
         tags = shoot.tags,
         createdAt = shoot.createdAt.toString(),

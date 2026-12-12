@@ -183,6 +183,7 @@ class ExposedAuditLog(
 
 class ExposedShootRepository(
     private val db: Database,
+    private val clock: java.time.Clock = java.time.Clock.systemUTC(),
 ) : ShootRepository {
     override fun create(shoot: Shoot) {
         transaction(db) {
@@ -215,7 +216,7 @@ class ExposedShootRepository(
                     ShootView(
                         it.toShoot(),
                         assetCounts(listOf(id.value))[id.value] ?: 0,
-                        shootStats(listOf(id.value))[id.value] ?: ShootStats(),
+                        shootStats(listOf(id.value), clock.millis())[id.value] ?: ShootStats(),
                     )
                 }
         }
@@ -274,7 +275,7 @@ class ExposedShootRepository(
             val pageRows = rows.take(limit)
             val ids = pageRows.map { it[Shoots.id] }
             val counts = assetCounts(ids)
-            val stats = shootStats(ids)
+            val stats = shootStats(ids, clock.millis())
             val items =
                 pageRows.map {
                     ShootView(

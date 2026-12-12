@@ -2059,6 +2059,9 @@ components:
         uploadProgress:
           type: number
           description: The share of files that are ready while others are still uploading or being processed. Left out otherwise. Failed files are not counted.
+        passwordProtected:
+          type: boolean
+          description: A share link of the shoot that works now (not revoked, not expired) has a password.
           minimum: 0
           maximum: 1
     ReviewTools:

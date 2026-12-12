@@ -83,6 +83,8 @@ data class ShootStats(
     val downloads: Long = 0,
     /** The share of files that are ready while others are still uploading or being processed. Else null. */
     val uploadProgress: Double? = null,
+    /** A share link that works now has a password. */
+    val passwordProtected: Boolean = false,
 )
 
 /** How many shoots there are, for the filters of the list. Archived shoots are not counted. */
