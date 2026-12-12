@@ -21,6 +21,7 @@ import app.shootbox.adapters.outbound.persistence.ExposedRevisionRepository
 import app.shootbox.adapters.outbound.persistence.ExposedSessionRepository
 import app.shootbox.adapters.outbound.persistence.ExposedShareRepository
 import app.shootbox.adapters.outbound.persistence.ExposedShootRepository
+import app.shootbox.adapters.outbound.persistence.ExposedStorageUsageRepository
 import app.shootbox.adapters.outbound.persistence.ExposedUploadRepository
 import app.shootbox.adapters.outbound.persistence.ExposedUserRepository
 import app.shootbox.adapters.outbound.persistence.Persistence
@@ -49,6 +50,7 @@ import app.shootbox.application.ReviewService
 import app.shootbox.application.RevisionService
 import app.shootbox.application.ShareService
 import app.shootbox.application.ShootService
+import app.shootbox.application.StorageUsageService
 import app.shootbox.application.UploadService
 import app.shootbox.application.UserRepository
 import io.ktor.server.engine.embeddedServer
@@ -126,6 +128,7 @@ private class Repos(
     val renditions = ExposedRenditionRepository(db)
     val jobs = ExposedJobQueue(db)
     val activity = ExposedActivityRepository(db)
+    val storageUsage = ExposedStorageUsageRepository(db)
     val apiKeys = ExposedApiKeyRepository(db)
 }
 
@@ -194,6 +197,7 @@ private fun assemble(
             revisions = RevisionService(r.revisions, r.assets, r.shoots, r.comments, uploads, audit, ids, clock),
             activity = ActivityService(r.activity, clock),
             live = LiveService(r.activity, live, r.assets, r.shoots),
+            storageUsage = StorageUsageService(r.storageUsage, config.storageQuotaBytes),
             shares = ShareService(r.shares, r.shoots, hasher, ids, audit, clock),
             guests = guests,
             storage = storage,

@@ -18,6 +18,8 @@ data class Config(
     val adminPassword: String?,
     val adminName: String,
     val orgName: String,
+    /** The most an organization may store, in bytes. Null means no limit. */
+    val storageQuotaBytes: Long? = null,
 ) {
     companion object {
         fun from(env: Map<String, String>): Config {
@@ -37,9 +39,11 @@ data class Config(
                 adminPassword = env["SHOOTBOX_ADMIN_PASSWORD"],
                 adminName = env["SHOOTBOX_ADMIN_NAME"] ?: "Owner",
                 orgName = env["SHOOTBOX_ORG_NAME"] ?: "My Studio",
+                storageQuotaBytes = env["SHOOTBOX_STORAGE_QUOTA_GB"]?.toLong()?.times(BYTES_PER_GB),
             )
         }
 
         const val DEFAULT_PORT = 8080
+        private const val BYTES_PER_GB = 1_000_000_000L
     }
 }

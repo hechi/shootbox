@@ -414,3 +414,9 @@ data class PartDto(
     val size: Long,
     val sha256: String,
 )
+
+@Serializable
+data class StorageUsageDto(
+    val usedBytes: Long,
+    val quotaBytes: Long? = null,
+)

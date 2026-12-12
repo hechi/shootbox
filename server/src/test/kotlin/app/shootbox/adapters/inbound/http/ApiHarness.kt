@@ -17,6 +17,7 @@ import app.shootbox.adapters.outbound.persistence.ExposedRevisionRepository
 import app.shootbox.adapters.outbound.persistence.ExposedSessionRepository
 import app.shootbox.adapters.outbound.persistence.ExposedShareRepository
 import app.shootbox.adapters.outbound.persistence.ExposedShootRepository
+import app.shootbox.adapters.outbound.persistence.ExposedStorageUsageRepository
 import app.shootbox.adapters.outbound.persistence.ExposedUploadRepository
 import app.shootbox.adapters.outbound.persistence.ExposedUserRepository
 import app.shootbox.adapters.outbound.persistence.Persistence
@@ -42,6 +43,7 @@ import app.shootbox.application.ReviewService
 import app.shootbox.application.RevisionService
 import app.shootbox.application.ShareService
 import app.shootbox.application.ShootService
+import app.shootbox.application.StorageUsageService
 import app.shootbox.application.UploadLimits
 import app.shootbox.application.UploadService
 import app.shootbox.domain.OrgId
@@ -202,6 +204,7 @@ class ApiHarness : AutoCloseable {
                 ),
             activity = ActivityService(activityRepo, clock),
             live = LiveService(activityRepo, liveEvents, assetRepo, shootRepo, Duration.ofMillis(300)),
+            storageUsage = StorageUsageService(ExposedStorageUsageRepository(persistence.db), STORAGE_QUOTA),
             revisions =
                 RevisionService(
                     revisionRepo,
@@ -273,6 +276,7 @@ class ApiHarness : AutoCloseable {
             deps.revisions,
             deps.activity,
             deps.live,
+            deps.storageUsage,
             deps.shares,
             deps.guests,
             deps.storage,
@@ -282,6 +286,7 @@ class ApiHarness : AutoCloseable {
 
     companion object {
         const val PART_SIZE = 1024L
+        const val STORAGE_QUOTA = 5_000_000L
         const val PASSWORD = "correct horse battery"
     }
 }

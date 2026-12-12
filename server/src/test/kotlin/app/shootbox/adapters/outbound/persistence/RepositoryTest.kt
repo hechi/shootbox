@@ -55,6 +55,7 @@ class RepositoryTest {
         val annotations = ExposedAnnotationRepository(p.db)
         val revisions = ExposedRevisionRepository(p.db)
         val activity = ExposedActivityRepository(p.db)
+        val storageUsage = ExposedStorageUsageRepository(p.db)
     }
 
     private fun withDb(
@@ -1911,6 +1912,49 @@ class RepositoryTest {
             shoots.counts(org1, setOf(a.id.value, b.id.value)) shouldBe
                 app.shootbox.application.ShootCounts(all = 2, collaboration = 1, presentation = 1, needsReview = 1)
             shoots.counts(org2, null) shouldBe app.shootbox.application.ShootCounts()
+        }
+
+    // ---- storage used ----
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `storage used adds every revision and every rendition of the organization`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            val other = shoot(org = org2)
+            shoots.create(s)
+            shoots.create(other)
+            val a = newAsset(s.id, 1)
+            val b = newAsset(s.id, 2)
+            val foreign = newAsset(other.id, 3)
+            listOf(a, b, foreign).forEach { assets.create(it) }
+            storageUsage.usedBytes(org1) shouldBe 0
+            listOf(
+                revision(a, 1),
+                revision(a, 2),
+                revision(b, 1),
+                revision(foreign, 1),
+            ).forEach { revisions.create(it) }
+
+            fun rendition(
+                asset: app.shootbox.domain.Asset,
+                bytes: Long,
+            ) = app.shootbox.application.Rendition(
+                asset.id,
+                1,
+                app.shootbox.application.RenditionKind.THUMB,
+                "r/${asset.id.value}",
+                10,
+                10,
+                "image/jpeg",
+                bytes,
+                null,
+            )
+            renditions.replace(a.id, 1, listOf(rendition(a, 500)), t0)
+            renditions.replace(foreign.id, 1, listOf(rendition(foreign, 9_000)), t0)
+            // sizes of the test revisions are 1001, 1002 and 1001
+            storageUsage.usedBytes(org1) shouldBe 1001 + 1002 + 1001 + 500
+            storageUsage.usedBytes(org2) shouldBe 1001 + 9_000
         }
 }
 

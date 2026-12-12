@@ -180,6 +180,8 @@ None open. Answered 2026-12-11, see decisions log.
 - 2026-12-12: For the dashboard (screen 03) the server got what the cards need. `Shoot.stats` is now real: `likes` (all likes of the team and the clients), `selected` (files marked yes), `comments`, `downloads` (single-file downloads from the audit log) and `uploadProgress` (ready files divided by the files that are ready or on their way, only while some are on their way). `GET /shoots` has `counts` on its first page (`all`, `collaboration`, `presentation`, `needsReview`, archived shoots left out) and the filter `needsReview`. I defined "needs review" as: the shoot has a comment by a client that nobody has resolved. Screen 03 does not say what it means, so please confirm or change it.
 - 2026-12-12: Pictures in pages use `GET /assets/{id}/renditions/{kind}` (`?revision=` optional): a stable address that redirects to a fresh signed link (the redirect may be cached for five minutes). Without it a gallery of 250 files would need 250 calls to list renditions, and the signed links would expire in an open page. It follows the same rules as the other rendition calls (clients only get revisions shown to them).
 
+- 2026-12-12: The storage meter of the sidebar (shown on every screen) has `GET /org/storage`: `usedBytes` (all originals of every revision plus all renditions of the organization) and `quotaBytes` (from `SHOOTBOX_STORAGE_QUOTA_GB`, left out when there is no limit).
+
 ## 9. Next steps
 
 1. Guest accounts and `claim` (one person, one set of picks across visits), branding in the public link info.

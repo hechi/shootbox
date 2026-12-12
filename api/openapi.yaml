@@ -1699,6 +1699,22 @@ paths:
               schema:
                 $ref: "#/components/schemas/LabelMapping"
 
+  /org/storage:
+    get:
+      tags: [Settings]
+      operationId: getStorageUsage
+      summary: How much the organization stores
+      description: The bytes of all originals (every revision) and renditions. `quotaBytes` is left out when the server sets no limit (`SHOOTBOX_STORAGE_QUOTA_GB`).
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: Usage.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StorageUsage"
+
   /org/branding:
     get:
       tags: [Settings]
@@ -2107,6 +2123,16 @@ components:
           type: array
           items:
             type: string
+    StorageUsage:
+      type: object
+      required: [usedBytes]
+      properties:
+        usedBytes:
+          type: integer
+          format: int64
+        quotaBytes:
+          type: integer
+          format: int64
     ShootPage:
       type: object
       required: [items]
