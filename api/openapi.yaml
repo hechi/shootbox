@@ -555,6 +555,8 @@ paths:
       tags: [Assets]
       operationId: completeUpload
       summary: Finish an upload and start rendition jobs
+      description: |
+        For the upload of a new revision (`POST /assets/{assetId}/revisions`) the response is the asset. The revision becomes the asset's current file when its renditions are ready.
       parameters:
         - $ref: "#/components/parameters/UploadId"
       responses:
@@ -610,8 +612,15 @@ paths:
         - apiKey: []
         - shareSession: []
       summary: Renditions of an asset
+      description: |
+        Of the revision the caller sees now, or of `revision`. Guests get revisions that are finished and shown to clients.
       parameters:
         - $ref: "#/components/parameters/AssetId"
+        - name: revision
+          in: query
+          schema:
+            type: integer
+            minimum: 1
       responses:
         "4XX":
           $ref: "#/components/responses/Error"
@@ -731,7 +740,13 @@ paths:
     get:
       tags: [Revisions]
       operationId: listRevisions
+      security:
+        - sessionCookie: []
+        - apiKey: []
+        - shareSession: []
       summary: Revision history
+      description: |
+        Newest first. Guests get the revisions that are finished and shown to clients. `status` follows the comments: `approved`, else `changes-requested` while a client comment on that revision is open, else `awaiting-approval`.
       responses:
         "4XX":
           $ref: "#/components/responses/Error"
@@ -751,7 +766,10 @@ paths:
       tags: [Revisions]
       operationId: createRevision
       summary: Upload a new revision
-      description: The original (revision 1) is never modified. A new revision is a new file with a changelog note.
+      description: |
+        The original (revision 1) is never modified. A new revision is a new file with a changelog note. It must be the same kind as the asset (photo or clip) and the asset must be ready.
+        The response holds the revision (state `uploading`) and an upload. Send the parts and complete the upload as for any file. The revision becomes the asset's current file once its renditions are ready. Then the comments in `resolvesCommentIds` are marked resolved.
+        Errors: 422 with fields below `upload.` for the file, `resolvesCommentIds[i]` for a comment that is not on this asset, 409 `asset.not_ready` and `revision.limit_reached` (50 per asset).
       requestBody:
         required: true
         content:
@@ -778,6 +796,7 @@ paths:
       tags: [Revisions]
       operationId: approveRevision
       summary: Mark a revision as approved
+      description: Team members only. The revision must be ready (409 `revision.not_ready` otherwise). Repeating it changes nothing.
       parameters:
         - $ref: "#/components/parameters/AssetId"
         - name: revisionNumber
@@ -799,7 +818,12 @@ paths:
     get:
       tags: [Revisions]
       operationId: getChangelog
+      security:
+        - sessionCookie: []
+        - apiKey: []
+        - shareSession: []
       summary: Human-readable changelog
+      description: Newest first. Built from the revisions. Guests only see revisions shown to them. `code` is a message key for translation. `summary` is English text.
       parameters:
         - $ref: "#/components/parameters/AssetId"
       responses:
@@ -2083,6 +2107,31 @@ components:
         number:
           type: integer
           minimum: 1
+        filename:
+          type: string
+          description: The name of the file of this revision.
+        state:
+          type: string
+          enum: [uploading, processing, ready, failed]
+        status:
+          type: string
+          enum: [awaiting-approval, changes-requested, approved]
+        approvedAt:
+          $ref: "#/components/schemas/Timestamp"
+        approvedBy:
+          type: string
+        resolvesCommentIds:
+          type: array
+          items:
+            $ref: "#/components/schemas/Id"
+        commentCount:
+          type: integer
+        openCommentCount:
+          type: integer
+        width:
+          type: integer
+        height:
+          type: integer
         label:
           type: string
           description: For example `Retouched`.
@@ -2127,6 +2176,9 @@ components:
           $ref: "#/components/schemas/Timestamp"
         actor:
           type: string
+        code:
+          type: string
+          description: Message key, for example `changelog.revision_added`.
         summary:
           type: string
         revision:
@@ -2310,6 +2362,9 @@ components:
           $ref: "#/components/schemas/Timestamp"
         editedAt:
           $ref: "#/components/schemas/Timestamp"
+        resolvedInRevision:
+          type: integer
+          description: Set when a new revision answered this comment.
     CommentCreate:
       type: object
       required: [body]

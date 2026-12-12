@@ -11,6 +11,7 @@ import app.shootbox.application.GuestService
 import app.shootbox.application.MediaAccess
 import app.shootbox.application.ObjectStorage
 import app.shootbox.application.ReviewService
+import app.shootbox.application.RevisionService
 import app.shootbox.application.ShareService
 import app.shootbox.application.ShootService
 import app.shootbox.application.UploadService
@@ -45,6 +46,7 @@ class Dependencies(
     val reviews: ReviewService,
     val comments: CommentService,
     val annotations: AnnotationService,
+    val revisions: RevisionService,
     val shares: ShareService,
     val guests: GuestService,
     val storage: ObjectStorage,
@@ -75,6 +77,7 @@ fun Application.shootboxModule(deps: Dependencies) {
             mediaRoutes(authn, deps.media, deps.storage, deps.settings)
             reviewRoutes(authn, deps.reviews)
             commentRoutes(authn, deps.comments, deps.annotations)
+            revisionRoutes(authn, deps.revisions)
             shareRoutes(authn, deps.shares, deps.guests, deps.settings)
         }
     }

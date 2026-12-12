@@ -99,10 +99,12 @@ class ExposedJobQueue(
     override fun enqueue(
         assetId: AssetId,
         at: Instant,
+        revision: Int,
     ) {
         transaction(db) {
             Jobs.insert {
                 it[id] = UUID.randomUUID().toString()
+                it[Jobs.revision] = revision
                 it[type] = TYPE
                 it[Jobs.assetId] = assetId.value
                 it[state] = QUEUED
@@ -129,7 +131,16 @@ class ExposedJobQueue(
                         it[state] = RUNNING
                         it[updatedAt] = now.toEpochMilli()
                     }
-                if (claimed == 1) return@transaction Job(row[Jobs.id], AssetId(row[Jobs.assetId]), row[Jobs.attempts])
+                if (claimed ==
+                    1
+                ) {
+                    return@transaction Job(
+                        row[Jobs.id],
+                        AssetId(row[Jobs.assetId]),
+                        row[Jobs.attempts],
+                        row[Jobs.revision],
+                    )
+                }
             }
             null
         }

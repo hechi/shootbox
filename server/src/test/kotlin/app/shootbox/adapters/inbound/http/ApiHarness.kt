@@ -11,6 +11,7 @@ import app.shootbox.adapters.outbound.persistence.ExposedCommentRepository
 import app.shootbox.adapters.outbound.persistence.ExposedJobQueue
 import app.shootbox.adapters.outbound.persistence.ExposedRenditionRepository
 import app.shootbox.adapters.outbound.persistence.ExposedReviewRepository
+import app.shootbox.adapters.outbound.persistence.ExposedRevisionRepository
 import app.shootbox.adapters.outbound.persistence.ExposedSessionRepository
 import app.shootbox.adapters.outbound.persistence.ExposedShareRepository
 import app.shootbox.adapters.outbound.persistence.ExposedShootRepository
@@ -33,6 +34,7 @@ import app.shootbox.application.MediaAccess
 import app.shootbox.application.MediaProcessing
 import app.shootbox.application.MutableClock
 import app.shootbox.application.ReviewService
+import app.shootbox.application.RevisionService
 import app.shootbox.application.ShareService
 import app.shootbox.application.ShootService
 import app.shootbox.application.UploadLimits
@@ -93,6 +95,7 @@ class ApiHarness : AutoCloseable {
     private val commentRepo = ExposedCommentRepository(persistence.db)
     private val annotationRepo = ExposedAnnotationRepository(persistence.db)
     val commentLimiter = InMemoryRateLimiter(max = 5, window = Duration.ofMinutes(10), clock = clock)
+    private val revisionRepo = ExposedRevisionRepository(persistence.db)
     private val shareRepo = ExposedShareRepository(persistence.db)
     private val uploadRepo = ExposedUploadRepository(persistence.db)
     val filesDir = Files.createTempDirectory("shootbox-files")
@@ -103,6 +106,8 @@ class ApiHarness : AutoCloseable {
         MediaProcessing(
             ExposedJobQueue(persistence.db),
             assetRepo,
+            revisionRepo,
+            commentRepo,
             shootRepo,
             renditionRepo,
             CliMediaProcessor(storage),
@@ -121,28 +126,84 @@ class ApiHarness : AutoCloseable {
         }
     }
 
+    private val uploadService =
+        UploadService(
+            assetRepo,
+            uploadRepo,
+            revisionRepo,
+            shootRepo,
+            storage,
+            audit,
+            ids,
+            clock,
+            onProcessing = processing::enqueue,
+            limits = UploadLimits(partSize = PART_SIZE),
+        )
+
     val deps =
         Dependencies(
             health = CheckHealth(emptyList()),
             auth = AuthService(users, sessions, hasher, limiter, ids, audit, clock),
             shoots = ShootService(shootRepo, audit, ids, clock, storage),
-            uploads =
-                UploadService(
+            uploads = uploadService,
+            assets =
+                AssetService(
                     assetRepo,
-                    uploadRepo,
                     shootRepo,
                     storage,
                     audit,
                     ids,
                     clock,
-                    onProcessing = processing::enqueue,
-                    limits = UploadLimits(partSize = PART_SIZE),
+                    reviewRepo,
+                    commentRepo,
+                    revisionRepo,
                 ),
-            assets = AssetService(assetRepo, shootRepo, storage, audit, ids, clock, reviewRepo, commentRepo),
-            media = MediaAccess(assetRepo, shootRepo, renditionRepo, storage, signer, audit, ids, clock),
+            media =
+                MediaAccess(
+                    assetRepo,
+                    shootRepo,
+                    revisionRepo,
+                    renditionRepo,
+                    storage,
+                    signer,
+                    audit,
+                    ids,
+                    clock,
+                ),
             reviews = ReviewService(reviewRepo, assetRepo, shootRepo, audit, ids, clock),
-            comments = CommentService(commentRepo, assetRepo, shootRepo, audit, ids, clock, commentLimiter),
-            annotations = AnnotationService(annotationRepo, assetRepo, shootRepo, audit, ids, clock, commentLimiter),
+            comments =
+                CommentService(
+                    commentRepo,
+                    assetRepo,
+                    shootRepo,
+                    revisionRepo,
+                    audit,
+                    ids,
+                    clock,
+                    commentLimiter,
+                ),
+            annotations =
+                AnnotationService(
+                    annotationRepo,
+                    assetRepo,
+                    shootRepo,
+                    revisionRepo,
+                    audit,
+                    ids,
+                    clock,
+                    commentLimiter,
+                ),
+            revisions =
+                RevisionService(
+                    revisionRepo,
+                    assetRepo,
+                    shootRepo,
+                    commentRepo,
+                    uploadService,
+                    audit,
+                    ids,
+                    clock,
+                ),
             shares = ShareService(shareRepo, shootRepo, hasher, ids, audit, clock),
             guests = GuestService(shareRepo, shootRepo, hasher, shareLimiter, ids, audit, clock),
             storage = storage,
@@ -200,6 +261,7 @@ class ApiHarness : AutoCloseable {
             deps.reviews,
             deps.comments,
             deps.annotations,
+            deps.revisions,
             deps.shares,
             deps.guests,
             deps.storage,

@@ -15,6 +15,7 @@ import app.shootbox.adapters.outbound.persistence.ExposedCommentRepository
 import app.shootbox.adapters.outbound.persistence.ExposedJobQueue
 import app.shootbox.adapters.outbound.persistence.ExposedRenditionRepository
 import app.shootbox.adapters.outbound.persistence.ExposedReviewRepository
+import app.shootbox.adapters.outbound.persistence.ExposedRevisionRepository
 import app.shootbox.adapters.outbound.persistence.ExposedSessionRepository
 import app.shootbox.adapters.outbound.persistence.ExposedShareRepository
 import app.shootbox.adapters.outbound.persistence.ExposedShootRepository
@@ -40,12 +41,14 @@ import app.shootbox.application.MediaAccess
 import app.shootbox.application.MediaProcessing
 import app.shootbox.application.PasswordHasher
 import app.shootbox.application.ReviewService
+import app.shootbox.application.RevisionService
 import app.shootbox.application.ShareService
 import app.shootbox.application.ShootService
 import app.shootbox.application.UploadService
 import app.shootbox.application.UserRepository
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
+import org.jetbrains.exposed.v1.jdbc.Database
 import org.slf4j.LoggerFactory
 import java.nio.file.Files
 import java.time.Clock
@@ -101,73 +104,89 @@ private class Assembled(
     val sweeper: Timer,
 )
 
+/** All repositories on one database. */
+private class Repos(
+    db: Database,
+) {
+    val sessions = ExposedSessionRepository(db)
+    val audit = ExposedAuditLog(db)
+    val shoots = ExposedShootRepository(db)
+    val assets = ExposedAssetRepository(db)
+    val reviews = ExposedReviewRepository(db)
+    val comments = ExposedCommentRepository(db)
+    val annotations = ExposedAnnotationRepository(db)
+    val revisions = ExposedRevisionRepository(db)
+    val shares = ExposedShareRepository(db)
+    val uploads = ExposedUploadRepository(db)
+    val renditions = ExposedRenditionRepository(db)
+    val jobs = ExposedJobQueue(db)
+    val apiKeys = ExposedApiKeyRepository(db)
+}
+
 private fun assemble(
     config: Config,
     persistence: Persistence,
     shared: Shared,
 ): Assembled {
     val (clock, ids, hasher, users) = shared
-    val db = persistence.db
-    val sessions = ExposedSessionRepository(db)
-    val audit = ExposedAuditLog(db)
+    val r = Repos(persistence.db)
+    val audit = r.audit
     val limiters = Limiters(clock)
-    val shootRepo = ExposedShootRepository(db)
-    val assetRepo = ExposedAssetRepository(db)
-    val reviewRepo = ExposedReviewRepository(db)
-    val commentRepo = ExposedCommentRepository(db)
-    val annotationRepo = ExposedAnnotationRepository(db)
-    val shareRepo = ExposedShareRepository(db)
     val storage = LocalStorage(config.dataDir.resolve("files"))
-    val renditionRepo = ExposedRenditionRepository(db)
     val processing =
         MediaProcessing(
-            ExposedJobQueue(db),
-            assetRepo,
-            shootRepo,
-            renditionRepo,
+            r.jobs,
+            r.assets,
+            r.revisions,
+            r.comments,
+            r.shoots,
+            r.renditions,
             CliMediaProcessor(storage),
             audit,
             ids,
             clock,
         )
     val worker = WorkerLoop(processing).also { it.start() }
-    val shares = ShareService(shareRepo, shootRepo, hasher, ids, audit, clock)
-    val guests = GuestService(shareRepo, shootRepo, hasher, limiters.share, ids, audit, clock)
+    val guests = GuestService(r.shares, r.shoots, hasher, limiters.share, ids, audit, clock)
     val sweeper: Timer =
         timer(name = "session-sweeper", daemon = true, initialDelay = HOUR_MS, period = HOUR_MS) {
-            sessions.deleteExpired(clock.instant())
+            r.sessions.deleteExpired(clock.instant())
             guests.sweep()
             limiters.sweep()
         }
+    val uploads =
+        UploadService(r.assets, r.uploads, r.revisions, r.shoots, storage, audit, ids, clock, { asset, revision ->
+            processing.enqueue(asset, revision)
+            worker.wake()
+        })
     val deps =
         Dependencies(
             health = CheckHealth(listOf(StorageDirProbe(config.dataDir), DatabaseProbe(persistence.dataSource))),
-            auth = AuthService(users, sessions, hasher, limiters.login, ids, audit, clock),
-            shoots = ShootService(shootRepo, audit, ids, clock, storage),
-            uploads =
-                UploadService(assetRepo, ExposedUploadRepository(db), shootRepo, storage, audit, ids, clock, {
-                    processing.enqueue(it)
-                    worker.wake()
-                }),
-            assets = AssetService(assetRepo, shootRepo, storage, audit, ids, clock, reviewRepo, commentRepo),
+            auth = AuthService(users, r.sessions, hasher, limiters.login, ids, audit, clock),
+            shoots = ShootService(r.shoots, audit, ids, clock, storage),
+            uploads = uploads,
+            assets = AssetService(r.assets, r.shoots, storage, audit, ids, clock, r.reviews, r.comments, r.revisions),
             media =
                 MediaAccess(
-                    assetRepo,
-                    shootRepo,
-                    renditionRepo,
+                    r.assets,
+                    r.shoots,
+                    r.revisions,
+                    r.renditions,
                     storage,
                     HmacUrlSigner(signingKey(config)),
                     audit,
                     ids,
                     clock,
                 ),
-            reviews = ReviewService(reviewRepo, assetRepo, shootRepo, audit, ids, clock),
-            comments = CommentService(commentRepo, assetRepo, shootRepo, audit, ids, clock, limiters.comment),
-            annotations = AnnotationService(annotationRepo, assetRepo, shootRepo, audit, ids, clock, limiters.comment),
-            shares = shares,
+            reviews = ReviewService(r.reviews, r.assets, r.shoots, audit, ids, clock),
+            comments = CommentService(r.comments, r.assets, r.shoots, r.revisions, audit, ids, clock, limiters.comment),
+            annotations =
+                AnnotationService(r.annotations, r.assets, r.shoots, r.revisions, audit, ids, clock, limiters.comment),
+            revisions = RevisionService(r.revisions, r.assets, r.shoots, r.comments, uploads, audit, ids, clock),
+            shares = ShareService(r.shares, r.shoots, hasher, ids, audit, clock),
             guests = guests,
             storage = storage,
-            apiKeys = ApiKeyService(ExposedApiKeyRepository(db), users, shootRepo, audit, ids, clock),
+            apiKeys = ApiKeyService(r.apiKeys, users, r.shoots, audit, ids, clock),
             version = object {}.javaClass.`package`?.implementationVersion ?: "dev",
             settings =
                 HttpSettings(

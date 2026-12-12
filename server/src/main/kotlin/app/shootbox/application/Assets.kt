@@ -8,12 +8,16 @@ import app.shootbox.domain.AssetState
 import app.shootbox.domain.ColorLabel
 import app.shootbox.domain.ContentSniffer
 import app.shootbox.domain.FieldError
+import app.shootbox.domain.FileType
 import app.shootbox.domain.Filenames
 import app.shootbox.domain.Flag
 import app.shootbox.domain.Policy
+import app.shootbox.domain.Revision
+import app.shootbox.domain.RevisionState
 import app.shootbox.domain.ShootId
 import app.shootbox.domain.TEAM_ACTOR
 import app.shootbox.domain.ValidationException
+import app.shootbox.domain.atRevision
 import java.io.InputStream
 import java.time.Clock
 import java.time.Instant
@@ -75,6 +79,8 @@ data class Upload(
     val expectedSha256: String?,
     val state: UploadState,
     val createdAt: Instant,
+    /** 1 for the first upload of an asset. A higher number is a new revision of an existing asset. */
+    val revision: Int = 1,
 )
 
 enum class UploadState { OPEN, COMPLETED, ABORTED }
@@ -192,12 +198,13 @@ data class UploadView(
 class UploadService(
     private val assets: AssetRepository,
     private val uploads: UploadRepository,
+    private val revisions: RevisionRepository,
     private val shoots: ShootRepository,
     private val storage: ObjectStorage,
     private val audit: AuditLog,
     private val ids: IdGenerator,
     private val clock: Clock,
-    private val onProcessing: (Asset) -> Unit = {},
+    private val onProcessing: (Asset, Int) -> Unit = { _, _ -> },
     private val limits: UploadLimits = UploadLimits(),
 ) {
     private fun now() = clock.instant().truncatedTo(ChronoUnit.MILLIS)
@@ -226,6 +233,67 @@ class UploadService(
         input: UploadInit,
     ): UploadView {
         requireShoot(p, shootId)
+        val (filename, declared) = checkInit(input)
+        val at = now()
+        val asset =
+            Asset(
+                id = AssetId(ids.newId()),
+                shootId = shootId,
+                kind = kindOf(declared),
+                filename = filename,
+                state = AssetState.UPLOADING,
+                size = input.size,
+                createdBy = p.actor,
+                createdAt = at,
+            )
+        val upload =
+            Upload(ids.newId(), asset.id, shootId, input.size!!, limits.partSize, input.sha256, UploadState.OPEN, at)
+        assets.create(asset)
+        uploads.create(upload)
+        audit.record(
+            AuditEntry(
+                ids.newId(),
+                p.user.orgId,
+                shootId,
+                p.actor,
+                "asset.upload_started",
+                mapOf("filename" to filename),
+                at,
+            ),
+        )
+        return UploadView(upload, emptyList())
+    }
+
+    /** Starts the upload of a new revision of [asset]. The caller has checked the asset and made the revision row. */
+    fun initiateFor(
+        p: Principal,
+        asset: Asset,
+        revision: Int,
+        input: UploadInit,
+    ): UploadView {
+        requireShoot(p, asset.shootId)
+        val (_, declared) = checkInit(input)
+        if (kindOf(declared) != asset.kind) unsupportedMedia("upload.type_mismatch")
+        val upload =
+            Upload(
+                ids.newId(),
+                asset.id,
+                asset.shootId,
+                input.size!!,
+                limits.partSize,
+                input.sha256,
+                UploadState.OPEN,
+                now(),
+                revision,
+            )
+        uploads.create(upload)
+        return UploadView(upload, emptyList())
+    }
+
+    private fun kindOf(declared: String) = if (declared.startsWith("video/")) AssetKind.VIDEO else AssetKind.PHOTO
+
+    /** Checks what the client declared. Returns the clean file name and the declared type in lower case. */
+    private fun checkInit(input: UploadInit): Pair<String, String> {
         val filename = input.filename?.let(Filenames::clean)
         val errors =
             buildList {
@@ -249,39 +317,8 @@ class UploadService(
                 .substringBefore(';')
                 .trim()
                 .lowercase()
-        if (declared !in limits.declaredTypes && !isRawName(filename!!)) {
-            unsupportedMedia("upload.type_unsupported")
-        }
-        val at = now()
-        val asset =
-            Asset(
-                id = AssetId(ids.newId()),
-                shootId = shootId,
-                kind = if (declared.startsWith("video/")) AssetKind.VIDEO else AssetKind.PHOTO,
-                filename = filename!!,
-                state = AssetState.UPLOADING,
-                size = input.size,
-                createdBy = p.actor,
-                createdAt = at,
-            )
-        val upload =
-            Upload(ids.newId(), asset.id, shootId, input.size!!, limits.partSize, input.sha256, UploadState.OPEN, at)
-        assets.create(asset)
-        uploads.create(upload)
-        audit.record(
-            AuditEntry(
-                ids.newId(),
-                p.user.orgId,
-                shootId,
-                p.actor,
-                "asset.upload_started",
-                mapOf(
-                    "filename" to filename,
-                ),
-                at,
-            ),
-        )
-        return UploadView(upload, emptyList())
+        if (declared !in limits.declaredTypes && !isRawName(filename!!)) unsupportedMedia("upload.type_unsupported")
+        return filename!! to declared
     }
 
     fun status(
@@ -334,17 +371,44 @@ class UploadService(
             conflict("upload.incomplete")
         }
         val asset = assets.find(u.shootId, u.assetId) ?: notFound("asset.not_found")
-        val key = originalKey(u.shootId, asset.id, 1)
+        val key = originalKey(u.shootId, asset.id, u.revision)
         val blob = storage.concat(parts.map { partKey(id, it.number) }, key)
-        val rejected = rejection(u, asset, blob, key)
+        val name =
+            if (u.revision ==
+                1
+            ) {
+                asset.filename
+            } else {
+                revisions.find(asset.id, u.revision)?.filename ?: asset.filename
+            }
+        val rejected = rejection(u, asset, name, blob, key)
         if (rejected != null) {
             storage.delete(key)
             storage.deletePrefix(partPrefix(id))
-            assets.delete(asset.id)
+            if (u.revision == 1) assets.delete(asset.id) else revisions.delete(asset.id, u.revision)
             uploads.setState(id, UploadState.ABORTED, now())
             throw rejected
         }
-        val type = ContentSniffer.sniff(storage.head(key, ContentSniffer.HEADER_BYTES), asset.filename)!!
+        val type = ContentSniffer.sniff(storage.head(key, ContentSniffer.HEADER_BYTES), name)!!
+        val done =
+            if (u.revision == 1) {
+                firstRevision(p, asset, type, blob, key)
+            } else {
+                laterRevision(p, asset, u.revision, type, blob, key)
+            }
+        uploads.setState(id, UploadState.COMPLETED, now())
+        storage.deletePrefix(partPrefix(id))
+        onProcessing(done, u.revision)
+        return done
+    }
+
+    private fun firstRevision(
+        p: Principal,
+        asset: Asset,
+        type: FileType,
+        blob: StoredBlob,
+        key: String,
+    ): Asset {
         val done =
             asset.copy(
                 kind = type.kind,
@@ -355,13 +419,37 @@ class UploadService(
                 sha256 = blob.sha256,
             )
         assets.update(done)
-        uploads.setState(id, UploadState.COMPLETED, now())
-        storage.deletePrefix(partPrefix(id))
+        val first =
+            Revision(
+                asset.id,
+                1,
+                null,
+                null,
+                asset.filename,
+                RevisionState.PROCESSING,
+                false,
+                null,
+                null,
+                asset.createdBy ?: p.actor,
+                now(),
+                true,
+                false,
+                emptyList(),
+                key,
+                type.mime,
+                blob.size,
+                blob.sha256,
+                null,
+                null,
+                null,
+                null,
+            )
+        revisions.create(first)
         audit.record(
             AuditEntry(
                 ids.newId(),
                 p.user.orgId,
-                u.shootId,
+                asset.shootId,
                 p.actor,
                 "asset.uploaded",
                 mapOf(
@@ -370,17 +458,51 @@ class UploadService(
                 now(),
             ),
         )
-        onProcessing(done)
         return done
+    }
+
+    private fun laterRevision(
+        p: Principal,
+        asset: Asset,
+        number: Int,
+        type: FileType,
+        blob: StoredBlob,
+        key: String,
+    ): Asset {
+        val pending =
+            revisions.find(asset.id, number)?.takeIf { it.state == RevisionState.UPLOADING }
+                ?: conflict("revision.not_open")
+        revisions.update(
+            pending.copy(
+                state = RevisionState.PROCESSING,
+                mimeType = type.mime,
+                size = blob.size,
+                sha256 = blob.sha256,
+                originalKey = key,
+            ),
+        )
+        audit.record(
+            AuditEntry(
+                ids.newId(),
+                p.user.orgId,
+                asset.shootId,
+                p.actor,
+                "revision.uploaded",
+                mapOf("filename" to asset.filename, "revision" to number.toString()),
+                now(),
+            ),
+        )
+        return asset
     }
 
     private fun rejection(
         u: Upload,
         asset: Asset,
+        filename: String,
         blob: StoredBlob,
         key: String,
     ): AppException? {
-        val type = ContentSniffer.sniff(storage.head(key, ContentSniffer.HEADER_BYTES), asset.filename)
+        val type = ContentSniffer.sniff(storage.head(key, ContentSniffer.HEADER_BYTES), filename)
         return when {
             u.expectedSha256 != null && !u.expectedSha256.equals(blob.sha256, ignoreCase = true) ->
                 AppException(FailureKind.CONFLICT, "upload.checksum_mismatch")
@@ -454,8 +576,10 @@ class AssetService(
     private val clock: Clock,
     private val reviews: ReviewRepository,
     private val comments: CommentRepository,
+    private val revisions: RevisionRepository,
 ) {
     private val gate = AccessGate(assets, shoots)
+    private val seen = RevisionAccess(revisions)
 
     private fun now() = clock.instant().truncatedTo(ChronoUnit.MILLIS)
 
@@ -480,8 +604,13 @@ class AssetService(
         val ids = page.items.map { it.id }
         val marks = reviews.findMany(ids, access.reviewActor)
         val counts = if (access.guest?.tools?.comments == false) emptyMap() else comments.countByAssets(ids)
+        // A guest sees each asset as it was in the newest revision shown to clients.
+        val shown = if (access.guest != null) revisions.latestVisible(ids) else emptyMap()
         return AssetListing(
-            page.items.map { AssetView(it, marks[it.id], counts[it.id] ?: 0) },
+            page.items.map { a ->
+                val asOfGuest = shown[a.id]?.takeIf { it.number != a.currentRevision }?.let { a.atRevision(it) } ?: a
+                AssetView(asOfGuest, marks[a.id], counts[a.id] ?: 0)
+            },
             page.next,
             if (after == null) assets.counts(shootId, access.reviewActor, access.guest != null) else null,
         )
@@ -503,7 +632,9 @@ class AssetService(
     ): AssetView {
         val (asset, access) = gate.asset(actor, id)
         val count = if (access.guest?.tools?.comments == false) 0 else comments.countForAsset(asset.id)
-        return AssetView(asset, reviews.find(asset.id, access.reviewActor), count)
+        val shown = if (access.guest != null) seen.current(asset, access) else null
+        val visible = if (shown != null && shown.number != asset.currentRevision) asset.atRevision(shown) else asset
+        return AssetView(visible, reviews.find(asset.id, access.reviewActor), count)
     }
 
     fun delete(

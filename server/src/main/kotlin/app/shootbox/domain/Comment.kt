@@ -31,6 +31,8 @@ data class Comment(
     val resolved: Boolean,
     val createdAt: Instant,
     val editedAt: Instant? = null,
+    /** Set when a new revision answered this comment. Resolving by hand leaves it empty. */
+    val resolvedInRevision: Int? = null,
 )
 
 enum class ShapeType { RECT, ELLIPSE, FREEHAND, ARROW, PIN }

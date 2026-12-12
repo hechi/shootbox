@@ -22,6 +22,18 @@ object Databases {
             DbKind.POSTGRESQL -> DbConfig(postgres.jdbcUrl, postgres.username, postgres.password)
         }
 
+    /** Wipes the database and returns its settings, without migrating. For tests of one migration. */
+    fun wiped(kind: DbKind): DbConfig {
+        val cfg = config(kind)
+        Flyway
+            .configure()
+            .dataSource(cfg.url, cfg.user, cfg.password)
+            .cleanDisabled(false)
+            .load()
+            .clean()
+        return cfg
+    }
+
     /** Wipes the database (containers are shared), then migrates and connects. */
     fun fresh(kind: DbKind): Persistence {
         val cfg = config(kind)

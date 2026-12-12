@@ -7,6 +7,8 @@ import app.shootbox.domain.AssetId
 import app.shootbox.domain.Comment
 import app.shootbox.domain.OrgId
 import app.shootbox.domain.Organization
+import app.shootbox.domain.Revision
+import app.shootbox.domain.RevisionState
 import app.shootbox.domain.Role
 import app.shootbox.domain.Shoot
 import app.shootbox.domain.ShootId
@@ -373,6 +375,7 @@ class FakeJobs : JobQueue {
         var attempts: Int,
         var runAfter: Instant,
         var error: String? = null,
+        val revision: Int = 1,
     )
 
     val rows = mutableListOf<Row>()
@@ -380,14 +383,15 @@ class FakeJobs : JobQueue {
     override fun enqueue(
         assetId: AssetId,
         at: Instant,
+        revision: Int,
     ) {
-        rows += Row("job-${rows.size + 1}", assetId, "queued", 0, at)
+        rows += Row("job-${rows.size + 1}", assetId, "queued", 0, at, revision = revision)
     }
 
     override fun claimNext(now: Instant): Job? {
         val r = rows.firstOrNull { it.state == "queued" && !it.runAfter.isAfter(now) } ?: return null
         r.state = "running"
-        return Job(r.id, r.assetId, r.attempts)
+        return Job(r.id, r.assetId, r.attempts, r.revision)
     }
 
     override fun complete(
@@ -559,6 +563,16 @@ class FakeComments : CommentRepository {
 
     override fun countForAsset(assetId: AssetId) = rows.values.count { it.assetId == assetId }
 
+    override fun resolveByRevision(
+        ids: Collection<String>,
+        assetId: AssetId,
+        revision: Int,
+    ): Int {
+        val open = rows.values.filter { it.id in ids && it.assetId == assetId && !it.resolved }
+        open.forEach { rows[it.id] = it.copy(resolved = true, resolvedInRevision = revision) }
+        return open.size
+    }
+
     override fun countByAssets(assetIds: Collection<AssetId>) =
         assetIds.associateWith { countForAsset(it) }.filterValues { it > 0 }
 }
@@ -581,3 +595,72 @@ class FakeAnnotations : AnnotationRepository {
 
     override fun countForAsset(assetId: AssetId) = rows.values.count { it.assetId == assetId }
 }
+
+class FakeRevisions : RevisionRepository {
+    val rows = linkedMapOf<Pair<AssetId, Int>, Revision>()
+
+    override fun create(revision: Revision): Boolean {
+        val key = revision.assetId to revision.number
+        if (key in rows) return false
+        rows[key] = revision
+        return true
+    }
+
+    override fun find(
+        assetId: AssetId,
+        number: Int,
+    ) = rows[assetId to number]
+
+    override fun listForAsset(assetId: AssetId) = rows.values.filter { it.assetId == assetId }.sortedBy { it.number }
+
+    override fun update(revision: Revision) {
+        rows[revision.assetId to revision.number] = revision
+    }
+
+    override fun delete(
+        assetId: AssetId,
+        number: Int,
+    ) {
+        rows.remove(assetId to number)
+    }
+
+    override fun latestVisible(assetIds: Collection<AssetId>) =
+        assetIds
+            .mapNotNull { id ->
+                listForAsset(
+                    id,
+                ).filter { it.visibleToClient && it.state == RevisionState.READY }.maxByOrNull { it.number }?.let {
+                    id to
+                        it
+                }
+            }.toMap()
+}
+
+/** A revision row as the upload flow leaves it after the original arrived. */
+fun firstRevisionOf(
+    asset: Asset,
+    state: RevisionState = RevisionState.PROCESSING,
+) = Revision(
+    asset.id,
+    1,
+    null,
+    null,
+    asset.filename,
+    state,
+    false,
+    null,
+    null,
+    "Han Solo",
+    asset.createdAt,
+    true,
+    false,
+    emptyList(),
+    asset.originalKey,
+    asset.mimeType,
+    asset.size,
+    asset.sha256,
+    asset.width,
+    asset.height,
+    asset.durationMs,
+    asset.colorProfile,
+)

@@ -53,6 +53,7 @@ class RepositoryTest {
         val shares = ExposedShareRepository(p.db)
         val comments = ExposedCommentRepository(p.db)
         val annotations = ExposedAnnotationRepository(p.db)
+        val revisions = ExposedRevisionRepository(p.db)
     }
 
     private fun withDb(
@@ -1331,17 +1332,186 @@ class RepositoryTest {
             )
             listOf(a, b, k).forEachIndexed { i, asset ->
                 comments.create(comment(asset, 10 + i))
+                revisions.create(revision(asset, 1))
                 annotations.create(pin(i, asset))
             }
             assets.delete(a.id)
+            revisions.listForAsset(a.id) shouldBe emptyList()
             comments.countForAsset(a.id) shouldBe 0
             annotations.countForAsset(a.id) shouldBe 0
             comments.countForAsset(b.id) shouldBe 1
             shoots.purge(org1, s.id)
             comments.countForAsset(b.id) shouldBe 0
             annotations.countForAsset(b.id) shouldBe 0
+            revisions.listForAsset(b.id) shouldBe emptyList()
+            revisions.listForAsset(k.id).size shouldBe 1
             comments.countForAsset(k.id) shouldBe 1
             annotations.countForAsset(k.id) shouldBe 1
+        }
+
+    // ---- revisions ----
+
+    private fun revision(
+        a: app.shootbox.domain.Asset,
+        n: Int,
+        state: app.shootbox.domain.RevisionState = app.shootbox.domain.RevisionState.READY,
+        visible: Boolean = true,
+    ) = app.shootbox.domain.Revision(
+        a.id,
+        n,
+        if (n >
+            1
+        ) {
+            "Label $n"
+        } else {
+            null
+        },
+        if (n > 1) "Note ü $n" else null,
+        "IMG_$n.jpg",
+        state,
+        false,
+        null,
+        null,
+        "Han Solo",
+        t0.plusSeconds(n.toLong()),
+        visible,
+        n % 2 == 0,
+        if (n > 1) listOf("c-$n", "c-x") else emptyList(),
+        "originals/s/${a.id.value}/$n",
+        "image/jpeg",
+        1000L + n,
+        "sha-$n",
+        600 + n,
+        400 + n,
+        null,
+        "sRGB",
+    )
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `revisions round trip, update, list oldest first, refuse a taken number and delete`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            val a = newAsset(s.id, 1)
+            val b = newAsset(s.id, 2)
+            assets.create(a)
+            assets.create(b)
+            val r2 = revision(a, 2)
+            revisions.create(revision(a, 3)) shouldBe true
+            revisions.create(revision(a, 1)) shouldBe true
+            revisions.create(r2) shouldBe true
+            revisions.create(revision(b, 1)) shouldBe true
+
+            revisions.create(r2.copy(label = "duplicate")) shouldBe false
+            revisions.find(a.id, 2) shouldBe r2
+            revisions.find(a.id, 9) shouldBe null
+            revisions.find(app.shootbox.domain.AssetId("none"), 1) shouldBe null
+            revisions.listForAsset(a.id).map { it.number } shouldContainExactly listOf(1, 2, 3)
+
+            val changed =
+                r2.copy(
+                    state = app.shootbox.domain.RevisionState.FAILED,
+                    approved = true,
+                    approvedAt = t0.plusSeconds(99),
+                    approvedBy = "Rey P.",
+                    label = null,
+                    note = null,
+                    resolvesCommentIds = emptyList(),
+                    width = null,
+                    colorProfile = null,
+                )
+            revisions.update(changed)
+            revisions.find(a.id, 2) shouldBe changed
+            revisions.find(a.id, 3) shouldBe revision(a, 3)
+            revisions.delete(a.id, 2)
+            revisions.find(a.id, 2) shouldBe null
+            revisions.listForAsset(a.id).map { it.number } shouldContainExactly listOf(1, 3)
+            revisions.listForAsset(b.id).size shouldBe 1
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `the newest revision shown to clients is found for many assets at once`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            val a = newAsset(s.id, 1)
+            val b = newAsset(s.id, 2)
+            val c = newAsset(s.id, 3)
+            listOf(a, b, c).forEach { assets.create(it) }
+            val processing = app.shootbox.domain.RevisionState.PROCESSING
+            listOf(
+                revision(a, 1),
+                revision(a, 2, visible = false),
+                revision(a, 3, processing),
+                revision(b, 1),
+                revision(b, 2),
+                revision(b, 3, visible = false),
+                revision(c, 1, processing),
+            ).forEach { revisions.create(it) }
+            val latest = revisions.latestVisible(listOf(a.id, b.id, c.id))
+            latest.mapValues { it.value.number } shouldBe mapOf(a.id to 1, b.id to 2)
+            revisions.latestVisible(emptyList()) shouldBe emptyMap()
+            revisions.latestVisible(listOf(c.id)) shouldBe emptyMap()
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `jobs and uploads remember their revision`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            val a = newAsset(s.id, 1)
+            assets.create(a)
+            jobs.enqueue(a.id, t0)
+            jobs.enqueue(a.id, t0.plusSeconds(1), 3)
+            jobs.claimNext(t0.plusSeconds(5))!!.revision shouldBe 1
+            jobs.claimNext(t0.plusSeconds(5))!!.revision shouldBe 3
+
+            val upload =
+                app.shootbox.application.Upload(
+                    "00000000-0000-4000-8000-000000009901",
+                    a.id,
+                    s.id,
+                    10,
+                    5,
+                    null,
+                    UploadState.OPEN,
+                    t0,
+                    revision = 4,
+                )
+            uploads.create(upload)
+            uploads.find(upload.id) shouldBe upload
+            uploads.create(upload.copy(id = "00000000-0000-4000-8000-000000009902", revision = 1))
+            uploads.find("00000000-0000-4000-8000-000000009902")!!.revision shouldBe 1
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `a revision resolves only the open comments of its own asset`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            val a = newAsset(s.id, 1)
+            val b = newAsset(s.id, 2)
+            assets.create(a)
+            assets.create(b)
+            val c1 = comment(a, 1)
+            val c2 = comment(a, 2)
+            val c3 = comment(a, 3).copy(resolved = true)
+            val elsewhere = comment(b, 4)
+            listOf(c1, c2, c3, elsewhere).forEach { comments.create(it) }
+
+            comments.resolveByRevision(listOf(c1.id, c3.id, elsewhere.id, "missing"), a.id, 2) shouldBe 1
+            comments.find(c1.id) shouldBe c1.copy(resolved = true, resolvedInRevision = 2)
+            comments.find(c2.id) shouldBe c2
+            comments.find(c3.id) shouldBe c3
+            comments.find(elsewhere.id) shouldBe elsewhere
+            comments.resolveByRevision(listOf(c1.id), a.id, 3) shouldBe 0
+            comments.resolveByRevision(emptyList(), a.id, 3) shouldBe 0
+            comments.update(comments.find(c1.id)!!.copy(resolved = false, resolvedInRevision = null))
+            comments.find(c1.id) shouldBe c1
         }
 }
 

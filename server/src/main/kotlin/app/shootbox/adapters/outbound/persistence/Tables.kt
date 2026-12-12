@@ -79,6 +79,7 @@ object Uploads : Table("uploads") {
     val state = varchar("state", 20)
     val createdAt = long("created_at")
     val completedAt = long("completed_at").nullable()
+    val revision = integer("revision")
     override val primaryKey = PrimaryKey(id)
 }
 
@@ -143,6 +144,7 @@ object Renditions : Table("renditions") {
 }
 
 object Jobs : Table("jobs") {
+    val revision = integer("revision")
     val id = varchar("id", 36)
     val type = varchar("type", 30)
     val assetId = varchar("asset_id", 36)
@@ -196,6 +198,7 @@ object Comments : Table("comments") {
     val resolved = bool("resolved")
     val createdAt = long("created_at")
     val editedAt = long("edited_at").nullable()
+    val resolvedInRevision = integer("resolved_in_revision").nullable()
     override val primaryKey = PrimaryKey(id)
 }
 
@@ -215,4 +218,30 @@ object Annotations : Table("annotations") {
     val endMs = long("end_ms").nullable()
     val createdAt = long("created_at")
     override val primaryKey = PrimaryKey(id)
+}
+
+object Revisions : Table("revisions") {
+    val assetId = varchar("asset_id", 36)
+    val revision = integer("revision")
+    val label = varchar("label", 100).nullable()
+    val note = varchar("note", 1000).nullable()
+    val filename = varchar("filename", 255)
+    val state = varchar("state", 20)
+    val approved = bool("approved")
+    val approvedAt = long("approved_at").nullable()
+    val approvedBy = varchar("approved_by", 100).nullable()
+    val createdBy = varchar("created_by", 100)
+    val createdAt = long("created_at")
+    val visibleToClient = bool("visible_to_client")
+    val notifyClient = bool("notify_client")
+    val resolves = text("resolves")
+    val originalKey = varchar("original_key", 255).nullable()
+    val mimeType = varchar("mime_type", 100).nullable()
+    val size = long("size").nullable()
+    val sha256 = varchar("sha256", 64).nullable()
+    val width = integer("width").nullable()
+    val height = integer("height").nullable()
+    val durationMs = long("duration_ms").nullable()
+    val colorProfile = varchar("color_profile", 200).nullable()
+    override val primaryKey = PrimaryKey(assetId, revision)
 }

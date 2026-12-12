@@ -4,6 +4,9 @@ package app.shootbox.application
 import app.shootbox.domain.Asset
 import app.shootbox.domain.AssetId
 import app.shootbox.domain.AssetState
+import app.shootbox.domain.Revision
+import app.shootbox.domain.RevisionState
+import app.shootbox.domain.atRevision
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -73,6 +76,7 @@ data class Job(
     val id: String,
     val assetId: AssetId,
     val attempts: Int,
+    val revision: Int = 1,
 )
 
 /** Port: a small durable work queue. One instance claims jobs one at a time. */
@@ -80,6 +84,7 @@ interface JobQueue {
     fun enqueue(
         assetId: AssetId,
         at: Instant,
+        revision: Int = 1,
     )
 
     fun claimNext(now: Instant): Job?
@@ -119,6 +124,8 @@ interface UrlSigner {
 class MediaProcessing(
     private val queue: JobQueue,
     private val assets: AssetRepository,
+    private val revisions: RevisionRepository,
+    private val comments: CommentRepository,
     private val shoots: ShootRepository,
     private val renditions: RenditionRepository,
     private val processor: MediaProcessor,
@@ -130,7 +137,10 @@ class MediaProcessing(
 ) {
     private fun now() = clock.instant().truncatedTo(ChronoUnit.MILLIS)
 
-    fun enqueue(asset: Asset) = queue.enqueue(asset.id, now())
+    fun enqueue(
+        asset: Asset,
+        revision: Int = asset.currentRevision,
+    ) = queue.enqueue(asset.id, now(), revision)
 
     fun recover(): Int = queue.recoverRunning(now())
 
@@ -138,40 +148,65 @@ class MediaProcessing(
     fun runNext(): Boolean {
         val job = queue.claimNext(now()) ?: return false
         val asset = assets.findById(job.assetId)
-        if (asset == null || asset.state == AssetState.READY) {
+        val revision = asset?.let { revisions.find(it.id, job.revision) }
+        if (asset == null || revision == null || revision.state == RevisionState.READY) {
             queue.complete(job.id, now())
             return true
         }
         try {
-            val result = processor.process(asset)
-            renditions.replace(asset.id, asset.currentRevision, result.renditions, now())
-            assets.update(
-                asset.copy(
-                    state = AssetState.READY,
-                    width = result.width ?: asset.width,
-                    height = result.height ?: asset.height,
-                    durationMs = result.durationMs,
-                    colorProfile = result.colorProfile,
-                ),
-            )
+            finish(asset, revision, processor.process(asset.atRevision(revision)))
             queue.complete(job.id, now())
-            audit(asset, "asset.processed")
         } catch (e: Exception) {
-            handleFailure(job, asset, e)
+            handleFailure(job, asset, revision, e)
         }
         return true
+    }
+
+    private fun finish(
+        asset: Asset,
+        revision: Revision,
+        result: MediaResult,
+    ) {
+        renditions.replace(asset.id, revision.number, result.renditions, now())
+        val ready =
+            revision.copy(
+                state = RevisionState.READY,
+                width = result.width ?: revision.width,
+                height = result.height ?: revision.height,
+                durationMs = result.durationMs,
+                colorProfile = result.colorProfile,
+            )
+        revisions.update(ready)
+        // The asset shows its newest finished revision. A slow older one never replaces a newer one.
+        if (ready.number >= asset.currentRevision) assets.update(asset.atRevision(ready).copy(state = AssetState.READY))
+        val resolved = comments.resolveByRevision(ready.resolvesCommentIds, asset.id, ready.number)
+        audit(asset, "asset.processed", mapOf("revision" to ready.number.toString()))
+        if (resolved >
+            0
+        ) {
+            audit(
+                asset,
+                "revision.resolved_comments",
+                mapOf(
+                    "revision" to ready.number.toString(),
+                    "count" to resolved.toString(),
+                ),
+            )
+        }
     }
 
     private fun handleFailure(
         job: Job,
         asset: Asset,
+        revision: Revision,
         e: Exception,
     ) {
         val message = (e.message ?: e.javaClass.simpleName).take(MAX_ERROR)
         if (job.attempts + 1 >= maxAttempts) {
             queue.fail(job.id, message, now())
-            assets.update(asset.copy(state = AssetState.FAILED))
-            audit(asset, "asset.processing_failed")
+            revisions.update(revision.copy(state = RevisionState.FAILED))
+            if (revision.number == 1) assets.update(asset.copy(state = AssetState.FAILED))
+            audit(asset, "asset.processing_failed", mapOf("revision" to revision.number.toString()))
         } else {
             queue.retry(job.id, message, now().plus(backoff.multipliedBy((job.attempts + 1).toLong())), now())
         }
@@ -180,10 +215,19 @@ class MediaProcessing(
     private fun audit(
         asset: Asset,
         action: String,
+        extra: Map<String, String> = emptyMap(),
     ) {
         val org = shoots.orgOf(asset.shootId) ?: return
         audit.record(
-            AuditEntry(ids.newId(), org, asset.shootId, "system", action, mapOf("filename" to asset.filename), now()),
+            AuditEntry(
+                ids.newId(),
+                org,
+                asset.shootId,
+                "system",
+                action,
+                mapOf("filename" to asset.filename) + extra,
+                now(),
+            ),
         )
     }
 
@@ -221,6 +265,7 @@ data class MediaFile(
 class MediaAccess(
     private val assets: AssetRepository,
     private val shoots: ShootRepository,
+    private val revisions: RevisionRepository,
     private val renditions: RenditionRepository,
     private val storage: ObjectStorage,
     private val signer: UrlSigner,
@@ -230,6 +275,7 @@ class MediaAccess(
     private val linkLifetime: Duration = Duration.ofMinutes(LINK_MINUTES),
 ) {
     private val gate = AccessGate(assets, shoots)
+    private val seen = RevisionAccess(revisions)
 
     private fun now() = clock.instant().truncatedTo(ChronoUnit.MILLIS)
 
@@ -252,16 +298,26 @@ class MediaAccess(
     fun list(
         p: Principal,
         id: AssetId,
-    ): List<RenditionLink> = list(Actor.Staff(p), id)
+    ): List<RenditionLink> = list(Actor.Staff(p), id, null)
 
+    /** Renditions of one revision, by default the one the actor sees now. */
     fun list(
         actor: Actor,
         id: AssetId,
+        revision: Int?,
     ): List<RenditionLink> {
-        val (a, _) = gate.asset(actor, id)
+        val (a, access) = gate.asset(actor, id)
+        val r =
+            if (revision ==
+                null
+            ) {
+                seen.current(a, access) ?: return emptyList()
+            } else {
+                seen.resolve(a, access, revision)
+            }
         return renditions
-            .list(a.id, a.currentRevision)
-            .map { RenditionLink(it, ref(a.id, it.kind.wire, a.currentRevision)) }
+            .list(a.id, r.number)
+            .map { RenditionLink(it, ref(a.id, it.kind.wire, r.number)) }
     }
 
     fun download(
@@ -278,8 +334,8 @@ class MediaAccess(
     ): SignedRef {
         val (a, access) = gate.asset(actor, id)
         if (access.guest != null && !access.guest.tools.downloads) forbidden("share.downloads_disabled")
-        if (revision != null && revision != a.currentRevision) notFound("revision.not_found")
-        if (a.originalKey == null || a.state == AssetState.UPLOADING) notFound("asset.not_ready")
+        val r = seen.resolve(a, access, revision)
+        if (r.originalKey == null || r.state == RevisionState.UPLOADING) notFound("asset.not_ready")
         audit.record(
             AuditEntry(
                 ids.newId(),
@@ -287,11 +343,11 @@ class MediaAccess(
                 a.shootId,
                 access.name,
                 "asset.downloaded",
-                mapOf("filename" to a.filename),
+                mapOf("filename" to r.filename, "revision" to r.number.toString()),
                 now(),
             ),
         )
-        return ref(a.id, ORIGINAL, a.currentRevision)
+        return ref(a.id, ORIGINAL, r.number)
     }
 
     /** Checks the signature and expiry, then returns what to stream. No sign-in needed: the signature is the grant. */
@@ -306,14 +362,14 @@ class MediaAccess(
         if (!signer.verify(payload(assetId, kind, revision, expires), signature)) forbidden("media.bad_signature")
         if (!expires.isAfter(clock.instant())) forbidden("media.link_expired")
         val asset = assets.findById(assetId) ?: notFound("asset.not_found")
-        if (revision != asset.currentRevision) notFound("revision.not_found")
+        val r = revisions.find(asset.id, revision) ?: notFound("revision.not_found")
         if (kind == ORIGINAL) {
-            val key = asset.originalKey ?: notFound("asset.not_ready")
-            return MediaFile(key, asset.mimeType ?: "application/octet-stream", storage.size(key), asset.filename)
+            val key = r.originalKey ?: notFound("asset.not_ready")
+            return MediaFile(key, r.mimeType ?: "application/octet-stream", storage.size(key), r.filename)
         }
         val wire = RenditionKind.fromWire(kind) ?: notFound("rendition.not_found")
-        val r = renditions.find(assetId, revision, wire) ?: notFound("rendition.not_found")
-        return MediaFile(r.key, r.mimeType, storage.size(r.key), null)
+        val rendition = renditions.find(assetId, revision, wire) ?: notFound("rendition.not_found")
+        return MediaFile(rendition.key, rendition.mimeType, storage.size(rendition.key), null)
     }
 
     companion object {

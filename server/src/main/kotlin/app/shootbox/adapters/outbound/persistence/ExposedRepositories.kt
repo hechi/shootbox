@@ -298,6 +298,7 @@ class ExposedShootRepository(
             ReviewStates.deleteWhere { assetId inSubQuery assets }
             Comments.deleteWhere { assetId inSubQuery assets }
             Annotations.deleteWhere { assetId inSubQuery assets }
+            Revisions.deleteWhere { assetId inSubQuery assets }
             Renditions.deleteWhere { assetId inSubQuery assets }
             Jobs.deleteWhere { assetId inSubQuery assets }
             val uploads = Uploads.select(Uploads.id).where { Uploads.shootId inSubQuery owned }

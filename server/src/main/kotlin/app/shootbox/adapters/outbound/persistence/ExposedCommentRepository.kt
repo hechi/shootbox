@@ -20,6 +20,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
+import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.count
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
@@ -60,6 +61,7 @@ class ExposedCommentRepository(
                 it[resolved] = comment.resolved
                 it[createdAt] = comment.createdAt.toEpochMilli()
                 it[editedAt] = comment.editedAt?.toEpochMilli()
+                it[resolvedInRevision] = comment.resolvedInRevision
             }
         }
     }
@@ -88,9 +90,29 @@ class ExposedCommentRepository(
                 it[body] = comment.body
                 it[resolved] = comment.resolved
                 it[editedAt] = comment.editedAt?.toEpochMilli()
+                it[resolvedInRevision] = comment.resolvedInRevision
             }
         }
     }
+
+    override fun resolveByRevision(
+        ids: Collection<String>,
+        assetId: AssetId,
+        revision: Int,
+    ): Int =
+        if (ids.isEmpty()) {
+            0
+        } else {
+            transaction(db) {
+                Comments.update({
+                    (Comments.id inList ids) and (Comments.assetId eq assetId.value) and
+                        (Comments.resolved eq false)
+                }) {
+                    it[resolved] = true
+                    it[resolvedInRevision] = revision
+                }
+            }
+        }
 
     override fun delete(id: String) {
         transaction(db) { Comments.deleteWhere { Comments.id eq id } }
@@ -134,6 +156,7 @@ class ExposedCommentRepository(
             resolved = this[Comments.resolved],
             createdAt = this[Comments.createdAt].instant(),
             editedAt = this[Comments.editedAt]?.instant(),
+            resolvedInRevision = this[Comments.resolvedInRevision],
         )
 }
 

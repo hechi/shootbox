@@ -4,8 +4,10 @@ package app.shootbox.adapters.outbound.persistence
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.shouldBe
+import org.flywaydb.core.Flyway
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
+import java.sql.DriverManager
 import java.sql.SQLException
 
 class MigrationTest {
@@ -79,6 +81,97 @@ class MigrationTest {
                     "VALUES ('%s', 'o1', 'dup@b.example', 'A', 'owner', 'en', false, 1)"
             p.exec(insert.format("u1"))
             shouldThrow<SQLException> { p.exec(insert.format("u2")) }
+        }
+    }
+
+    private fun migrate(
+        cfg: DbConfig,
+        target: String?,
+    ) = Flyway
+        .configure()
+        .dataSource(cfg.url, cfg.user, cfg.password)
+        .locations("classpath:db/migration")
+        .also { if (target != null) it.target(target) }
+        .load()
+        .migrate()
+
+    private fun seedAssets(
+        cfg: DbConfig,
+        assets: Map<String, Pair<String, String?>>,
+    ) = DriverManager.getConnection(cfg.url, cfg.user, cfg.password).use { c ->
+        c.createStatement().use { st ->
+            st.execute("INSERT INTO organizations (id, name, created_at) VALUES ('o1', 'Org', 1)")
+            st.execute(
+                "INSERT INTO shoots (id, org_id, name, mode, status, tools, tags, created_at, updated_at) " +
+                    "VALUES ('s1', 'o1', 'S', 'collaboration', 'draft', '{}', '[]', 1, 1)",
+            )
+            assets.forEach { (id, v) ->
+                val (state, key) = v
+                st.execute(
+                    "INSERT INTO assets (id, shoot_id, kind, filename, state, mime_type, size, width, height, " +
+                        "current_revision, created_at, original_key, sha256) " +
+                        "VALUES ('$id', 's1', 'photo', '$id.jpg', '$state', " +
+                        "'image/jpeg', 123, 600, 400, 1, 5, ${key?.let {
+                            "'$it'"
+                        } ?: "NULL"}, ${key?.let { "'abc'" } ?: "NULL"})",
+                )
+            }
+        }
+    }
+
+    private fun java.sql.Statement.rows(sql: String): List<List<Any?>> =
+        executeQuery(sql).use { rs ->
+            val n = rs.metaData.columnCount
+            generateSequence { if (rs.next()) (1..n).map { rs.getObject(it) } else null }.toList()
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `V6 gives every asset with a file its revision 1 and keeps the data`(kind: DbKind) {
+        val cfg = Databases.wiped(kind)
+        migrate(cfg, "5")
+        seedAssets(
+            cfg,
+            mapOf(
+                "a-ready" to ("ready" to "originals/s1/a-ready/1"),
+                "a-processing" to ("processing" to "originals/s1/a-processing/1"),
+                "a-failed" to ("failed" to "originals/s1/a-failed/1"),
+                "a-uploading" to ("uploading" to null),
+            ),
+        )
+        migrate(cfg, null)
+        DriverManager.getConnection(cfg.url, cfg.user, cfg.password).use { c ->
+            c.createStatement().use { st ->
+                val rows =
+                    st.rows(
+                        "SELECT asset_id, state, filename, original_key, mime_type, created_by, resolves " +
+                            "FROM revisions ORDER BY asset_id",
+                    )
+                rows.map { it[0] to it[1] } shouldBe
+                    listOf("a-failed" to "failed", "a-processing" to "processing", "a-ready" to "ready")
+                rows.last() shouldBe
+                    listOf("a-ready", "ready", "a-ready.jpg", "originals/s1/a-ready/1", "image/jpeg", "system", "[]")
+                st
+                    .rows(
+                        "SELECT revision, size, width, approved, visible_to_client FROM revisions WHERE asset_id = 'a-ready'",
+                    ).single()
+                    .map { it.toString() }
+                    .let { it[0] to it[1] } shouldBe ("1" to "123")
+                for (table in listOf("uploads", "jobs")) {
+                    st
+                        .rows("SELECT COUNT(*) FROM $table WHERE revision <> 1")
+                        .single()
+                        .single()
+                        .toString() shouldBe "0"
+                }
+                st
+                    .rows(
+                        "SELECT COUNT(*) FROM comments WHERE resolved_in_revision IS NOT NULL",
+                    ).single()
+                    .single()
+                    .toString() shouldBe
+                    "0"
+            }
         }
     }
 }

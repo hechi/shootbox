@@ -55,6 +55,10 @@ fun ApplicationCall.baseUrl(settings: HttpSettings): String {
 
 private fun SignedRef.url(base: String) = base + path()
 
+/** `?revision=` as a number from 1. Anything else names no revision. */
+private fun revisionParam(call: ApplicationCall): Int? =
+    call.request.queryParameters["revision"]?.let { it.toIntOrNull()?.takeIf { n -> n >= 1 } ?: noRevision() }
+
 private fun badSignature(): Nothing = throw AppException(FailureKind.FORBIDDEN, "media.bad_signature")
 
 private fun noRevision(): Nothing = throw AppException(FailureKind.NOT_FOUND, "revision.not_found")
@@ -69,7 +73,7 @@ fun Route.mediaRoutes(
         val p = authn.actor(call)
         val base = call.baseUrl(settings)
         val items =
-            media.list(p, assetIdOr404(call.parameters["assetId"])).map {
+            media.list(p, assetIdOr404(call.parameters["assetId"]), revisionParam(call)).map {
                 RenditionDto(
                     it.rendition.kind.wire,
                     it.ref.url(base),
@@ -84,11 +88,7 @@ fun Route.mediaRoutes(
     }
     get("/assets/{assetId}/download") {
         val p = authn.actor(call)
-        val revision =
-            call.request.queryParameters["revision"]?.let {
-                it.toIntOrNull()?.takeIf { n -> n >= 1 }
-                    ?: throw AppException(FailureKind.NOT_FOUND, "revision.not_found")
-            }
+        val revision = revisionParam(call)
         val ref = media.download(p, assetIdOr404(call.parameters["assetId"]), revision)
         call.response.header(HttpHeaders.CacheControl, "no-store")
         call.respondRedirect(ref.url(call.baseUrl(settings)))

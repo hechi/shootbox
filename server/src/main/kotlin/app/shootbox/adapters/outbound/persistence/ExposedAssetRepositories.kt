@@ -298,6 +298,7 @@ class ExposedAssetRepository(
             ReviewStates.deleteWhere { assetId eq id.value }
             Comments.deleteWhere { assetId eq id.value }
             Annotations.deleteWhere { assetId eq id.value }
+            Revisions.deleteWhere { assetId eq id.value }
             Renditions.deleteWhere { assetId eq id.value }
             Jobs.deleteWhere { assetId eq id.value }
             val uploadIds = Uploads.selectAll().where { Uploads.assetId eq id.value }.map { it[Uploads.id] }
@@ -343,6 +344,7 @@ class ExposedUploadRepository(
                 it[expectedSha256] = upload.expectedSha256
                 it[state] = upload.state.name.lowercase()
                 it[createdAt] = upload.createdAt.toEpochMilli()
+                it[revision] = upload.revision
             }
         }
     }
@@ -359,6 +361,7 @@ class ExposedUploadRepository(
                     expectedSha256 = it[Uploads.expectedSha256],
                     state = UploadState.valueOf(it[Uploads.state].uppercase()),
                     createdAt = it[Uploads.createdAt].toInstant(),
+                    revision = it[Uploads.revision],
                 )
             }
         }

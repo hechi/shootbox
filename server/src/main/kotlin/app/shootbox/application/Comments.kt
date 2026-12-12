@@ -28,6 +28,16 @@ interface CommentRepository {
 
     fun countForAsset(assetId: AssetId): Int
 
+    /**
+     * Marks the unresolved comments in [ids] that belong to [assetId] as resolved by [revision].
+     * Returns how many changed.
+     */
+    fun resolveByRevision(
+        ids: Collection<String>,
+        assetId: AssetId,
+        revision: Int,
+    ): Int
+
     /** Number of comments per asset. Assets without comments are missing from the map. */
     fun countByAssets(assetIds: Collection<AssetId>): Map<AssetId, Int>
 }
@@ -63,28 +73,39 @@ data class AnnotationInput(
     val timecode: Timecode?,
 )
 
-/** What a text or a drawing is attached to, after checking it against the asset. */
+/** What a text or a drawing is attached to, after checking it against the asset and the revisions the actor may use. */
 private fun target(
     asset: Asset,
+    access: Access,
+    seen: RevisionAccess,
     revision: Int?,
     timecode: Timecode?,
     errors: MutableList<FieldError>,
 ): Int {
-    if (revision != null && revision !in 1..asset.currentRevision) errors += FieldError("revision", "revision.invalid")
+    val chosen =
+        if (revision == null) {
+            seen.current(asset, access)?.number ?: asset.currentRevision
+        } else {
+            val ok = runCatching { seen.resolve(asset, access, revision) }.isSuccess
+            if (!ok) errors += FieldError("revision", "revision.invalid")
+            revision
+        }
     timecode?.let { CommentRules.checkTimecode(it, asset)?.let(errors::add) }
-    return revision ?: asset.currentRevision
+    return chosen
 }
 
 class CommentService(
     private val comments: CommentRepository,
     assets: AssetRepository,
     shoots: ShootRepository,
+    revisions: RevisionRepository,
     private val audit: AuditLog,
     private val ids: IdGenerator,
     private val clock: Clock,
     private val limiter: RateLimiter,
 ) {
     private val gate = AccessGate(assets, shoots)
+    private val seen = RevisionAccess(revisions)
 
     private fun now() = clock.instant().truncatedTo(ChronoUnit.MILLIS)
 
@@ -99,7 +120,10 @@ class CommentService(
     ): List<Comment> {
         val (asset, access) = gate.asset(actor, assetId)
         requireTool(access)
-        return comments.listForAsset(asset.id)
+        val all = comments.listForAsset(asset.id)
+        if (access.guest == null) return all
+        val shown = seen.visibleNumbers(asset.id)
+        return all.filter { it.revision in shown }
     }
 
     fun create(
@@ -112,7 +136,7 @@ class CommentService(
         val errors = mutableListOf<FieldError>()
         val (body, bodyError) = CommentRules.cleanBody(input.body)
         bodyError?.let(errors::add)
-        val revision = target(asset, input.revision, input.timecode, errors)
+        val revision = target(asset, access, seen, input.revision, input.timecode, errors)
         if (errors.isNotEmpty()) throw ValidationException(errors)
         if (access.guest != null &&
             !limiter.tryAcquire("comment:${access.author.id}")
@@ -161,7 +185,11 @@ class CommentService(
             error?.let { throw ValidationException(listOf(it)) }
             if (clean != comment.body) next = next.copy(body = clean.orEmpty(), editedAt = now())
         }
-        return if (patch.resolved != null) next.copy(resolved = patch.resolved) else next
+        if (patch.resolved == null) return next
+        return next.copy(
+            resolved = patch.resolved,
+            resolvedInRevision = next.resolvedInRevision.takeIf { patch.resolved },
+        )
     }
 
     fun delete(
@@ -186,6 +214,7 @@ class CommentService(
                 if (e.kind == FailureKind.NOT_FOUND) notFound("comment.not_found") else throw e
             }
         requireTool(access)
+        if (access.guest != null && comment.revision !in seen.visibleNumbers(asset.id)) notFound("comment.not_found")
         return Triple(comment, asset, access)
     }
 
@@ -210,12 +239,14 @@ class AnnotationService(
     private val annotations: AnnotationRepository,
     assets: AssetRepository,
     shoots: ShootRepository,
+    revisions: RevisionRepository,
     private val audit: AuditLog,
     private val ids: IdGenerator,
     private val clock: Clock,
     private val limiter: RateLimiter,
 ) {
     private val gate = AccessGate(assets, shoots)
+    private val seen = RevisionAccess(revisions)
 
     private fun now() = clock.instant().truncatedTo(ChronoUnit.MILLIS)
 
@@ -229,7 +260,10 @@ class AnnotationService(
     ): List<Annotation> {
         val (asset, access) = gate.asset(actor, assetId)
         requireTool(access)
-        return annotations.listForAsset(asset.id)
+        val all = annotations.listForAsset(asset.id)
+        if (access.guest == null) return all
+        val shown = seen.visibleNumbers(asset.id)
+        return all.filter { it.revision in shown }
     }
 
     fun create(
@@ -242,7 +276,7 @@ class AnnotationService(
         val errors = CommentRules.checkShape(input.shape).toMutableList()
         val (note, noteError) = CommentRules.cleanNote(input.note)
         noteError?.let(errors::add)
-        val revision = target(asset, input.revision, input.timecode, errors)
+        val revision = target(asset, access, seen, input.revision, input.timecode, errors)
         if (errors.isNotEmpty()) throw ValidationException(errors)
         if (access.guest != null &&
             !limiter.tryAcquire("comment:${access.author.id}")
@@ -272,6 +306,7 @@ class AnnotationService(
                 if (e.kind == FailureKind.NOT_FOUND) notFound("annotation.not_found") else throw e
             }
         requireTool(access)
+        if (access.guest != null && a.revision !in seen.visibleNumbers(asset.id)) notFound("annotation.not_found")
         if (!isAuthor(a.author, access) && actor !is Actor.Staff) forbidden("annotation.not_author")
         annotations.delete(a.id)
         record(access, asset, "annotation.deleted")

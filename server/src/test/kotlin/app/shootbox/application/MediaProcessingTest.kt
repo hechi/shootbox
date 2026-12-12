@@ -6,6 +6,8 @@ import app.shootbox.domain.AssetId
 import app.shootbox.domain.AssetKind
 import app.shootbox.domain.AssetState
 import app.shootbox.domain.OrgId
+import app.shootbox.domain.Revision
+import app.shootbox.domain.RevisionState
 import app.shootbox.domain.Shoot
 import app.shootbox.domain.ShootId
 import app.shootbox.domain.ShootMode
@@ -18,6 +20,8 @@ class MediaProcessingTest {
     private val assets = FakeAssets()
     private val shoots = FakeShoots()
     private val renditions = FakeRenditions()
+    private val revisions = FakeRevisions()
+    private val comments = FakeComments()
     private val jobs = FakeJobs()
     private val processor = FakeProcessor()
     private val audit = RecordingAudit()
@@ -26,6 +30,8 @@ class MediaProcessingTest {
         MediaProcessing(
             jobs,
             assets,
+            revisions,
+            comments,
             shoots,
             renditions,
             processor,
@@ -64,6 +70,7 @@ class MediaProcessingTest {
             ),
         )
         assets.create(asset)
+        revisions.create(firstRevisionOf(asset))
         processing.enqueue(asset)
     }
 
@@ -135,7 +142,7 @@ class MediaProcessingTest {
 
     @Test
     fun `an asset that is already ready is not processed again`() {
-        assets.update(asset.copy(state = AssetState.READY))
+        revisions.update(revisions.find(asset.id, 1)!!.copy(state = RevisionState.READY))
         processing.runNext()
         processor.calls shouldBe 0
     }
@@ -146,5 +153,114 @@ class MediaProcessingTest {
         jobs.rows.single().state shouldBe "running"
         processing.recover() shouldBe 1
         jobs.rows.single().state shouldBe "queued"
+    }
+
+    // ---- revisions ----
+
+    private fun addRevision(
+        number: Int,
+        resolves: List<String> = emptyList(),
+    ): Revision {
+        val r =
+            firstRevisionOf(asset).copy(
+                number = number,
+                originalKey = "originals/s1/a1/$number",
+                state = RevisionState.PROCESSING,
+                width = null,
+                height = null,
+                resolvesCommentIds = resolves,
+            )
+        revisions.create(r)
+        processing.enqueue(asset, number)
+        return r
+    }
+
+    private fun finishFirst() {
+        processing.runNext()
+        assets.rows.getValue(asset.id).currentRevision shouldBe 1
+    }
+
+    @Test
+    fun `a ready revision becomes the current file of the asset and keeps the first one`() {
+        finishFirst()
+        addRevision(2)
+        processing.runNext() shouldBe true
+        assets.rows.getValue(asset.id).let {
+            it.currentRevision shouldBe 2
+            it.originalKey shouldBe "originals/s1/a1/2"
+            it.state shouldBe AssetState.READY
+        }
+        revisions.find(asset.id, 2)!!.state shouldBe RevisionState.READY
+        revisions.find(asset.id, 1)!!.state shouldBe RevisionState.READY
+        renditions.rows.keys
+            .map { it.second }
+            .toSet() shouldBe setOf(1, 2)
+        audit.entries.last().data["revision"] shouldBe "2"
+    }
+
+    @Test
+    fun `a slow older revision never replaces a newer one`() {
+        finishFirst()
+        addRevision(2)
+        addRevision(3)
+        // job order: 2 is queued before 3, so run 3 first by claiming through the queue order
+        jobs.rows.first { it.revision == 2 }.let { it.runAfter = clock.now.plusSeconds(60) }
+        processing.runNext()
+        assets.rows.getValue(asset.id).currentRevision shouldBe 3
+        clock.advance(Duration.ofMinutes(2))
+        processing.runNext()
+        assets.rows.getValue(asset.id).currentRevision shouldBe 3
+        revisions.find(asset.id, 2)!!.state shouldBe RevisionState.READY
+    }
+
+    @Test
+    fun `a failing revision is marked failed and the asset keeps its file`() {
+        finishFirst()
+        addRevision(2)
+        processor.failWith = IllegalStateException("bad file")
+        repeat(3) {
+            clock.advance(Duration.ofMinutes(10))
+            processing.runNext()
+        }
+        revisions.find(asset.id, 2)!!.state shouldBe RevisionState.FAILED
+        assets.rows.getValue(asset.id).let {
+            it.state shouldBe AssetState.READY
+            it.currentRevision shouldBe 1
+        }
+        audit.entries.last().action shouldBe "asset.processing_failed"
+        audit.entries.last().data["revision"] shouldBe "2"
+    }
+
+    @Test
+    fun `a revision resolves the comments it answers once it is ready`() {
+        finishFirst()
+        val author = app.shootbox.domain.Author(app.shootbox.domain.AuthorKind.GUEST, "g", "Leia O.", true)
+
+        fun say(id: String) =
+            comments.create(app.shootbox.domain.Comment(id, asset.id, 1, author, "x", null, false, clock.now))
+        say("c1")
+        say("c2")
+        say("c3")
+        comments.update(comments.rows.getValue("c3").copy(resolved = true))
+        addRevision(2, listOf("c1", "c3", "elsewhere"))
+        comments.rows.getValue("c1").resolved shouldBe false
+        processing.runNext()
+        comments.rows.getValue("c1").let {
+            it.resolved shouldBe true
+            it.resolvedInRevision shouldBe 2
+        }
+        comments.rows.getValue("c2").resolved shouldBe false
+        comments.rows.getValue("c3").resolvedInRevision shouldBe null // it was already resolved by hand
+        audit.entries.last().action shouldBe "revision.resolved_comments"
+        audit.entries.last().data["count"] shouldBe "1"
+    }
+
+    @Test
+    fun `a job for a revision that is gone is completed`() {
+        finishFirst()
+        addRevision(2)
+        revisions.delete(asset.id, 2)
+        processing.runNext() shouldBe true
+        jobs.rows.last().state shouldBe "done"
     }
 }

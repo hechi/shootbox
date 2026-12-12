@@ -9,6 +9,7 @@ import app.shootbox.domain.AuthorKind
 import app.shootbox.domain.OrgId
 import app.shootbox.domain.Point
 import app.shootbox.domain.ReviewTools
+import app.shootbox.domain.RevisionState
 import app.shootbox.domain.Role
 import app.shootbox.domain.Shape
 import app.shootbox.domain.ShapeType
@@ -30,10 +31,12 @@ class CommentServiceTest {
     private val shoots = FakeShoots()
     private val commentRepo = FakeComments()
     private val annotationRepo = FakeAnnotations()
+    private val revisions = FakeRevisions()
     private val audit = RecordingAudit()
     private val limiter = SimpleLimiter(max = 3)
-    private val comments = CommentService(commentRepo, assets, shoots, audit, CountingIds(), clock, limiter)
-    private val annotations = AnnotationService(annotationRepo, assets, shoots, audit, CountingIds(), clock, limiter)
+    private val comments = CommentService(commentRepo, assets, shoots, revisions, audit, CountingIds(), clock, limiter)
+    private val annotations =
+        AnnotationService(annotationRepo, assets, shoots, revisions, audit, CountingIds(), clock, limiter)
     private val shootId = ShootId("s1")
     private val org = OrgId("org-1")
     private val photo = AssetId("photo")
@@ -76,9 +79,11 @@ class CommentServiceTest {
             kind: AssetKind,
             state: AssetState = AssetState.READY,
             duration: Long? = null,
-        ) = assets.create(
-            Asset(id, shootId, kind, "${id.value}.x", state, durationMs = duration, createdAt = clock.now),
-        )
+        ) = Asset(id, shootId, kind, "${id.value}.x", state, durationMs = duration, createdAt = clock.now).also {
+            assets.create(it)
+            revisions.create(firstRevisionOf(it, RevisionState.READY))
+        }
+
         put(photo, AssetKind.PHOTO)
         put(clip, AssetKind.VIDEO, duration = 10_000)
         put(pending, AssetKind.PHOTO, AssetState.PROCESSING)

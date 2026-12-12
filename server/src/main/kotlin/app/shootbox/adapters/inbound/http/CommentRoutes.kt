@@ -53,6 +53,7 @@ data class CommentDto(
     val resolved: Boolean,
     val createdAt: String,
     val editedAt: String? = null,
+    val resolvedInRevision: Int? = null,
 )
 
 @Serializable
@@ -89,6 +90,7 @@ private fun Comment.toDto() =
         resolved,
         createdAt.toString(),
         editedAt?.toString(),
+        resolvedInRevision,
     )
 
 private fun app.shootbox.domain.Annotation.toDto() =

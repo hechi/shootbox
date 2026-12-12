@@ -5,6 +5,7 @@ import app.shootbox.domain.Asset
 import app.shootbox.domain.AssetKind
 import app.shootbox.domain.AssetState
 import app.shootbox.domain.OrgId
+import app.shootbox.domain.RevisionState
 import app.shootbox.domain.Role
 import app.shootbox.domain.Shoot
 import app.shootbox.domain.ShootId
@@ -14,19 +15,32 @@ import app.shootbox.domain.ValidationException
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import org.junit.jupiter.api.Test
 
 class UploadServiceTest {
     private val assets = FakeAssets()
     private val uploads = FakeUploads()
+    private val revisions = FakeRevisions()
     private val shoots = FakeShoots()
     private val storage = InMemoryStorage()
     private val audit = RecordingAudit()
     private val clock = MutableClock()
-    private val processed = mutableListOf<Asset>()
+    private val processed = mutableListOf<Pair<Asset, Int>>()
     private val limits = UploadLimits(maxFileBytes = 10_000, partSize = 100)
     private val service =
-        UploadService(assets, uploads, shoots, storage, audit, CountingIds(), clock, { processed += it }, limits)
+        UploadService(
+            assets,
+            uploads,
+            revisions,
+            shoots,
+            storage,
+            audit,
+            CountingIds(),
+            clock,
+            { a, n -> processed += a to n },
+            limits,
+        )
     private val owner = Principal(testUser(Role.OWNER))
     private val shootId = ShootId("shoot-1")
     private val jpeg =
@@ -145,7 +159,7 @@ class UploadServiceTest {
         storage.files.getValue(a.originalKey!!).contentEquals(jpeg) shouldBe true
         storage.files.keys.none { it.startsWith("uploads/") } shouldBe true
         uploads.rows.getValue(u.id).state shouldBe UploadState.COMPLETED
-        processed.single().id shouldBe a.id
+        processed.single().first.id shouldBe a.id
         audit.entries.last().action shouldBe "asset.uploaded"
     }
 
@@ -214,5 +228,116 @@ class UploadServiceTest {
     @Test
     fun `unknown upload is not found`() {
         kind { service.status(owner, "nope") }.kind shouldBe FailureKind.NOT_FOUND
+    }
+
+    // ---- revisions ----
+
+    private fun readyAsset(): Asset {
+        val u = init().upload
+        send(u, jpeg)
+        val a = service.complete(owner, u.id)
+        val done = a.copy(state = AssetState.READY)
+        assets.update(done)
+        processed.clear()
+        return done
+    }
+
+    private fun startRevision(
+        asset: Asset,
+        number: Int,
+        data: ByteArray = jpeg,
+        name: String = "IMG_1_v$number.jpg",
+        type: String = "image/jpeg",
+    ): Upload {
+        val rev =
+            firstRevisionOf(
+                asset,
+            ).copy(number = number, filename = name, state = RevisionState.UPLOADING, originalKey = null)
+        revisions.create(rev)
+        return service.initiateFor(owner, asset, number, UploadInit(name, data.size.toLong(), type, null)).upload
+    }
+
+    @Test
+    fun `the first upload also creates revision 1`() {
+        val a = readyAsset()
+        revisions
+            .find(a.id, 1)!!
+            .let {
+                it.state shouldBe RevisionState.PROCESSING
+                it.originalKey shouldBe a.originalKey
+                it.sha256 shouldBe a.sha256
+                it.filename shouldBe "IMG_1.jpg"
+                it.visibleToClient shouldBe true
+                it.approved shouldBe false
+            }
+    }
+
+    @Test
+    fun `a revision upload stores its own file and leaves the asset to processing`() {
+        val a = readyAsset()
+        val u = startRevision(a, 2)
+        u.revision shouldBe 2
+        u.assetId shouldBe a.id
+        assets.rows.size shouldBe 1
+        val edited =
+            jpeg.reversedArray().also {
+                it[0] = 0xFF.toByte()
+                it[1] = 0xD8.toByte()
+                it[2] = 0xFF.toByte()
+                it[3] =
+                    0xE0.toByte()
+            }
+        send(u, edited)
+        val back = service.complete(owner, u.id)
+        back.id shouldBe a.id
+        back.currentRevision shouldBe 1
+        back.originalKey shouldBe a.originalKey
+        storage.files.getValue("originals/shoot-1/${a.id.value}/2").contentEquals(edited) shouldBe true
+        storage.files.getValue("originals/shoot-1/${a.id.value}/1").contentEquals(jpeg) shouldBe true
+        revisions.find(a.id, 2)!!.let {
+            it.state shouldBe RevisionState.PROCESSING
+            it.originalKey shouldBe "originals/shoot-1/${a.id.value}/2"
+            it.size shouldBe 250
+            it.mimeType shouldBe "image/jpeg"
+        }
+        processed.single().second shouldBe 2
+        uploads.rows.getValue(u.id).state shouldBe UploadState.COMPLETED
+        audit.entries.last().action shouldBe "revision.uploaded"
+    }
+
+    @Test
+    fun `a revision must be of the same kind as the asset`() {
+        val a = readyAsset()
+        kind { service.initiateFor(owner, a, 2, UploadInit("c.mp4", 100, "video/mp4", null)) }.code shouldBe
+            "upload.type_mismatch"
+        shouldThrow<ValidationException> { service.initiateFor(owner, a, 2, UploadInit("", 0, "", null)) }
+        uploads.rows.values.count { it.revision == 2 } shouldBe 0
+    }
+
+    @Test
+    fun `a rejected revision file removes the revision and keeps the asset`() {
+        val a = readyAsset()
+        val u = startRevision(a, 2, ByteArray(250) { 1 })
+        send(u, ByteArray(250) { 1 })
+        kind { service.complete(owner, u.id) }.code shouldBe "upload.type_unsupported"
+        revisions.find(a.id, 2) shouldBe null
+        revisions.find(a.id, 1) shouldNotBe null
+        assets.rows[a.id] shouldNotBe null
+        storage.files.keys.none { it.endsWith("/2") } shouldBe true
+        uploads.rows.getValue(u.id).state shouldBe UploadState.ABORTED
+        processed.size shouldBe 0
+    }
+
+    @Test
+    fun `a revision upload cannot be completed twice or for a revision that is gone`() {
+        val a = readyAsset()
+        val u = startRevision(a, 2)
+        send(u, jpeg)
+        service.complete(owner, u.id)
+        kind { service.complete(owner, u.id) }.code shouldBe "upload.not_open"
+        val v = startRevision(a, 3)
+        send(v, jpeg)
+        revisions.delete(a.id, 3)
+        kind { service.complete(owner, v.id) }.code shouldBe "revision.not_open"
     }
 }
