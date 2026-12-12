@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { apiBase } from "@/api/server";
+import { GUEST_COOKIE, forwardHeaders, sameOrigin } from "@/lib/proxy";
+import type { NextRequest } from "next/server";
+
+export const dynamic = "force-dynamic";
+
+type ShareSession = { sessionToken: string; displayName: string; expiresAt: string };
+
+/**
+ * Opens a client's session on a share link. The session token goes into an HttpOnly cookie, so scripts on the page
+ * never see it, and the browser sends it with pictures and live updates too.
+ */
+export async function POST(req: NextRequest, context: { params: Promise<{ token: string }> }) {
+  if (!sameOrigin(req.method, req.headers)) {
+    return Response.json({ status: 403, code: "auth.cross_origin" }, { status: 403 });
+  }
+  const { token } = await context.params;
+  const headers = forwardHeaders(req.headers);
+  headers.delete("cookie");
+  headers.delete("x-share-session");
+  headers.set("content-type", "application/json");
+  let res: Response;
+  try {
+    res = await fetch(`${apiBase()}/v1/share/${encodeURIComponent(token)}/session`, {
+      method: "POST",
+      headers,
+      body: await req.text(),
+      cache: "no-store",
+    });
+  } catch {
+    return Response.json({ status: 502, code: "server.unreachable" }, { status: 502 });
+  }
+  if (!res.ok) {
+    return new Response(res.body, {
+      status: res.status,
+      headers: { "content-type": res.headers.get("content-type") ?? "application/problem+json" },
+    });
+  }
+  const session = (await res.json()) as ShareSession;
+  const out = Response.json(
+    { displayName: session.displayName },
+    { headers: { "cache-control": "no-store" } },
+  );
+  const secure =
+    req.nextUrl.protocol === "https:" || req.headers.get("x-forwarded-proto") === "https";
+  const expires = new Date(session.expiresAt).toUTCString();
+  out.headers.append(
+    "set-cookie",
+    `${GUEST_COOKIE}=${encodeURIComponent(session.sessionToken)}; Path=/; HttpOnly; SameSite=Lax; Expires=${expires}${secure ? "; Secure" : ""}`,
+  );
+  return out;
+}

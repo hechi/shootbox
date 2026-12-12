@@ -16,6 +16,7 @@ export const refreshingEvents = [
   "revision.approved",
   "revision.approval_withdrawn",
   "presence.changed",
+  "selection.sent",
 ] as const;
 
 /**

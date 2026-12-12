@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { guestGet } from "@/api/guest";
+import { ApiError } from "@/api/server";
+import type { AssetPage, ShareGuest, SharePublic } from "@/api/types";
+import { ClientGallery } from "@/components/client/ClientGallery";
+import { ClientHeader } from "@/components/client/ClientHeader";
+import { GuestJoin } from "@/components/client/GuestJoin";
+import { getT } from "@/i18n/server";
+import { assetQuery, parseGalleryQuery } from "@/lib/gallery";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+
+type Props = {
+  params: Promise<{ token: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
+
+const tokenShape = /^[A-Za-z0-9_-]{16,128}$/;
+
+export const metadata: Metadata = { referrer: "no-referrer" };
+
+/** Who is on this link: the guest, or null when they still have to give their name. */
+async function guestOf(token: string): Promise<ShareGuest | null> {
+  try {
+    return await guestGet<ShareGuest>(`/share/${token}/me`);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) return null;
+    throw e;
+  }
+}
+
+export default async function SharePage({ params, searchParams }: Props) {
+  const { token } = await params;
+  if (!tokenShape.test(token)) notFound();
+  const t = await getT();
+  let info: SharePublic;
+  try {
+    info = await guestGet<SharePublic>(`/share/${token}`, false);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) notFound();
+    if (e instanceof ApiError && e.status === 410)
+      return <Gone title={t("gone.title")} text={t("gone.text")} />;
+    throw e;
+  }
+  const guest = await guestOf(token);
+  if (!guest) {
+    return (
+      <GuestJoin
+        token={token}
+        studioName={info.studioName}
+        shootName={info.shootName}
+        passwordRequired={info.passwordRequired}
+      />
+    );
+  }
+  const { filter } = parseGalleryQuery(await searchParams);
+  const api = assetQuery({ filter, sort: "name" });
+  const page = await guestGet<AssetPage>(`/shoots/${guest.shootId}/assets?${api}`);
+  return (
+    <>
+      <ClientHeader
+        t={t}
+        studioName={guest.studioName}
+        shootName={guest.shootName}
+        guestName={guest.displayName}
+      />
+      <ClientGallery
+        token={token}
+        shootId={guest.shootId}
+        studioName={guest.studioName}
+        tools={guest.permissions}
+        filter={filter}
+        page={page}
+        apiQuery={api}
+      />
+    </>
+  );
+}
+
+function Gone({ title, text }: { title: string; text: string }) {
+  return (
+    <main style={{ maxWidth: 480, margin: "20vh auto", padding: "0 24px", textAlign: "center" }}>
+      <h1 style={{ fontSize: 24, margin: 0 }}>{title}</h1>
+      <p style={{ color: "var(--text-4)", lineHeight: 1.4 }}>{text}</p>
+    </main>
+  );
+}

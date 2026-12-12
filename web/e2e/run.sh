@@ -28,7 +28,7 @@ newest_web=$(find "$WEB/src" -type f -newer "$WEB/.next/BUILD_ID" -print -quit 2
 [[ -z $newest_web || ! -f $WEB/.next/BUILD_ID ]] || { echo "the web build is older than $newest_web: run pnpm build" >&2; exit 1; }
 [[ -f $WEB/.next/BUILD_ID ]] || { echo "build the web app first: pnpm build" >&2; exit 1; }
 
-SHOOTBOX_DATA_DIR=$WORK/data SHOOTBOX_PORT=$API_PORT SHOOTBOX_COOKIE_SECURE=false \
+SHOOTBOX_DATA_DIR=$WORK/data SHOOTBOX_PORT=$API_PORT SHOOTBOX_COOKIE_SECURE=false SHOOTBOX_ORG_NAME='Rebel Photo' \
   SHOOTBOX_ADMIN_EMAIL=han@rebels.example SHOOTBOX_ADMIN_PASSWORD='a long passphrase here' \
   "$SERVER_BIN" >"$WORK/server.log" 2>&1 &
 SERVER_PID=$!
@@ -50,24 +50,39 @@ seed '{"name":"Autumn lookbook","mode":"collaboration","clientName":"Naboo Coutu
 json() { python3 -c "import sys,json; d=json.load(sys.stdin); print($1)"; }
 GALLERY=$(seed '{"name":"E2E Gallery","mode":"collaboration","clientName":"Naboo Couture"}')
 declare -A ASSET
-for n in 0401 0402 0403; do
-  f=$ROOT/cli/e2e/fixtures/IMG_$n.jpg
-  up=$(curl -sf -b "$JAR" -H 'Content-Type: application/json' \
-    -d "{\"filename\":\"IMG_$n.jpg\",\"size\":$(stat -c %s "$f"),\"contentType\":\"image/jpeg\"}" "$A/shoots/$GALLERY/assets" | json 'd["id"]')
-  curl -sf -b "$JAR" -X PUT --data-binary @"$f" "$A/uploads/$up/parts/1" >/dev/null
-  ASSET[$n]=$(curl -sf -b "$JAR" -X POST "$A/uploads/$up/complete" | json 'd["id"]')
-done
-for n in 0401 0402 0403; do
-  for _ in $(seq 1 60); do
-    [[ $(curl -sf -b "$JAR" "$A/assets/${ASSET[$n]}" | json 'd["state"]') == ready ]] && break; sleep 0.5
+# upload SHOOT PREFIX: the three test photos, ids in ASSET[PREFIX0401] and so on
+upload() {
+  for n in 0401 0402 0403; do
+    f=$ROOT/cli/e2e/fixtures/IMG_$n.jpg
+    up=$(curl -sf -b "$JAR" -H 'Content-Type: application/json' \
+      -d "{\"filename\":\"IMG_$n.jpg\",\"size\":$(stat -c %s "$f"),\"contentType\":\"image/jpeg\"}" "$A/shoots/$1/assets" | json 'd["id"]')
+    curl -sf -b "$JAR" -X PUT --data-binary @"$f" "$A/uploads/$up/parts/1" >/dev/null
+    ASSET[$2$n]=$(curl -sf -b "$JAR" -X POST "$A/uploads/$up/complete" | json 'd["id"]')
   done
-done
+  for n in 0401 0402 0403; do
+    for _ in $(seq 1 60); do
+      [[ $(curl -sf -b "$JAR" "$A/assets/${ASSET[$2$n]}" | json 'd["state"]') == ready ]] && break; sleep 0.5
+    done
+  done
+}
+upload "$GALLERY" ""
 LINK=$(curl -sf -b "$JAR" -H 'Content-Type: application/json' -d '{"role":"client"}' "$A/shoots/$GALLERY/shares" | json 'd["url"].split("/s/")[1]')
 GUEST=$(curl -sf -H 'Content-Type: application/json' -d '{"displayName":"Leia O."}' "$A/share/$LINK/session" | json 'd["sessionToken"]')
 mark() { curl -sf -X PUT -H "X-Share-Session: $GUEST" -H 'Content-Type: application/json' -d "$3" "$A/assets/${ASSET[$1]}/$2" >/dev/null; }
 mark 0401 rating '{"stars":5}'; mark 0401 label '{"label":"green"}'; mark 0401 flag '{"flag":"yes"}'
 mark 0402 rating '{"stars":3}'; mark 0402 like '{"liked":true}'
 export SHOOTBOX_E2E_API=$A SHOOTBOX_E2E_GALLERY=$GALLERY SHOOTBOX_E2E_GUEST=$GUEST SHOOTBOX_E2E_ASSET3=${ASSET[0403]}
+
+# the client gallery: its own shoot, an open link, a link with a password and a revoked one
+CLIENT=$(seed '{"name":"E2E Client","mode":"collaboration","clientName":"Mos Eisley Eats"}')
+upload "$CLIENT" c
+share() { curl -sf -b "$JAR" -H 'Content-Type: application/json' -d "$1" "$A/shoots/$CLIENT/shares"; }
+CLIENT_LINK=$(share '{"role":"client"}' | json 'd["url"].split("/s/")[1]')
+LOCKED_LINK=$(share '{"role":"client","password":"secret1"}' | json 'd["url"].split("/s/")[1]')
+GONE=$(share '{"role":"client"}')
+curl -sf -b "$JAR" -X DELETE "$A/shares/$(echo "$GONE" | json 'd["id"]')" >/dev/null
+export SHOOTBOX_E2E_CLIENT=$CLIENT SHOOTBOX_E2E_CLIENT_LINK=$CLIENT_LINK SHOOTBOX_E2E_LOCKED_LINK=$LOCKED_LINK
+export SHOOTBOX_E2E_GONE_LINK=$(echo "$GONE" | json 'd["url"].split("/s/")[1]')
 
 # the standalone server expects the built files beside it
 mkdir -p "$WEB/.next/standalone/.next" && rm -rf "$WEB/.next/standalone/.next/static" && cp -r "$WEB/.next/static" "$WEB/.next/standalone/.next/static"

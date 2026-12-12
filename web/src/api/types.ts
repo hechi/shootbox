@@ -15,3 +15,6 @@ export type Flag = Schemas["Flag"];
 export type ActivityEvent = Schemas["Event"];
 export type ViewerList = Schemas["ViewerList"];
 export type Viewer = ViewerList["items"][number];
+export type SharePublic = Schemas["SharePublic"];
+export type ShareGuest = Schemas["ShareGuest"];
+export type ReviewTools = Schemas["ReviewTools"];

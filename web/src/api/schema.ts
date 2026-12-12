@@ -590,6 +590,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/shoots/{shootId}/selection:send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A client says they are done picking
+         * @description Guests only. The photographer gets a `selection.sent` entry in the activity feed and live, with `files`, the number of files the guest has marked (stars, a label, a flag or a like). Marks can still change afterwards, and the selection can be sent again. Rate limited per guest.
+         */
+        post: operations["sendSelection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/shoots/{shootId}/reviews:apply": {
         parameters: {
             query?: never;
@@ -774,6 +794,26 @@ export interface paths {
          * @description Rate limited. Wrong passwords are throttled per link and per address.
          */
         post: operations["openShareSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/share/{token}/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who the guest of this link is
+         * @description For the gallery pages of a link. Needs `X-Share-Session` of a session opened on this link; any other session, or none, gets 401.
+         */
+        get: operations["getShareGuest"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1292,6 +1332,8 @@ export interface components {
                 liked?: number;
                 withComments?: number;
                 video?: number;
+                /** @description Files with any mark (stars, a label, a flag or a like). For a guest their own marks. */
+                marked?: number;
             };
         };
         UploadInit: {
@@ -1529,8 +1571,17 @@ export interface components {
             expiresAt?: string | null;
             revoked?: boolean;
         };
+        ShareGuest: {
+            displayName: string;
+            shootId: components["schemas"]["Id"];
+            shootName: string;
+            studioName?: string;
+            role: components["schemas"]["ShareRole"];
+            permissions: components["schemas"]["ReviewTools"];
+        };
         SharePublic: {
             shootName: string;
+            /** @description The name of the photographer's organization. */
             studioName?: string;
             mode: components["schemas"]["ShootMode"];
             passwordRequired: boolean;
@@ -1557,7 +1608,7 @@ export interface components {
         Event: {
             id: string;
             /** @enum {string} */
-            type: "gallery.visited" | "asset.uploaded" | "asset.processed" | "asset.downloaded" | "review.changed" | "comment.created" | "annotation.created" | "revision.created" | "revision.approved" | "revision.approval_withdrawn" | "share.created" | "share.revoked" | "delivery.ready" | "presence.changed";
+            type: "gallery.visited" | "asset.uploaded" | "asset.processed" | "asset.downloaded" | "review.changed" | "comment.created" | "annotation.created" | "revision.created" | "revision.approved" | "revision.approval_withdrawn" | "share.created" | "share.revoked" | "delivery.ready" | "presence.changed" | "selection.sent";
             shootId: components["schemas"]["Id"];
             assetId?: components["schemas"]["Id"];
             actor?: string;
@@ -2704,6 +2755,31 @@ export interface operations {
             "4XX": components["responses"]["Error"];
         };
     };
+    sendSelection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shootId: components["parameters"]["ShootId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sent. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        files: number;
+                    };
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
     applyReviews: {
         parameters: {
             query?: never;
@@ -3059,6 +3135,29 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             429: components["responses"]["Error"];
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    getShareGuest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: components["parameters"]["ShareToken"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The guest. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareGuest"];
+                };
+            };
             "4XX": components["responses"]["Error"];
         };
     };

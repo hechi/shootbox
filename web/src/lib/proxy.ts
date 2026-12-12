@@ -17,6 +17,34 @@ const passed = [
   "user-agent",
 ];
 
+/** The cookie that holds a client's share session. Only the /g/v1 proxy turns it into `X-Share-Session`. */
+export const GUEST_COOKIE = "sb_guest";
+
+/** Reads one cookie from a Cookie header. */
+export function cookieValue(header: string | null, name: string): string | undefined {
+  if (!header) return undefined;
+  for (const part of header.split(";")) {
+    const i = part.indexOf("=");
+    if (i > 0 && part.slice(0, i).trim() === name)
+      return decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return undefined;
+}
+
+/**
+ * The headers for a request made on a client's share link: the guest session from its cookie, and no other cookie,
+ * so a photographer who is signed in in the same browser still acts as the guest on the guest pages.
+ */
+export function guestHeaders(incoming: Headers): Headers {
+  const out = forwardHeaders(incoming);
+  out.delete("cookie");
+  out.delete("authorization");
+  const session = cookieValue(incoming.get("cookie"), GUEST_COOKIE);
+  if (session) out.set("x-share-session", session);
+  else out.delete("x-share-session");
+  return out;
+}
+
 export function forwardHeaders(incoming: Headers): Headers {
   const out = new Headers();
   for (const name of passed) {

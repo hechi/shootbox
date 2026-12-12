@@ -52,6 +52,9 @@ describe("activitySentence", () => {
     expect(activitySentence(t, ev("gallery.visited", { asset: undefined }))).toBe(
       "Leia O. opened the gallery.",
     );
+    expect(activitySentence(t, ev("selection.sent", { files: 12 }))).toBe(
+      "Leia O. sent a selection of 12 files.",
+    );
     expect(activitySentence(t, ev("delivery.ready"))).toBe("Leia O. changed IMG_0401.jpg.");
   });
 });

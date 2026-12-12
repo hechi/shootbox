@@ -1,0 +1,85 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.page {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: 24px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 390px;
+  padding: 0 32px;
+}
+
+.studio {
+  margin: 0 0 104px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 4px;
+  text-transform: uppercase;
+}
+
+.title {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 36px;
+}
+
+.text {
+  margin: 30px 0 18px;
+  color: var(--text-3);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.input {
+  height: 52px;
+  margin-bottom: 20px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+}
+
+.input::placeholder {
+  color: var(--text-4);
+}
+
+.error:empty {
+  display: none;
+}
+
+.error {
+  margin: -8px 0 12px;
+  color: var(--no);
+  font-size: 14px;
+}
+
+.button {
+  height: 52px;
+  border: 0;
+  border-radius: 26px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.button:disabled {
+  opacity: 0.6;
+}
+
+.note {
+  margin: 22px 0 0;
+  color: var(--text-4);
+  font-size: 12px;
+}

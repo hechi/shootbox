@@ -60,6 +60,12 @@ const simple: Partial<Record<ActivityEvent["type"], MessageKey>> = {
 export function activitySentence(t: Translate, event: ActivityEvent): string {
   const vars = { actor: event.actor ?? "", what: what(t, event) };
   if (event.type === "review.changed") return reviewSentence(t, event, vars);
+  if (event.type === "selection.sent") {
+    return t("activity.selection", {
+      ...vars,
+      files: t.plural("activity.files", Number(str(event.data ?? {}, "files") ?? 0)),
+    });
+  }
   if (event.type === "revision.created") {
     return t("activity.revised", { ...vars, revision: str(event.data ?? {}, "revision") ?? "?" });
   }

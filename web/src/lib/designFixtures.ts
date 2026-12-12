@@ -164,3 +164,39 @@ export const galleryFixture = {
   ] satisfies ActivityEvent[],
   selected: "a6",
 };
+
+/** The data of the reference screen 07 (the client's own marks). */
+export const clientFixture = {
+  studioName: "Han Solo",
+  shootName: "Summer campaign",
+  guestName: "Leia O.",
+  page: {
+    items: galleryGradients.slice(0, 11).map((_, i): Asset => ({
+      id: `c${i + 1}`,
+      shootId: "summer",
+      kind: i === 10 ? "video" : "photo",
+      filename: `IMG_04${String(i + 1).padStart(2, "0")}.jpg`,
+      state: "ready",
+      durationMs: i === 10 ? 24_000 : undefined,
+      createdAt: "2026-12-12T10:00:00Z",
+      review: {
+        stars: i === 1 ? 4 : 0,
+        label: i === 2 || i === 4 ? "green" : i === 7 ? "yellow" : null,
+        likes: i === 0 || i === 2 ? 1 : 0,
+      },
+    })),
+    nextCursor: null,
+    counts: {
+      all: 248,
+      starsFourUp: 64,
+      labels: { green: 2, yellow: 1 },
+      flags: {},
+      liked: 2,
+      withComments: 0,
+      video: 6,
+      marked: 12,
+    },
+  } satisfies AssetPage,
+  gradients: Object.fromEntries(galleryGradients.slice(0, 11).map((g, i) => [`c${i + 1}`, g])),
+  hovered: "c2",
+};

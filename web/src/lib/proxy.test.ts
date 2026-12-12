@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from "vitest";
-import { forwardHeaders, rewriteLocation, sameOrigin } from "./proxy";
+import { cookieValue, forwardHeaders, guestHeaders, rewriteLocation, sameOrigin } from "./proxy";
 
 describe("forwardHeaders", () => {
   it("passes the session and range headers and drops the rest", () => {
@@ -54,5 +54,28 @@ describe("rewriteLocation", () => {
     expect(rewriteLocation("https://cdn.example/a", "http://localhost:8080")).toBe(
       "https://cdn.example/a",
     );
+  });
+});
+
+describe("guestHeaders", () => {
+  it("turns the guest cookie into the share session and drops the other cookies", () => {
+    const out = guestHeaders(
+      new Headers({ cookie: "sb_session=staff; sb_guest=g%2B1", range: "bytes=0-1" }),
+    );
+    expect(out.get("x-share-session")).toBe("g+1");
+    expect(out.get("cookie")).toBeNull();
+    expect(out.get("range")).toBe("bytes=0-1");
+  });
+  it("does not pass a session the page set itself", () => {
+    const out = guestHeaders(
+      new Headers({ "x-share-session": "forged", authorization: "Bearer x" }),
+    );
+    expect(out.get("x-share-session")).toBeNull();
+    expect(out.get("authorization")).toBeNull();
+  });
+  it("reads cookies", () => {
+    expect(cookieValue("a=1; b=2", "b")).toBe("2");
+    expect(cookieValue("ab=1", "a")).toBeUndefined();
+    expect(cookieValue(null, "a")).toBeUndefined();
   });
 });
