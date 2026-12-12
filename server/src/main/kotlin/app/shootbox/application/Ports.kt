@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package app.shootbox.application
 
+import app.shootbox.domain.AssetId
 import app.shootbox.domain.OrgId
 import app.shootbox.domain.Organization
 import app.shootbox.domain.Shoot
@@ -123,6 +124,12 @@ interface ShootRepository {
     ): ShootCounts
 
     fun update(shoot: Shoot)
+
+    /** Makes the file the cover of the shoot, unless the shoot has a cover already. */
+    fun setCoverIfMissing(
+        id: ShootId,
+        assetId: AssetId,
+    )
 
     /** Deletes the shoot and everything that hangs off it. */
     fun purge(

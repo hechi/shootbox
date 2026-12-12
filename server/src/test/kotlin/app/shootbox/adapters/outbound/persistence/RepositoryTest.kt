@@ -1956,6 +1956,33 @@ class RepositoryTest {
             storageUsage.usedBytes(org1) shouldBe 1001 + 1002 + 1001 + 500
             storageUsage.usedBytes(org2) shouldBe 1001 + 9_000
         }
+
+    // ---- covers ----
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `a cover is only set when there is none, and a deleted cover is replaced by the oldest file that is ready`(
+        kind: DbKind,
+    ) = withDb(kind) {
+        val s = shoot()
+        shoots.create(s)
+        val a = newAsset(s.id, 1)
+        val b = newAsset(s.id, 2)
+        val c = newAsset(s.id, 3)
+        val pending = newAsset(s.id, 0).copy(state = app.shootbox.domain.AssetState.PROCESSING)
+        listOf(a, b, c, pending).forEach { assets.create(it) }
+        shoots.find(org1, s.id)!!.shoot.coverAssetId shouldBe null
+        shoots.setCoverIfMissing(s.id, b.id)
+        shoots.find(org1, s.id)!!.shoot.coverAssetId shouldBe b.id.value
+        shoots.setCoverIfMissing(s.id, a.id)
+        shoots.find(org1, s.id)!!.shoot.coverAssetId shouldBe b.id.value
+        assets.delete(c.id) // not the cover: nothing changes
+        shoots.find(org1, s.id)!!.shoot.coverAssetId shouldBe b.id.value
+        assets.delete(b.id)
+        shoots.find(org1, s.id)!!.shoot.coverAssetId shouldBe a.id.value // the pending one is older but not ready
+        assets.delete(a.id)
+        shoots.find(org1, s.id)!!.shoot.coverAssetId shouldBe null
+    }
 }
 
 private infix fun Any?.shouldNotBe(other: Any?) {

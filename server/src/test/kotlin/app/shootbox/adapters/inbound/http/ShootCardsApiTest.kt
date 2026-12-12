@@ -227,4 +227,23 @@ class ShootCardsApiTest {
             ).status.value shouldBe
                 401
         }
+
+    @Test
+    fun `a shoot gets its first finished file as cover and a new one when that is deleted`() =
+        apiTest {
+            val t = token("han")
+            val s = shoot(t, "Covers")
+            parse(call(get, "/shoots/$s", cookie = t).bodyAsText()).jsonObject.containsKey("coverAssetId") shouldBe
+                false
+            val first = uploadFile(t, s, "IMG_1.jpg", TestFiles.jpeg(100, 100))
+            harness.drainJobs()
+            harness.clock.advance(Duration.ofMinutes(1))
+            val second = uploadFile(t, s, "IMG_2.jpg", TestFiles.jpeg(100, 100))
+            harness.drainJobs()
+            parse(call(get, "/shoots/$s", cookie = t).bodyAsText()).str("coverAssetId") shouldBe first
+            parse(call(get, "/shoots", cookie = t).bodyAsText()).shootNamed("Covers").str("coverAssetId") shouldBe first
+            call(HttpMethod.Delete, "/assets/$first", cookie = t)
+            parse(call(get, "/shoots/$s", cookie = t).bodyAsText()).str("coverAssetId") shouldBe second
+            call(get, "/assets/$second/renditions/thumb", cookie = t).status.value shouldBe 302
+        }
 }

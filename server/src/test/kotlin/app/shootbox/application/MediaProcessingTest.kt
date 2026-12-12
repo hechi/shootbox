@@ -263,4 +263,27 @@ class MediaProcessingTest {
         processing.runNext() shouldBe true
         jobs.rows.last().state shouldBe "done"
     }
+
+    @Test
+    fun `the first file that is ready becomes the cover of its shoot and stays it`() {
+        shoots.rows.getValue(shootId).coverAssetId shouldBe null
+        processing.runNext()
+        shoots.rows.getValue(shootId).coverAssetId shouldBe asset.id.value
+        val second = asset.copy(id = AssetId("a2"), originalKey = "originals/s1/a2/1", filename = "IMG_2.jpg")
+        assets.create(second)
+        revisions.create(firstRevisionOf(second))
+        processing.enqueue(second)
+        processing.runNext()
+        shoots.rows.getValue(shootId).coverAssetId shouldBe asset.id.value
+    }
+
+    @Test
+    fun `a file that fails does not become the cover`() {
+        processor.failWith = IllegalStateException("broken")
+        repeat(3) {
+            clock.advance(Duration.ofMinutes(10))
+            processing.runNext()
+        }
+        shoots.rows.getValue(shootId).coverAssetId shouldBe null
+    }
 }

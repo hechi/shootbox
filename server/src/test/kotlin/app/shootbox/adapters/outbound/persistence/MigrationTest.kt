@@ -164,6 +164,8 @@ class MigrationTest {
                         .single()
                         .toString() shouldBe "0"
                 }
+                // V10 gave the shoot the oldest file that is ready as its cover
+                st.rows("SELECT cover_asset_id FROM shoots WHERE id = 's1'").single().single() shouldBe "a-ready"
                 st
                     .rows(
                         "SELECT COUNT(*) FROM comments WHERE resolved_in_revision IS NOT NULL",

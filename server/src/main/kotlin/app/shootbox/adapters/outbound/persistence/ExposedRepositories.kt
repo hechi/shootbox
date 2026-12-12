@@ -14,6 +14,7 @@ import app.shootbox.application.ShootStats
 import app.shootbox.application.ShootView
 import app.shootbox.application.StoredSession
 import app.shootbox.application.UserRepository
+import app.shootbox.domain.AssetId
 import app.shootbox.domain.OrgId
 import app.shootbox.domain.Organization
 import app.shootbox.domain.ReviewTools
@@ -300,6 +301,18 @@ class ExposedShootRepository(
         orgId: OrgId,
         ids: Set<String>?,
     ): ShootCounts = transaction(db) { shootCounts(orgId.value, ids) }
+
+    override fun setCoverIfMissing(
+        id: ShootId,
+        assetId: AssetId,
+    ) {
+        transaction(db) {
+            Shoots.update({ (Shoots.id eq id.value) and Shoots.coverAssetId.isNull() }) {
+                it[coverAssetId] =
+                    assetId.value
+            }
+        }
+    }
 
     override fun update(shoot: Shoot) {
         transaction(db) {

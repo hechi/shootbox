@@ -182,6 +182,8 @@ None open. Answered 2026-12-11, see decisions log.
 
 - 2026-12-12: The storage meter of the sidebar (shown on every screen) has `GET /org/storage`: `usedBytes` (all originals of every revision plus all renditions of the organization) and `quotaBytes` (from `SHOOTBOX_STORAGE_QUOTA_GB`, left out when there is no limit).
 
+- 2026-12-12: A shoot's cover is set by the server: the first file that is ready becomes the cover, and when the cover is deleted the oldest file that is ready replaces it (V10 gives existing shoots one). Setting `coverAssetId` by hand still works.
+
 ## 9. Next steps
 
 1. Guest accounts and `claim` (one person, one set of picks across visits), branding in the public link info.

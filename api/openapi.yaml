@@ -2023,6 +2023,7 @@ components:
         status:
           $ref: "#/components/schemas/ShootStatus"
         coverAssetId:
+          description: The file shown on the shoot's card. The first file that is ready becomes the cover. When the cover is deleted, the oldest file that is ready takes its place.
           oneOf:
             - $ref: "#/components/schemas/Id"
             - type: "null"

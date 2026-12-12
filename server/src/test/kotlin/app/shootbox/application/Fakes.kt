@@ -111,6 +111,13 @@ class FakeShoots : ShootRepository {
 
     override fun orgOf(id: ShootId) = rows[id]?.orgId
 
+    override fun setCoverIfMissing(
+        id: ShootId,
+        assetId: AssetId,
+    ) {
+        rows[id]?.takeIf { it.coverAssetId == null }?.let { rows[id] = it.copy(coverAssetId = assetId.value) }
+    }
+
     override fun counts(
         orgId: OrgId,
         ids: Set<String>?,

@@ -179,6 +179,7 @@ class MediaProcessing(
         revisions.update(ready)
         // The asset shows its newest finished revision. A slow older one never replaces a newer one.
         if (ready.number >= asset.currentRevision) assets.update(asset.atRevision(ready).copy(state = AssetState.READY))
+        if (ready.state == RevisionState.READY) shoots.setCoverIfMissing(asset.shootId, asset.id)
         val resolved = comments.resolveByRevision(ready.resolvesCommentIds, asset.id, ready.number)
         audit(asset, "asset.processed", mapOf("revision" to ready.number.toString()))
         if (resolved >

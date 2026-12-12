@@ -356,8 +356,32 @@ class ExposedAssetRepository(
             val uploadIds = Uploads.selectAll().where { Uploads.assetId eq id.value }.map { it[Uploads.id] }
             uploadIds.forEach { u -> UploadParts.deleteWhere { uploadId eq u } }
             Uploads.deleteWhere { assetId eq id.value }
+            val shoot =
+                Assets
+                    .select(
+                        Assets.shootId,
+                    ).where { Assets.id eq id.value }
+                    .singleOrNull()
+                    ?.get(Assets.shootId)
             Assets.deleteWhere { Assets.id eq id.value }
+            if (shoot != null) replaceCover(shoot, id.value)
         }
+    }
+
+    /** If the deleted file was the cover, the oldest file that is ready takes its place. */
+    private fun replaceCover(
+        shootId: String,
+        deleted: String,
+    ) {
+        val next =
+            Assets
+                .select(Assets.id)
+                .where { (Assets.shootId eq shootId) and (Assets.state eq "ready") }
+                .orderBy(Assets.createdAt to SortOrder.ASC, Assets.id to SortOrder.ASC)
+                .limit(1)
+                .singleOrNull()
+                ?.get(Assets.id)
+        Shoots.update({ (Shoots.id eq shootId) and (Shoots.coverAssetId eq deleted) }) { it[coverAssetId] = next }
     }
 
     private fun ResultRow.toAsset() =
