@@ -1,0 +1,408 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.page {
+  max-width: 1440px;
+  min-height: 100vh;
+  padding: 56px 80px 44px;
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.title {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 39px;
+}
+
+.subtitle {
+  margin: 9px 0 0;
+  color: var(--text-4);
+  font-size: 15px;
+  line-height: 18px;
+}
+
+.back {
+  margin-top: 10px;
+  color: var(--text-4);
+  font-size: 15px;
+  line-height: 18px;
+}
+
+.back:hover {
+  color: var(--text);
+}
+
+.tabs {
+  display: flex;
+  align-items: center;
+  margin-top: 30px;
+}
+
+.tab {
+  height: 40px;
+  padding: 0 20px 3px;
+  border: 0;
+  border-radius: 20px;
+  background: none;
+  color: var(--text-4);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 17px;
+  cursor: default;
+}
+
+.tabOn {
+  padding: 0 23px 3px 28px;
+  background: #2c2c32;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.tabOn + .tab {
+  margin-left: 14px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 700fr) minmax(0, 540fr);
+  gap: 32px 40px;
+  margin-top: 32px;
+}
+
+.card {
+  min-width: 0;
+  padding: 24px 28px 28px;
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.keys,
+.cli {
+  min-height: 300px;
+}
+
+.mapping,
+.sync {
+  min-height: 340px;
+}
+
+.cardHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-top: -4px;
+}
+
+.cardHead .cardTitle {
+  margin-top: 4px;
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.newKey {
+  width: 120px;
+  height: 40px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.newKey:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.table {
+  width: 100%;
+  margin-top: 20px;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.table th,
+.table td {
+  padding: 0;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 44px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.table col:nth-child(1),
+.table th:nth-child(1) {
+  width: 232px;
+}
+
+.table thead th {
+  height: 23px;
+  padding-bottom: 10px;
+  color: var(--text-4);
+  font-size: 11px;
+  letter-spacing: 1.5px;
+  line-height: 13px;
+  text-transform: uppercase;
+}
+
+.table thead td {
+  width: 80px;
+}
+
+.table th:nth-child(2) {
+  width: 180px;
+}
+
+.revokeCell {
+  text-align: right;
+}
+
+.revoke {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-4);
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.revoke:hover {
+  color: var(--no);
+}
+
+.none {
+  margin: 28px 0 0;
+  color: var(--text-4);
+  font-size: 15px;
+}
+
+.note {
+  margin: 21px 0 0;
+  color: var(--text-4);
+  font-size: 13px;
+  line-height: 16px;
+}
+
+.error {
+  margin: 8px 0 0;
+  color: var(--no);
+  font-size: 13px;
+}
+
+.error:empty {
+  display: none;
+}
+
+.secret {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 14px 16px;
+  border: 2px solid var(--accent);
+  border-radius: 12px;
+  background: #221f10;
+}
+
+.secretText {
+  margin: 0;
+  font-size: 14px;
+}
+
+.secretValue {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.secretActions,
+.formActions {
+  display: flex;
+  gap: 10px;
+}
+
+.small {
+  height: 32px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--surface-strong);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 16px;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--surface-active);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.input {
+  height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+}
+
+.scopes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.scopes legend {
+  margin-bottom: 8px;
+  padding: 0;
+}
+
+.scope {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-2);
+  font-size: 14px;
+}
+
+.makeKey {
+  height: 32px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.code {
+  margin: 28px 0 0;
+  padding: 16px 20px;
+  min-height: 190px;
+  border-radius: 12px;
+  background: #08080a;
+  color: #cfe8cf;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 24px;
+  overflow-x: auto;
+}
+
+.cli .cardTitle {
+  margin-top: 0;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 190px;
+  height: 28px;
+  margin: 4px -6px 0 0;
+  padding: 0;
+  border-radius: 14px;
+  background: #3a3318;
+  color: var(--accent);
+  font-size: 12px;
+}
+
+.map {
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.map li {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  font-size: 15px;
+}
+
+.mapDot {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-right: 16px;
+  border-radius: 50%;
+  transform: translateY(-4px);
+}
+
+.mapName {
+  flex: none;
+  width: 88px;
+  text-transform: capitalize;
+}
+
+.arrow {
+  flex: none;
+  width: 32px;
+  font-size: 17px;
+}
+
+.mapNote {
+  margin: 16px 0 0;
+  color: var(--text-4);
+  font-size: 13px;
+  line-height: 16px;
+  white-space: pre;
+}
+
+.rules {
+  display: grid;
+  grid-template-columns: 312px 1fr;
+  margin: 28px 0 0;
+}
+
+.rules dt,
+.rules dd {
+  margin: 0;
+  font-size: 15px;
+  line-height: 40px;
+}
+
+.rules dd {
+  color: var(--accent);
+}

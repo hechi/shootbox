@@ -2,6 +2,7 @@
 import type {
   ActivityEvent,
   Annotation,
+  ApiKey,
   Asset,
   AssetPage,
   ColorLabel,
@@ -472,4 +473,33 @@ export const activityFixture = {
     wedding: "presentation",
     food: "collaboration",
   } as Record<string, "collaboration" | "presentation">,
+};
+
+/** The data of the reference screen 15. */
+export const integrationsFixture = {
+  now: "2026-12-12T12:00:00Z",
+  origin: "https://pics.example.com",
+  keys: [
+    {
+      id: "k1",
+      name: "shootbox-cli (studio laptop)",
+      scopes: ["read", "write"],
+      createdAt: "2026-12-01T10:00:00Z",
+      lastUsedAt: "2026-12-12T11:58:00Z",
+    },
+    {
+      id: "k2",
+      name: "Darktable plugin (planned)",
+      scopes: ["read", "write", "labels"],
+      createdAt: "2026-12-01T10:00:00Z",
+      lastUsedAt: null,
+    },
+    {
+      id: "k3",
+      name: "Backup script",
+      scopes: ["read"],
+      createdAt: "2026-12-01T10:00:00Z",
+      lastUsedAt: "2026-12-09T12:00:00Z",
+    },
+  ] satisfies ApiKey[],
 };

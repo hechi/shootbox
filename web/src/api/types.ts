@@ -24,3 +24,6 @@ export type Shape = Schemas["Shape"];
 export type ReviewState = Schemas["ReviewState"];
 export type Revision = Schemas["Revision"];
 export type Upload = Schemas["Upload"];
+export type ApiKey = Schemas["ApiKey"];
+export type ApiKeyCreated = Schemas["ApiKeyCreated"];
+export type ApiScope = Schemas["ApiScope"];

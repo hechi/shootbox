@@ -15,7 +15,7 @@ const items: { key: NavKey; label: MessageKey; href?: string }[] = [
   { key: "activity", label: "nav.activity", href: "/activity" },
   { key: "archive", label: "nav.archive" },
   { key: "team", label: "nav.team" },
-  { key: "settings", label: "nav.settings" },
+  { key: "settings", label: "nav.settings", href: "/settings/integrations" },
 ];
 
 export type StorageMeter = { usedBytes: number; quotaBytes?: number | null };
