@@ -27,6 +27,11 @@ test("sign in, see the shoots, filter and search", async ({ page }) => {
   await expect(page.getByRole("link", { name: "All 3" })).toHaveAttribute("aria-current", "true");
   await expect(page.getByRole("link", { name: "Collaborating 2" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Presenting 1" })).toBeVisible();
+  const live = page.getByRole("img", { name: "Someone is in this shoot right now" });
+  await expect(live).toHaveCount(1);
+  await expect(
+    page.getByRole("listitem").filter({ hasText: "Summer campaign" }).locator(live),
+  ).toHaveCount(1);
 
   await page.getByRole("link", { name: "Presenting 1" }).click();
   await expect(page).toHaveURL(/filter=presenting/);

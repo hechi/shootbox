@@ -273,4 +273,28 @@ class ShootCardsApiTest {
             call(HttpMethod.Delete, "/shares/${link.str("id")}", cookie = t)
             locked() shouldBe "false"
         }
+
+    @Test
+    fun `a card says when somebody is in the shoot`() =
+        apiTest {
+            val t = token("han")
+            val s = shoot(t, "Busy", "collaboration")
+
+            suspend fun live() = parse(call(get, "/shoots/$s", cookie = t).bodyAsText()).str("stats", "live")
+
+            suspend fun listed() =
+                parse(call(get, "/shoots", cookie = t).bodyAsText()).shootNamed("Busy").str("stats", "live")
+            // creating the shoot is not something a client sees happen
+            live() shouldBe "false"
+            call(post, "/shoots/$s/shares", """{"role":"client"}""", cookie = t)
+            live() shouldBe "true"
+            listed() shouldBe "true"
+            harness.clock.now = harness.clock.now.plusSeconds(6 * 60)
+            live() shouldBe "false"
+            val open = harness.liveEvents.subscribe(app.shootbox.domain.ShootId(s)) {}
+            live() shouldBe "true"
+            listed() shouldBe "true"
+            open.close()
+            live() shouldBe "false"
+        }
 }

@@ -1779,6 +1779,30 @@ class RepositoryTest {
 
     @ParameterizedTest
     @EnumSource(DbKind::class)
+    fun `activity names the shoots that have matching entries`(kind: DbKind) =
+        withDb(kind) {
+            val s1 = shoot(name = "One").also { shoots.create(it) }
+            val s2 = shoot(name = "Two").also { shoots.create(it) }
+            val s3 = shoot(name = "Three").also { shoots.create(it) }
+            val client = app.shootbox.application.ActorKind.CLIENT
+            val team = app.shootbox.application.ActorKind.TEAM
+            listOf(
+                logged(1, "comment.created", s1.id, client, "g1"),
+                logged(2, "comment.created", s1.id, client, "g1"),
+                logged(3, "review.changed", s2.id, team, "u1"),
+                logged(4, "comment.created", s3.id, null, null),
+                logged(5, "comment.created", null, team, "u1"),
+                logged(6, "comment.created", s3.id, client, "g2", org = org2),
+            ).forEach { audit.record(it) }
+            activity.shootsWith(query()) shouldBe setOf(s1.id, s2.id, s3.id)
+            activity.shootsWith(query { copy(kinds = setOf(client, team)) }) shouldBe setOf(s1.id, s2.id)
+            activity.shootsWith(query { copy(since = t0.plusSeconds(2)) }) shouldBe setOf(s2.id, s3.id)
+            activity.shootsWith(query { copy(shootIds = setOf(s2.id, s3.id), kinds = setOf(client)) }) shouldBe
+                emptySet()
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
     fun `activity pages through entries of the same second by their id`(kind: DbKind) =
         withDb(kind) {
             val s = shoot()

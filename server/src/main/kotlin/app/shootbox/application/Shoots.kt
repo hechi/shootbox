@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package app.shootbox.application
 
+import app.shootbox.domain.OrgId
 import app.shootbox.domain.Policy
 import app.shootbox.domain.ReviewTools
 import app.shootbox.domain.ReviewToolsPatch
@@ -37,7 +38,16 @@ class ShootService(
     private val ids: IdGenerator,
     private val clock: Clock,
     private val storage: ObjectStorage? = null,
+    private val presence: Presence? = null,
 ) {
+    private fun withPresence(
+        orgId: OrgId,
+        views: List<ShootView>,
+    ): List<ShootView> {
+        val live = presence?.liveShoots(orgId, views.map { it.shoot.id }) ?: return views
+        return views.map { v -> if (v.shoot.id in live) v.copy(stats = v.stats.copy(live = true)) else v }
+    }
+
     private fun record(
         p: Principal,
         shootId: ShootId?,
@@ -87,7 +97,8 @@ class ShootService(
     ): Page<ShootView> {
         if (!Policy.canViewShoots(p.user.role)) forbidden()
         val scoped = if (p.isShootRestricted) filter.copy(ids = p.shootIds!!.map { it.value }.toSet()) else filter
-        return shoots.list(p.user.orgId, scoped, after, limit.coerceIn(1, MAX_LIMIT))
+        val page = shoots.list(p.user.orgId, scoped, after, limit.coerceIn(1, MAX_LIMIT))
+        return page.copy(items = withPresence(p.user.orgId, page.items))
     }
 
     /** Numbers for the filters of the list. They do not depend on the filters that are set. */
@@ -102,7 +113,8 @@ class ShootService(
     ): ShootView {
         if (!Policy.canViewShoots(p.user.role)) forbidden()
         if (!p.allowsShoot(id)) notFound("shoot.not_found")
-        return shoots.find(p.user.orgId, id) ?: notFound("shoot.not_found")
+        val view = shoots.find(p.user.orgId, id) ?: notFound("shoot.not_found")
+        return withPresence(p.user.orgId, listOf(view)).single()
     }
 
     fun update(

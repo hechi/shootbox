@@ -751,6 +751,9 @@ class FakeActivity : ActivityRepository {
             .take(query.limit)
     }
 
+    override fun shootsWith(query: ActivityQuery) =
+        events(query.copy(limit = Int.MAX_VALUE)).mapNotNull { it.shootId }.toSet().also { queries-- }
+
     override fun find(
         orgId: OrgId,
         id: String,

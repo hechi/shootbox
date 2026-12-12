@@ -95,8 +95,7 @@ Server AGPL-3.0. CLI and SDKs MIT. Add CONTRIBUTING.md, CODE_OF_CONDUCT.md, issu
 
 ## 7. Open questions
 
-- "Needs review" on the dashboard: today a shoot needs review when a client comment is not resolved. Is that the intended meaning?
-- The green dot on a dashboard card (screen 03) marks a shoot where someone is active. The API has no source for it yet. Proposal: a shoot is live while a guest or team member has an open event stream (`/shoots/{id}/events`) or did something in the last 5 minutes.
+None open. Answered 2026-12-12, see decisions log.
 
 ## 8. Decisions log
 
@@ -189,6 +188,9 @@ Server AGPL-3.0. CLI and SDKs MIT. Add CONTRIBUTING.md, CODE_OF_CONDUCT.md, issu
 - 2026-12-12: The browser talks only to the web app. `/v1/*` is passed on to the server (`SHOOTBOX_API_URL`, default `http://localhost:8080`) with a header allowlist, so the session cookie stays on one origin and no CORS is needed. Writes from another origin are refused in the proxy too. Server pages call the API directly and forward the cookie; a 401 sends the visitor to `/login`.
 - 2026-12-12: UI strings live in `web/src/i18n/en.ts` as message keys with `.one`/`.other` plurals. Only English for now. Design tokens are CSS variables in `globals.css`; `data-theme` on `<html>` selects the theme, only dark exists.
 - 2026-12-12: Dashboard (screen 03). Filters, search and page size live in the address (`?filter=&q=&limit=`), so the page works without client JavaScript; "Show more" doubles the page up to 200. `Shoot.stats.passwordProtected` was added for the "Password protected" line (a link with a password that works now). A presentation with such a link shows that line instead of numbers; a shoot with files on their way shows the upload progress and no badge. `/design/dashboard` renders the reference data for layout checks and exists only with `SHOOTBOX_DESIGN_FIXTURES=1`.
+
+- 2026-12-12: "Needs review" stays as built: a shoot needs review while a client comment is not resolved (confirmed).
+- 2026-12-12: The green dot on a dashboard card is `Shoot.stats.live`: somebody has the shoot's live updates open, or a team member or client did something there in the last 5 minutes (anything in the activity feed; the server's own work does not count). Open streams are counted by the live event bus of the process; with several instances that bus must be shared.
 
 ## 9. Next steps
 

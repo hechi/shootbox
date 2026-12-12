@@ -25,6 +25,7 @@ export default async function ShootsPage({ searchParams }: { searchParams: Searc
     assetCount: s.assetCount,
     stats: s.stats ? { ...s.stats } : undefined,
     coverAssetId: s.coverAssetId,
+    live: s.stats?.live ?? false,
   }));
   return (
     <AppShell t={shell.t} active="shoots" unread={shell.unread} storage={shell.storage}>

@@ -45,6 +45,7 @@ import app.shootbox.application.LiveService
 import app.shootbox.application.MediaAccess
 import app.shootbox.application.MediaProcessing
 import app.shootbox.application.PasswordHasher
+import app.shootbox.application.Presence
 import app.shootbox.application.PublishingAuditLog
 import app.shootbox.application.ReviewService
 import app.shootbox.application.RevisionService
@@ -175,7 +176,7 @@ private fun assemble(
         Dependencies(
             health = CheckHealth(listOf(StorageDirProbe(config.dataDir), DatabaseProbe(persistence.dataSource))),
             auth = AuthService(users, r.sessions, hasher, limiters.login, ids, audit, clock),
-            shoots = ShootService(r.shoots, audit, ids, clock, storage),
+            shoots = ShootService(r.shoots, audit, ids, clock, storage, Presence(r.activity, live, clock)),
             uploads = uploads,
             assets = AssetService(r.assets, r.shoots, storage, audit, ids, clock, r.reviews, r.comments, r.revisions),
             media =

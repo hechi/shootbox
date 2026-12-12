@@ -85,6 +85,8 @@ data class ShootStats(
     val uploadProgress: Double? = null,
     /** A share link that works now has a password. */
     val passwordProtected: Boolean = false,
+    /** Somebody is in the shoot right now (see [Presence]). */
+    val live: Boolean = false,
 )
 
 /** How many shoots there are, for the filters of the list. Archived shoots are not counted. */

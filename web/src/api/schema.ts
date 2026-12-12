@@ -1172,6 +1172,8 @@ export interface components {
             uploadProgress?: number;
             /** @description A share link of the shoot that works now (not revoked, not expired) has a password. */
             passwordProtected?: boolean;
+            /** @description Somebody is in the shoot right now. A team member or a client has its live updates (`/shoots/{shootId}/events`) open, or did something there in the last 5 minutes (anything that shows in the activity feed). Things the server does on its own do not count. */
+            live?: boolean;
         };
         /** @description Review tools clients may use. Color labels can be enabled per shoot. */
         ReviewTools: {

@@ -17,7 +17,7 @@ export type CardShoot = {
     passwordProtected?: boolean;
   };
   coverAssetId?: string | null;
-  /** Someone is working in the shoot right now. The API has no source for this yet. */
+  /** Somebody is in the shoot right now: `stats.live` of the API. */
   live?: boolean;
 };
 

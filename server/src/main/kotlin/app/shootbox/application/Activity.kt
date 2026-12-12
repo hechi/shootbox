@@ -50,6 +50,9 @@ interface ActivityRepository {
     /** Newest first. */
     fun events(query: ActivityQuery): List<ActivityRow>
 
+    /** The shoots that have an entry the query matches. The limit of the query is not used. */
+    fun shootsWith(query: ActivityQuery): Set<ShootId>
+
     fun find(
         orgId: OrgId,
         id: String,

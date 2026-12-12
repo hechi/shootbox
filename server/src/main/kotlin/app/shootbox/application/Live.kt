@@ -15,6 +15,9 @@ interface LiveEvents {
         shootId: ShootId,
         listener: (ActivityRow) -> Unit,
     ): AutoCloseable
+
+    /** The shoots among [shootIds] that somebody follows right now. */
+    fun watched(shootIds: Collection<ShootId>): Set<ShootId>
 }
 
 /** Writes to the audit log and tells the listeners about it. */

@@ -19,11 +19,13 @@ import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.jdbc.Database
+import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.jetbrains.exposed.v1.jdbc.upsert
@@ -32,20 +34,36 @@ import java.time.Instant
 class ExposedActivityRepository(
     private val db: Database,
 ) : ActivityRepository {
+    private fun whereOf(query: ActivityQuery): Op<Boolean> {
+        var where: Op<Boolean> = (AuditLogs.orgId eq query.orgId.value) and (AuditLogs.action inList query.actions)
+        query.shootIds?.let { ids -> where = where and (AuditLogs.shootId inList ids.map { it.value }) }
+        query.kinds?.let { kinds ->
+            where = where and (AuditLogs.actorKind inList kinds.map { it.name.lowercase() })
+        }
+        query.actorId?.let { where = where and (AuditLogs.actorId eq it) }
+        query.exceptActorId?.let { where = where and ((AuditLogs.actorId neq it) or AuditLogs.actorId.isNull()) }
+        query.since?.let { where = where and (AuditLogs.at greater it.toEpochMilli()) }
+        query.after?.let {
+            val ms = it.at.toEpochMilli()
+            where = where and ((AuditLogs.at less ms) or ((AuditLogs.at eq ms) and (AuditLogs.id less it.id)))
+        }
+        return where
+    }
+
+    override fun shootsWith(query: ActivityQuery): Set<ShootId> =
+        transaction(db) {
+            val where = whereOf(query)
+            AuditLogs
+                .select(AuditLogs.shootId)
+                .withDistinct()
+                .where { where and AuditLogs.shootId.isNotNull() }
+                .mapNotNull { it[AuditLogs.shootId]?.let(::ShootId) }
+                .toSet()
+        }
+
     override fun events(query: ActivityQuery): List<ActivityRow> =
         transaction(db) {
-            var where: Op<Boolean> = (AuditLogs.orgId eq query.orgId.value) and (AuditLogs.action inList query.actions)
-            query.shootIds?.let { ids -> where = where and (AuditLogs.shootId inList ids.map { it.value }) }
-            query.kinds?.let { kinds ->
-                where = where and (AuditLogs.actorKind inList kinds.map { it.name.lowercase() })
-            }
-            query.actorId?.let { where = where and (AuditLogs.actorId eq it) }
-            query.exceptActorId?.let { where = where and ((AuditLogs.actorId neq it) or AuditLogs.actorId.isNull()) }
-            query.since?.let { where = where and (AuditLogs.at greater it.toEpochMilli()) }
-            query.after?.let {
-                val ms = it.at.toEpochMilli()
-                where = where and ((AuditLogs.at less ms) or ((AuditLogs.at eq ms) and (AuditLogs.id less it.id)))
-            }
+            val where = whereOf(query)
             AuditLogs
                 .join(Shoots, JoinType.LEFT, AuditLogs.shootId, Shoots.id)
                 .selectAll()

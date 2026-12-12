@@ -153,7 +153,15 @@ class ApiHarness : AutoCloseable {
         Dependencies(
             health = CheckHealth(emptyList()),
             auth = AuthService(users, sessions, hasher, limiter, ids, audit, clock),
-            shoots = ShootService(shootRepo, audit, ids, clock, storage),
+            shoots =
+                ShootService(
+                    shootRepo,
+                    audit,
+                    ids,
+                    clock,
+                    storage,
+                    app.shootbox.application.Presence(activityRepo, liveEvents, clock),
+                ),
             uploads = uploadService,
             assets =
                 AssetService(

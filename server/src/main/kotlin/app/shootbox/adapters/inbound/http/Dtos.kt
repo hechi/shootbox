@@ -72,6 +72,7 @@ data class ShootStatsDto(
     val downloads: Long = 0,
     val uploadProgress: Double? = null,
     val passwordProtected: Boolean = false,
+    val live: Boolean = false,
 )
 
 @Serializable
@@ -107,6 +108,7 @@ fun ShootView.toDto() =
                 stats.downloads,
                 stats.uploadProgress,
                 stats.passwordProtected,
+                stats.live,
             ),
         enabledTools = shoot.tools.toDto(),
         tags = shoot.tags,

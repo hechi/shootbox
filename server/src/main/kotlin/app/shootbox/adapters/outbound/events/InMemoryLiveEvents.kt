@@ -35,6 +35,11 @@ class InMemoryLiveEvents : LiveEvents {
         }
     }
 
+    override fun watched(shootIds: Collection<ShootId>): Set<ShootId> {
+        val wanted = shootIds.toSet()
+        return listeners.mapNotNullTo(HashSet()) { l -> l.shootId.takeIf { it in wanted } }
+    }
+
     override fun subscribe(
         shootId: ShootId,
         listener: (ActivityRow) -> Unit,

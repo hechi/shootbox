@@ -2062,6 +2062,9 @@ components:
         passwordProtected:
           type: boolean
           description: A share link of the shoot that works now (not revoked, not expired) has a password.
+        live:
+          type: boolean
+          description: Somebody is in the shoot right now. A team member or a client has its live updates (`/shoots/{shootId}/events`) open, or did something there in the last 5 minutes (anything that shows in the activity feed). Things the server does on its own do not count.
           minimum: 0
           maximum: 1
     ReviewTools:
