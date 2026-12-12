@@ -322,6 +322,7 @@ data class AssetCountsDto(
     val liked: Int,
     val withComments: Int,
     val video: Int,
+    val marked: Int,
 )
 
 fun AssetCounts.toDto() =
@@ -333,6 +334,7 @@ fun AssetCounts.toDto() =
         liked,
         withComments,
         video,
+        marked,
     )
 
 /**

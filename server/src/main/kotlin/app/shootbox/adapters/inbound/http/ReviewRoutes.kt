@@ -119,6 +119,11 @@ private fun Route.applyRoute(
     authn: Authn,
     reviews: ReviewService,
 ) {
+    post("/shoots/{shootId}/selection:send") {
+        val shootId = ShootId(uuidOr404(call.parameters["shootId"], "shoot.not_found"))
+        val files = reviews.sendSelection(authn.actor(call), shootId)
+        call.respond(buildJsonObject { put("files", files) })
+    }
     post("/shoots/{shootId}/reviews:apply") {
         val p = authn.principal(call, writeScopes)
         val body = call.receive<JsonObject>()

@@ -36,6 +36,7 @@ import app.shootbox.application.ActivityService
 import app.shootbox.application.AnnotationService
 import app.shootbox.application.ApiKeyService
 import app.shootbox.application.AssetService
+import app.shootbox.application.AuditLog
 import app.shootbox.application.AuthService
 import app.shootbox.application.BootstrapOwner
 import app.shootbox.application.CheckHealth
@@ -146,23 +147,21 @@ private fun assemble(
     val audit = PublishingAuditLog(r.audit, live)
     val limiters = Limiters(clock)
     val storage = LocalStorage(config.dataDir.resolve("files"))
-    val processing =
-        MediaProcessing(
-            r.jobs,
-            r.assets,
-            r.revisions,
-            r.comments,
-            r.shoots,
-            r.renditions,
-            CliMediaProcessor(storage),
-            audit,
-            ids,
-            clock,
-        )
+    val processing = mediaProcessing(r, storage, audit, ids, clock)
     val rebuilt = r.reviews.rebuildMissingSummaries()
     if (rebuilt > 0) log.info("Worked out the review summary of {} assets", rebuilt)
     val worker = WorkerLoop(processing).also { it.start() }
-    val guests = GuestService(r.shares, r.shoots, hasher, limiters.share, ids, audit, clock)
+    val guests =
+        GuestService(
+            r.shares,
+            r.shoots,
+            hasher,
+            limiters.share,
+            ids,
+            audit,
+            clock,
+            studioNameOf = users::organizationName,
+        )
     val sweeper: Timer =
         timer(name = "session-sweeper", daemon = true, initialDelay = HOUR_MS, period = HOUR_MS) {
             r.sessions.deleteExpired(clock.instant())
@@ -194,7 +193,7 @@ private fun assemble(
                     ids,
                     clock,
                 ),
-            reviews = ReviewService(r.reviews, r.assets, r.shoots, audit, ids, clock),
+            reviews = ReviewService(r.reviews, r.assets, r.shoots, audit, ids, clock, limiters.comment),
             comments = CommentService(r.comments, r.assets, r.shoots, r.revisions, audit, ids, clock, limiters.comment),
             annotations =
                 AnnotationService(r.annotations, r.assets, r.shoots, r.revisions, audit, ids, clock, limiters.comment),
@@ -217,6 +216,25 @@ private fun assemble(
         )
     return Assembled(deps, worker, sweeper)
 }
+
+private fun mediaProcessing(
+    r: Repos,
+    storage: LocalStorage,
+    audit: AuditLog,
+    ids: IdGenerator,
+    clock: Clock,
+) = MediaProcessing(
+    r.jobs,
+    r.assets,
+    r.revisions,
+    r.comments,
+    r.shoots,
+    r.renditions,
+    CliMediaProcessor(storage),
+    audit,
+    ids,
+    clock,
+)
 
 /** The key that signs download links. From the environment, or generated once and kept in the data directory. */
 private fun signingKey(config: Config): ByteArray {

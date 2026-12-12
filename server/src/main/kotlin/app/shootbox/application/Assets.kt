@@ -121,6 +121,8 @@ data class AssetCounts(
     val liked: Int,
     val withComments: Int,
     val video: Int,
+    /** Files with any mark: stars, a label, a flag or a like. */
+    val marked: Int = 0,
 )
 
 interface AssetRepository {

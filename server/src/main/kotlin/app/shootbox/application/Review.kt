@@ -125,8 +125,25 @@ class ReviewService(
     private val audit: AuditLog,
     private val ids: IdGenerator,
     private val clock: Clock,
+    private val selectionLimiter: RateLimiter? = null,
 ) {
     private val gate = AccessGate(assets, shoots)
+
+    /**
+     * A client says they are done picking. The photographer hears it in the activity feed and live, with the number
+     * of files the client marked. The marks stay open to change: sending again later is fine.
+     */
+    fun sendSelection(
+        actor: Actor,
+        shootId: ShootId,
+    ): Int {
+        val access = gate.shoot(actor, shootId)
+        val guest = access.guest ?: forbidden("selection.guests_only")
+        if (selectionLimiter?.tryAcquire("selection:${guest.sessionId}") == false) tooManyRequests("selection.too_many")
+        val marked = assets.counts(shootId, access.reviewActor, readyOnly = true).marked
+        audit.record(access.entry(ids, shootId, null, "selection.sent", mapOf("files" to marked.toString()), now()))
+        return marked
+    }
 
     private fun now() = clock.instant().truncatedTo(ChronoUnit.MILLIS)
 

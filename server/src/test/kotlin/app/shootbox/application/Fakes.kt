@@ -52,6 +52,8 @@ class FakeUsers : UserRepository {
         orgs += org
     }
 
+    override fun organizationName(id: OrgId) = orgs.firstOrNull { it.id == id }?.name
+
     override fun create(
         user: User,
         passwordHash: String?,

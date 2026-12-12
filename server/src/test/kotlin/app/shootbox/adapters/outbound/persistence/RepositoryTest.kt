@@ -1103,6 +1103,7 @@ class RepositoryTest {
             c.all shouldBe 6
             c.starsFourUp shouldBe 4
             c.liked shouldBe 3
+            c.marked shouldBe 5
             c.video shouldBe 1
             c.withComments shouldBe 0
             c.labels shouldBe
@@ -1304,7 +1305,10 @@ class RepositoryTest {
                 it.liked shouldBe 1
                 it.labels.getValue(app.shootbox.domain.ColorLabel.RED) shouldBe 1
             }
+            // a record whose marks were all taken back is not a mark
+            reviews.save("guest-1", rec(a1, 1), 0)
             assets.counts(s.id, "guest-1", readyOnly = true).let {
+                it.marked shouldBe 1
                 it.all shouldBe 2
                 it.starsFourUp shouldBe 1
                 it.liked shouldBe 0

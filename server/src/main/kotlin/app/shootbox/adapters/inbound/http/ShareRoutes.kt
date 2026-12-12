@@ -73,6 +73,17 @@ data class SharePublicDto(
     val passwordRequired: Boolean,
     val guestsMayRegister: Boolean,
     val theme: String,
+    val studioName: String? = null,
+)
+
+@Serializable
+data class ShareGuestDto(
+    val displayName: String,
+    val shootId: String,
+    val shootName: String,
+    val studioName: String? = null,
+    val role: String,
+    val permissions: ReviewToolsDto,
 )
 
 @Serializable
@@ -115,17 +126,42 @@ fun Route.shareRoutes(
         shares.revoke(p, uuidOr404(call.parameters["shareId"], "share.not_found"))
         call.respond(HttpStatusCode.NoContent)
     }
-    publicShareRoutes(guests, settings)
+    publicShareRoutes(authn, guests, settings)
 }
 
 private fun Route.publicShareRoutes(
+    authn: Authn,
     guests: GuestService,
     settings: HttpSettings,
 ) {
     get("/share/{token}") {
         val info = guests.publicInfo(call.token(), call.remoteAddress(settings))
         call.response.header("Cache-Control", "no-store")
-        call.respond(SharePublicDto(info.shootName, info.mode.name.lowercase(), info.passwordRequired, false, "dark"))
+        call.respond(
+            SharePublicDto(
+                info.shootName,
+                info.mode.name.lowercase(),
+                info.passwordRequired,
+                false,
+                "dark",
+                info.studioName,
+            ),
+        )
+    }
+    get("/share/{token}/me") {
+        val me = guests.me(call.token(), call.remoteAddress(settings), authn.actor(call))
+        val g = me.principal
+        call.response.header("Cache-Control", "no-store")
+        call.respond(
+            ShareGuestDto(
+                g.displayName,
+                g.shootId.value,
+                me.shootName,
+                me.studioName,
+                g.role.name.lowercase(),
+                g.tools.toDto(),
+            ),
+        )
     }
     post("/share/{token}/session") {
         val body = call.receive<JsonObject>()

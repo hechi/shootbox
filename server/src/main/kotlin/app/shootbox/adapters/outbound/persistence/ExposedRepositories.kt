@@ -86,6 +86,15 @@ class ExposedUserRepository(
                 ?.toUser()
         }
 
+    override fun organizationName(id: OrgId): String? =
+        transaction(db) {
+            Organizations
+                .select(Organizations.name)
+                .where { Organizations.id eq id.value }
+                .singleOrNull()
+                ?.get(Organizations.name)
+        }
+
     override fun createOrganization(org: Organization) {
         transaction(db) {
             Organizations.insert {

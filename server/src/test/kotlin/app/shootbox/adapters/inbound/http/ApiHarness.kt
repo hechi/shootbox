@@ -190,7 +190,7 @@ class ApiHarness : AutoCloseable {
                     ids,
                     clock,
                 ),
-            reviews = ReviewService(reviewRepo, assetRepo, shootRepo, audit, ids, clock),
+            reviews = ReviewService(reviewRepo, assetRepo, shootRepo, audit, ids, clock, commentLimiter),
             comments =
                 CommentService(
                     commentRepo,
@@ -238,7 +238,17 @@ class ApiHarness : AutoCloseable {
                     clock,
                 ),
             shares = ShareService(shareRepo, shootRepo, hasher, ids, audit, clock),
-            guests = GuestService(shareRepo, shootRepo, hasher, shareLimiter, ids, audit, clock),
+            guests =
+                GuestService(
+                    shareRepo,
+                    shootRepo,
+                    hasher,
+                    shareLimiter,
+                    ids,
+                    audit,
+                    clock,
+                    studioNameOf = users::organizationName,
+                ),
             storage = storage,
             apiKeys = ApiKeyService(ExposedApiKeyRepository(persistence.db), users, shootRepo, audit, ids, clock),
             version = "test",

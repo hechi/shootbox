@@ -202,6 +202,11 @@ class ExposedAssetRepository(
                         .where { inShoot and (Assets.kind eq "video") }
                         .count()
                         .toInt(),
+                marked =
+                    reviewed(
+                        (cols.stars greater 0) or cols.label.isNotNull() or cols.flag.isNotNull() or
+                            (cols.likes greater 0),
+                    ).count().toInt(),
             )
         }
 

@@ -570,4 +570,65 @@ class ShareApiTest {
             rows[2].first shouldBe "Rey P."
             rows.any { (_, _, data) -> data.contains("secret1") || data.contains(tokenOf(l)) } shouldBe false
         }
+
+    // ---- the client gallery ----
+
+    @Test
+    fun `the link names the studio and a guest can ask who they are`() =
+        apiTest {
+            val w = world()
+            val link = link(w)
+            val token = tokenOf(link)
+            parse(call(get, "/share/$token").bodyAsText()).str("studioName") shouldBe "Rebel Photo"
+            val s = join(link, "Leia O.")
+            val me = call(get, "/share/$token/me", headers = guest(s))
+            conforms("/share/{token}/me", "get", me, "ShareGuest")
+            me.headers["Cache-Control"] shouldBe "no-store"
+            parse(me.bodyAsText()).let {
+                it.str("displayName") shouldBe "Leia O."
+                it.str("shootId") shouldBe w.shoot
+                it.str("shootName") shouldBe "Summer"
+                it.str("studioName") shouldBe "Rebel Photo"
+                it.str("role") shouldBe "client"
+                it.str("permissions", "colorLabels") shouldBe "true"
+            }
+            // no session, a session of another link, or the photographer: not a guest of this link
+            call(get, "/share/$token/me").status.value shouldBe 401
+            val other = join(link(w))
+            call(get, "/share/$token/me", headers = guest(other)).status.value shouldBe 401
+            call(get, "/share/$token/me", cookie = w.t).status.value shouldBe 401
+            call(get, "/share/nope/me", headers = guest(s)).status.value shouldBe 404
+        }
+
+    @Test
+    fun `a client sends their selection and the photographer hears it`() =
+        apiTest {
+            val w = world()
+            val s = join(link(w), "Leia O.")
+            val g = guest(s)
+            call(put, "/assets/${w.ready}/like", """{"liked":true}""", headers = g).status.value shouldBe 200
+            // a guest's counts are their own marks
+            parse(call(get, "/shoots/${w.shoot}/assets", headers = g).bodyAsText())
+                .field("counts")
+                .str("marked") shouldBe "1"
+            val r = call(post, "/shoots/${w.shoot}/selection:send", headers = g)
+            r.status.value shouldBe 200
+            parse(r.bodyAsText()).str("files") shouldBe "1"
+            val feed = parse(call(get, "/shoots/${w.shoot}/activity", cookie = w.t).bodyAsText())
+            val sent = feed.field("items").jsonArray.first { it.str("type") == "selection.sent" }
+            sent.str("actor") shouldBe "Leia O."
+            sent.str("data", "files") shouldBe "1"
+            // only guests send a selection
+            call(post, "/shoots/${w.shoot}/selection:send", cookie = w.t).status.value shouldBe 403
+            call(post, "/shoots/${w.shoot}/selection:send").status.value shouldBe 401
+        }
+
+    @Test
+    fun `sending the selection is rate limited per guest`() =
+        apiTest {
+            val w = world()
+            val g = guest(join(link(w)))
+            repeat(5) { call(post, "/shoots/${w.shoot}/selection:send", headers = g).status.value shouldBe 200 }
+            call(post, "/shoots/${w.shoot}/selection:send", headers = g).status.value shouldBe 429
+        }
 }

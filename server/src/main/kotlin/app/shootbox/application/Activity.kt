@@ -236,6 +236,7 @@ class ActivityService(
                 "revision.approval_withdrawn" to "revision.approval_withdrawn",
                 "share.created" to "share.created",
                 "share.revoked" to "share.revoked",
+                "selection.sent" to "selection.sent",
             )
 
         /** Things that are announced live but are too small for the feed. */

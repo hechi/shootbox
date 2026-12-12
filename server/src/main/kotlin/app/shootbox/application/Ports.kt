@@ -27,6 +27,8 @@ interface UserRepository {
 
     fun createOrganization(org: Organization)
 
+    fun organizationName(id: OrgId): String?
+
     fun create(
         user: User,
         passwordHash: String?,

@@ -2,6 +2,7 @@
 package app.shootbox.application
 
 import app.shootbox.domain.FieldError
+import app.shootbox.domain.OrgId
 import app.shootbox.domain.Policy
 import app.shootbox.domain.ReviewTools
 import app.shootbox.domain.ReviewToolsPatch
@@ -95,6 +96,15 @@ data class SharePublicInfo(
     val shootName: String,
     val mode: ShootMode,
     val passwordRequired: Boolean,
+    /** The name of the photographer's organization, shown as the brand of the gallery. */
+    val studioName: String? = null,
+)
+
+/** Who a guest is on their link, for the pages of the gallery. */
+data class GuestInfo(
+    val principal: GuestPrincipal,
+    val shootName: String,
+    val studioName: String?,
 )
 
 data class GuestSessionResult(
@@ -282,6 +292,7 @@ class GuestService(
     private val audit: AuditLog,
     private val clock: Clock,
     private val sessionLifetime: Duration = Duration.ofDays(SESSION_DAYS),
+    private val studioNameOf: (OrgId) -> String? = { null },
 ) {
     private fun now() = clock.instant().truncatedTo(ChronoUnit.MILLIS)
 
@@ -308,7 +319,20 @@ class GuestService(
     ): SharePublicInfo {
         val link = linkByToken(token, address)
         val shoot = usable(link)
-        return SharePublicInfo(shoot.name, shoot.mode, link.passwordHash != null)
+        return SharePublicInfo(shoot.name, shoot.mode, link.passwordHash != null, studioNameOf(shoot.orgId))
+    }
+
+    /** The guest of this link. A session of another link, or none, is refused as if it were not valid. */
+    fun me(
+        token: String,
+        address: String,
+        actor: Actor,
+    ): GuestInfo {
+        val guest = (actor as? Actor.Guest)?.guest ?: unauthorized("share.session_invalid")
+        val link = linkByToken(token, address)
+        if (link.id != guest.shareId) unauthorized("share.session_invalid")
+        val shoot = usable(link)
+        return GuestInfo(guest, shoot.name, studioNameOf(shoot.orgId))
     }
 
     fun openSession(

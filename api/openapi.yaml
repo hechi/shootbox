@@ -1103,6 +1103,30 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ReviewDelta"
+  /shoots/{shootId}/selection:send:
+    post:
+      tags: [Review]
+      operationId: sendSelection
+      summary: A client says they are done picking
+      description: |
+        Guests only. The photographer gets a `selection.sent` entry in the activity feed and live, with `files`, the number of files the guest has marked (stars, a label, a flag or a like). Marks can still change afterwards, and the selection can be sent again. Rate limited per guest.
+      parameters:
+        - $ref: "#/components/parameters/ShootId"
+      security:
+        - shareSession: []
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: Sent.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [files]
+                properties:
+                  files:
+                    type: integer
   /shoots/{shootId}/reviews:apply:
     post:
       tags: [Integrations]
@@ -1432,6 +1456,25 @@ paths:
           $ref: "#/components/responses/Error"
         "429":
           $ref: "#/components/responses/Error"
+  /share/{token}/me:
+    get:
+      tags: [Shares]
+      operationId: getShareGuest
+      summary: Who the guest of this link is
+      description: For the gallery pages of a link. Needs `X-Share-Session` of a session opened on this link; any other session, or none, gets 401.
+      parameters:
+        - $ref: "#/components/parameters/ShareToken"
+      security:
+        - shareSession: []
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: The guest.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShareGuest"
   /share/{token}/claim:
     post:
       tags: [Shares]
@@ -2285,6 +2328,9 @@ components:
               type: integer
             video:
               type: integer
+            marked:
+              type: integer
+              description: Files with any mark (stars, a label, a flag or a like). For a guest their own marks.
     UploadInit:
       type: object
       required: [filename, size, contentType]
@@ -2761,6 +2807,22 @@ components:
           format: date-time
         revoked:
           type: boolean
+    ShareGuest:
+      type: object
+      required: [displayName, shootId, shootName, role, permissions]
+      properties:
+        displayName:
+          type: string
+        shootId:
+          $ref: "#/components/schemas/Id"
+        shootName:
+          type: string
+        studioName:
+          type: string
+        role:
+          $ref: "#/components/schemas/ShareRole"
+        permissions:
+          $ref: "#/components/schemas/ReviewTools"
     SharePublic:
       type: object
       required: [shootName, mode, passwordRequired, theme]
@@ -2769,6 +2831,7 @@ components:
           type: string
         studioName:
           type: string
+          description: The name of the photographer's organization.
         mode:
           $ref: "#/components/schemas/ShootMode"
         passwordRequired:
@@ -2835,6 +2898,7 @@ components:
             - share.revoked
             - delivery.ready
             - presence.changed
+            - selection.sent
         shootId:
           $ref: "#/components/schemas/Id"
         assetId:
