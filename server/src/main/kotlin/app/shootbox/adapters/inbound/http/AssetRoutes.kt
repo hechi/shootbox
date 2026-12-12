@@ -94,6 +94,7 @@ private fun parseAssetFilter(q: Parameters): AssetFilter {
         sort = sort,
         minStars = q.intParam("minStars", 1..MAX_STARS),
         label = q.enumParam<ColorLabel>("label"),
+        hasLabel = q.boolParam("hasLabel"),
         flag = q.enumParam<Flag>("flag"),
         liked = q.boolParam("liked"),
         hasComments = q.boolParam("hasComments"),

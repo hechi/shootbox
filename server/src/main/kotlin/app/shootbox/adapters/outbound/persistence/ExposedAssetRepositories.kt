@@ -38,6 +38,8 @@ import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.inSubQuery
 import org.jetbrains.exposed.v1.core.intLiteral
+import org.jetbrains.exposed.v1.core.isNotNull
+import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.notInSubQuery
 import org.jetbrains.exposed.v1.core.or
@@ -257,6 +259,11 @@ class ExposedAssetRepository(
         var op: Op<Boolean> = Op.TRUE
         f.minStars?.let { op = op and (cols.stars greaterEq it) }
         f.label?.let { op = op and (cols.label eq it.name.lowercase()) }
+        when (f.hasLabel) {
+            true -> op = op and cols.label.isNotNull()
+            false -> op = op and cols.label.isNull()
+            null -> Unit
+        }
         f.flag?.let { op = op and (cols.flag eq it.name.lowercase()) }
         val likes = Coalesce(cols.likes, intLiteral(0))
         when (f.liked) {

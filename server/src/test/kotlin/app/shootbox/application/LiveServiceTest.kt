@@ -231,4 +231,29 @@ class LiveServiceTest {
         bus.publish(row("comment.created"))
         got.size shouldBe 1
     }
+
+    @Test
+    fun `an open stream counts its reader as a viewer and the team hears who comes and goes`() {
+        val registry =
+            app.shootbox.adapters.outbound.events
+                .InMemoryViewers()
+        val withViewers = LiveService(activity, bus, assets, shoots, viewers = registry, clock = clock)
+        val teamGot = mutableListOf<ActivityRow>()
+        val guestGot = mutableListOf<ActivityRow>()
+        val team = withViewers.open(han, shootId, null) { teamGot += it }
+        // nobody is told about themselves
+        teamGot shouldBe emptyList()
+        val g = withViewers.open(guest(), shootId, null) { guestGot += it }
+        registry.viewers(shootId).map { it.name to it.kind } shouldBe
+            listOf(han.principal.user.displayName to ActorKind.TEAM, "Leia O." to ActorKind.CLIENT)
+        teamGot.last().actor shouldBe "Leia O."
+        g.close()
+        registry.viewers(shootId).map { it.name } shouldBe listOf(han.principal.user.displayName)
+        teamGot.count { it.action == ActivityService.PRESENCE_CHANGED } shouldBe 2
+        // a client is not told who else is there
+        guestGot.none { it.action == ActivityService.PRESENCE_CHANGED } shouldBe true
+        team.close()
+        registry.viewers(shootId) shouldBe emptyList()
+        bus.listenerCount shouldBe 0
+    }
 }

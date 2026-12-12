@@ -558,6 +558,8 @@ class ReviewApiTest {
             names("minStars=3") shouldBe listOf("IMG_1.jpg", "IMG_2.jpg")
             names("minStars=4") shouldBe listOf("IMG_1.jpg")
             names("label=red") shouldBe listOf("IMG_2.jpg")
+            names("hasLabel=true") shouldBe listOf("IMG_2.jpg")
+            names("hasLabel=false") shouldBe listOf("CLIP.mp4", "IMG_1.jpg", "IMG_3.jpg")
             names("flag=yes") shouldBe listOf("IMG_3.jpg")
             names("liked=true") shouldBe listOf("IMG_1.jpg")
             names("liked=false") shouldBe listOf("CLIP.mp4", "IMG_2.jpg", "IMG_3.jpg")

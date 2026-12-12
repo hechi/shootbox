@@ -18,6 +18,7 @@ import app.shootbox.application.ShareService
 import app.shootbox.application.ShootService
 import app.shootbox.application.StorageUsageService
 import app.shootbox.application.UploadService
+import app.shootbox.application.ViewerService
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
@@ -52,6 +53,7 @@ class Dependencies(
     val revisions: RevisionService,
     val activity: ActivityService,
     val live: LiveService,
+    val viewers: ViewerService,
     val storageUsage: StorageUsageService,
     val shares: ShareService,
     val guests: GuestService,
@@ -85,7 +87,7 @@ fun Application.shootboxModule(deps: Dependencies) {
             commentRoutes(authn, deps.comments, deps.annotations)
             revisionRoutes(authn, deps.revisions)
             activityRoutes(authn, deps.activity)
-            eventRoutes(authn, deps.live)
+            eventRoutes(authn, deps.live, deps.viewers)
             orgRoutes(authn, deps.storageUsage)
             shareRoutes(authn, deps.shares, deps.guests, deps.settings)
         }

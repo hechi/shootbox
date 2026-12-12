@@ -82,6 +82,9 @@ class ApiHarness : AutoCloseable {
     val users = ExposedUserRepository(persistence.db)
     private val sessions = ExposedSessionRepository(persistence.db)
     val liveEvents = InMemoryLiveEvents()
+    val viewerRegistry =
+        app.shootbox.adapters.outbound.events
+            .InMemoryViewers()
     private val audit = PublishingAuditLog(ExposedAuditLog(persistence.db), liveEvents)
     val shareLimiter =
         InMemoryRateLimiter(
@@ -211,7 +214,17 @@ class ApiHarness : AutoCloseable {
                     commentLimiter,
                 ),
             activity = ActivityService(activityRepo, clock),
-            live = LiveService(activityRepo, liveEvents, assetRepo, shootRepo, Duration.ofMillis(300)),
+            live =
+                LiveService(
+                    activityRepo,
+                    liveEvents,
+                    assetRepo,
+                    shootRepo,
+                    Duration.ofMillis(300),
+                    viewerRegistry,
+                    clock,
+                ),
+            viewers = app.shootbox.application.ViewerService(viewerRegistry, assetRepo, shootRepo),
             storageUsage = StorageUsageService(ExposedStorageUsageRepository(persistence.db), STORAGE_QUOTA),
             revisions =
                 RevisionService(
@@ -284,6 +297,7 @@ class ApiHarness : AutoCloseable {
             deps.revisions,
             deps.activity,
             deps.live,
+            deps.viewers,
             deps.storageUsage,
             deps.shares,
             deps.guests,

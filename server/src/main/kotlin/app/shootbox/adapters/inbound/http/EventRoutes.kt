@@ -3,12 +3,15 @@ package app.shootbox.adapters.inbound.http
 
 import app.shootbox.application.ActivityItem
 import app.shootbox.application.ActivityRow
+import app.shootbox.application.ActivityService
 import app.shootbox.application.LiveService
+import app.shootbox.application.ViewerService
 import app.shootbox.domain.ShootId
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.server.request.header
 import io.ktor.server.response.header
+import io.ktor.server.response.respond
 import io.ktor.server.response.respondTextWriter
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
@@ -17,8 +20,21 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
 
 private const val QUEUE = 256
+
+@Serializable
+data class ViewerDto(
+    val name: String,
+    val kind: String,
+)
+
+@Serializable
+data class ViewerListDto(
+    val items: List<ViewerDto>,
+)
+
 private const val RETRY_MS = 3000
 private const val MAX_ID = 64
 
@@ -34,8 +50,10 @@ private sealed interface Out {
 internal fun sseFrame(row: ActivityRow): String {
     val event = ActivityItem(row, 1, row.assetId, false).toDto()
     val json = apiJson.encodeToString(EventDto.serializer(), event)
-    return listOf(
-        "id: ${row.id}",
+    // Presence news is not stored, so it has no id to come back to after a reconnect.
+    val id = if (row.action == ActivityService.PRESENCE_CHANGED) null else "id: ${row.id}"
+    return listOfNotNull(
+        id,
         "event: ${event.type}",
         "data: $json",
     ).joinToString(separator = "\n", postfix = "\n\n")
@@ -49,7 +67,15 @@ internal fun sseFrame(row: ActivityRow): String {
 fun Route.eventRoutes(
     authn: Authn,
     live: LiveService,
+    viewers: ViewerService,
 ) {
+    get("/shoots/{shootId}/viewers") {
+        val p = authn.principal(call)
+        val shootId = ShootId(uuidOr404(call.parameters["shootId"], "shoot.not_found"))
+        val list = viewers.list(p, shootId).map { ViewerDto(it.name, it.kind.name.lowercase()) }
+        call.response.header(HttpHeaders.CacheControl, "no-store")
+        call.respond(ViewerListDto(list))
+    }
     get("/shoots/{shootId}/events") {
         val actor = authn.actor(call)
         val shootId = ShootId(uuidOr404(call.parameters["shootId"], "shoot.not_found"))

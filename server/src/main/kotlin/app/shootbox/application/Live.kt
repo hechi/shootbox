@@ -4,7 +4,9 @@ package app.shootbox.application
 import app.shootbox.domain.AssetId
 import app.shootbox.domain.OrgId
 import app.shootbox.domain.ShootId
+import java.time.Clock
 import java.time.Duration
+import java.util.UUID
 
 /** Port: tells everybody who is listening what just happened. One process only. */
 interface LiveEvents {
@@ -56,6 +58,8 @@ class LiveService(
     shoots: ShootRepository,
     /** How often a quiet connection gets a sign of life, so proxies keep it open. */
     val heartbeat: Duration = Duration.ofSeconds(HEARTBEAT_SECONDS),
+    private val viewers: ViewerRegistry? = null,
+    private val clock: Clock = Clock.systemUTC(),
 ) {
     private val gate = AccessGate(assets, shoots)
 
@@ -66,9 +70,14 @@ class LiveService(
         sink: (ActivityRow) -> Unit,
     ): AutoCloseable {
         val access = gate.shoot(actor, shootId)
+        val self = viewerOf(actor, access).id
         val allowed: (ActivityRow) -> Boolean =
             if (access.guest == null) {
-                { ActivityService.typeOf(it.action) != null }
+                // nobody needs to be told that they came in themselves
+                {
+                    ActivityService.typeOf(it.action) != null &&
+                        !(it.action == ActivityService.PRESENCE_CHANGED && it.actorId == self)
+                }
             } else {
                 ActivityService::guestSees
             }
@@ -86,8 +95,43 @@ class LiveService(
         }
         val subscription = live.subscribe(shootId, once)
         replay(access.orgId, shootId, lastEventId, allowed, once)
-        return subscription
+        val registry = viewers ?: return subscription
+        val viewer = viewerOf(actor, access)
+        val entry = registry.enter(shootId, viewer)
+        announce(shootId, viewer)
+        return AutoCloseable {
+            subscription.close()
+            entry.close()
+            announce(shootId, viewer)
+        }
     }
+
+    private fun viewerOf(
+        actor: Actor,
+        access: Access,
+    ) = when (actor) {
+        is Actor.Staff -> Viewer(actor.principal.user.id.value, access.name, ActorKind.TEAM)
+        is Actor.Guest -> Viewer(actor.guest.sessionId, access.name, ActorKind.CLIENT)
+    }
+
+    /** Tells the team that somebody came or went, so open pages ask again who is there. */
+    private fun announce(
+        shootId: ShootId,
+        viewer: Viewer,
+    ) = live.publish(
+        ActivityRow(
+            "presence-${UUID.randomUUID()}",
+            shootId,
+            null,
+            null,
+            viewer.name,
+            viewer.id,
+            viewer.kind,
+            ActivityService.PRESENCE_CHANGED,
+            emptyMap(),
+            clock.instant(),
+        ),
+    )
 
     private fun replay(
         orgId: OrgId,

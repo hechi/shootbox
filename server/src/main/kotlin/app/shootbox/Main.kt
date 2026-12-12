@@ -5,6 +5,7 @@ import app.shootbox.adapters.inbound.http.Dependencies
 import app.shootbox.adapters.inbound.http.HttpSettings
 import app.shootbox.adapters.inbound.http.shootboxModule
 import app.shootbox.adapters.outbound.events.InMemoryLiveEvents
+import app.shootbox.adapters.outbound.events.InMemoryViewers
 import app.shootbox.adapters.outbound.jobs.WorkerLoop
 import app.shootbox.adapters.outbound.media.CliMediaProcessor
 import app.shootbox.adapters.outbound.persistence.DatabaseProbe
@@ -54,6 +55,7 @@ import app.shootbox.application.ShootService
 import app.shootbox.application.StorageUsageService
 import app.shootbox.application.UploadService
 import app.shootbox.application.UserRepository
+import app.shootbox.application.ViewerService
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import org.jetbrains.exposed.v1.jdbc.Database
@@ -172,6 +174,7 @@ private fun assemble(
             processing.enqueue(asset, revision)
             worker.wake()
         })
+    val viewerRegistry = InMemoryViewers()
     val deps =
         Dependencies(
             health = CheckHealth(listOf(StorageDirProbe(config.dataDir), DatabaseProbe(persistence.dataSource))),
@@ -197,7 +200,8 @@ private fun assemble(
                 AnnotationService(r.annotations, r.assets, r.shoots, r.revisions, audit, ids, clock, limiters.comment),
             revisions = RevisionService(r.revisions, r.assets, r.shoots, r.comments, uploads, audit, ids, clock),
             activity = ActivityService(r.activity, clock),
-            live = LiveService(r.activity, live, r.assets, r.shoots),
+            live = LiveService(r.activity, live, r.assets, r.shoots, viewers = viewerRegistry),
+            viewers = ViewerService(viewerRegistry, r.assets, r.shoots),
             storageUsage = StorageUsageService(r.storageUsage, config.storageQuotaBytes),
             shares = ShareService(r.shares, r.shoots, hasher, ids, audit, clock),
             guests = guests,

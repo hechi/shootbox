@@ -1075,6 +1075,8 @@ class RepositoryTest {
             names(AssetFilter(minStars = 4)) shouldContainExactly
                 listOf("IMG_0001.jpg", "IMG_0002.jpg", "IMG_0004.jpg", "IMG_0005.jpg")
             names(AssetFilter(label = app.shootbox.domain.ColorLabel.RED)) shouldContainExactly listOf("IMG_0003.jpg")
+            names(AssetFilter(hasLabel = true)) shouldContainExactly listOf("IMG_0003.jpg")
+            names(AssetFilter(hasLabel = false)).size shouldBe 5
             names(AssetFilter(flag = app.shootbox.domain.Flag.YES)) shouldContainExactly listOf("IMG_0005.jpg")
             names(AssetFilter(liked = true)) shouldContainExactly listOf("IMG_0001.jpg", "IMG_0003.jpg", "IMG_0004.jpg")
             names(AssetFilter(liked = false)) shouldContainExactly listOf("CLIP_1.mp4", "IMG_0002.jpg", "IMG_0005.jpg")

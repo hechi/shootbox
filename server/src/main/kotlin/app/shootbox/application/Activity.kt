@@ -239,8 +239,11 @@ class ActivityService(
             )
 
         /** Things that are announced live but are too small for the feed. */
-        val LIVE_ONLY = mapOf("asset.processed" to "asset.processed")
+        val LIVE_ONLY = mapOf("asset.processed" to "asset.processed", PRESENCE_CHANGED to PRESENCE_CHANGED)
         val TEAM_ACTIONS = TYPES.keys
+
+        /** Somebody opened or closed the shoot. Only sent live, to the team, and never stored. */
+        const val PRESENCE_CHANGED = "presence.changed"
         val GUEST_ACTIONS = setOf("revision.created")
 
         fun typeOf(action: String): String? = TYPES[action] ?: LIVE_ONLY[action]

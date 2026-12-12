@@ -98,6 +98,8 @@ data class AssetFilter(
     val sort: AssetSort = AssetSort.NAME,
     val minStars: Int? = null,
     val label: ColorLabel? = null,
+    /** True: any color label. False: none. */
+    val hasLabel: Boolean? = null,
     val flag: Flag? = null,
     val liked: Boolean? = null,
     val hasComments: Boolean? = null,

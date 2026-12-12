@@ -438,6 +438,11 @@ paths:
           in: query
           schema:
             $ref: "#/components/schemas/ColorLabel"
+        - name: hasLabel
+          in: query
+          description: true for assets with any color label, false for those without.
+          schema:
+            type: boolean
         - name: flag
           in: query
           schema:
@@ -1447,6 +1452,24 @@ paths:
               schema:
                 $ref: "#/components/schemas/User"
 
+  /shoots/{shootId}/viewers:
+    get:
+      tags: [Events]
+      operationId: listViewers
+      summary: Who else has the shoot open right now
+      description: |
+        Team members and clients who have the shoot's live updates (`/shoots/{shootId}/events`) open, each person once, in the order they came in. The caller is left out. When somebody comes or goes, team members with the stream open get a `presence.changed` event (without an `id`, as it is not stored) and can ask again.
+      parameters:
+        - $ref: "#/components/parameters/ShootId"
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: The viewers.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ViewerList"
   /shoots/{shootId}/events:
     get:
       tags: [Events]
@@ -1454,7 +1477,7 @@ paths:
       summary: Live events as Server-Sent Events
       description: |
         The connection stays open and news arrives as it happens. Each message has `id` (the event id), `event` (the event type) and `data` (an `Event` as one line of JSON). A line `: ping` comes every 20 seconds while nothing happens, so proxies keep the connection open. Behind nginx, `X-Accel-Buffering: no` is already set.
-        Team members get all events of the shoot, and `asset.processed` when a file is ready. A client gets the news meant for clients, as in `GET /activity`.
+        Team members get all events of the shoot, `asset.processed` when a file is ready and `presence.changed` when somebody else opens or closes the shoot (see `GET /shoots/{shootId}/viewers`). A client gets the news meant for clients, as in `GET /activity`.
         After a reconnect, send `Last-Event-ID` with the last event id you saw. The events after it, up to 200, come first and then the live ones. A reader that is too slow loses the oldest queued events and can ask for them the same way.
         Access is checked before anything is sent, so a wrong session gets a normal error response.
       parameters:
@@ -2811,6 +2834,7 @@ components:
             - share.created
             - share.revoked
             - delivery.ready
+            - presence.changed
         shootId:
           $ref: "#/components/schemas/Id"
         assetId:
@@ -2836,6 +2860,21 @@ components:
           additionalProperties: true
         at:
           $ref: "#/components/schemas/Timestamp"
+    ViewerList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [name, kind]
+            properties:
+              name:
+                type: string
+              kind:
+                type: string
+                enum: [team, client]
     EventPage:
       type: object
       required: [items]

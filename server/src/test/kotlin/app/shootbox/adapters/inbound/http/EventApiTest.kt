@@ -254,4 +254,47 @@ class EventApiTest {
             repeat(50) { if (harness.liveEvents.listenerCount > 0) kotlinx.coroutines.delay(50) }
             harness.liveEvents.listenerCount shouldBe 0
         }
+
+    @Test
+    fun `the team sees who else has the shoot open`() =
+        apiTest {
+            val w = world()
+            val leia = join(w, "Leia O.")
+            val path = "/shoots/${w.shoot}/viewers"
+
+            suspend fun names() =
+                parse(call(HttpMethod.Get, path, cookie = w.t).bodyAsText()).items().map {
+                    it.str("name") to
+                        it.str("kind")
+                }
+            stream(w.shoot, w.t) { team ->
+                // the caller is not among the viewers
+                names() shouldBe emptyList()
+                stream(w.shoot, headers = leia) {
+                    val f = team.frame()
+                    f["event"] shouldBe "presence.changed"
+                    f["id"] shouldBe null
+                    f.json().let {
+                        OpenApiContract.validate("Event", it.toString()) shouldBe emptyList()
+                        it.str("actor") shouldBe "Leia O."
+                        it.str("actorKind") shouldBe "client"
+                    }
+                    val r = call(HttpMethod.Get, path, cookie = w.t)
+                    conforms("/shoots/{shootId}/viewers", "get", r, "ViewerList")
+                    r.headers[HttpHeaders.CacheControl] shouldBe "no-store"
+                    names() shouldBe listOf("Leia O." to "client")
+                    // another team member sees both
+                    parse(
+                        call(HttpMethod.Get, path, cookie = token("rey")).bodyAsText(),
+                    ).items().map { it.str("name") } shouldBe
+                        listOf("Han Solo", "Leia O.")
+                }
+                team.frame()["event"] shouldBe "presence.changed"
+                names() shouldBe emptyList()
+            }
+            call(HttpMethod.Get, path).status.value shouldBe 401
+            call(HttpMethod.Get, path, headers = leia).status.value shouldBe 401
+            call(HttpMethod.Get, path, cookie = token("leia")).status.value shouldBe 403
+            call(HttpMethod.Get, path, cookie = token("lando")).status.value shouldBe 404
+        }
 }
