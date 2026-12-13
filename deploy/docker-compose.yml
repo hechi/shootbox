@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# ShootBox from the published images: the server (`api`) and the web app (`web`), with SQLite.
+# Put your own reverse proxy in front of `web` (see docker-compose.traefik.yml and docs/deploy.md).
+#
+#   cp .env.example .env     # then edit it
+#   docker compose up -d
+#
+# Other databases:  docker compose -f docker-compose.yml -f docker-compose.postgres.yml up -d
+#                   docker compose -f docker-compose.yml -f docker-compose.mariadb.yml up -d
+name: shootbox
+
+services:
+  api:
+    image: ${SHOOTBOX_IMAGE_PREFIX:?set SHOOTBOX_IMAGE_PREFIX in .env, for example ghcr.io/your-name}/shootbox-server:${SHOOTBOX_VERSION:-latest}
+    restart: unless-stopped
+    stop_grace_period: 30s
+    environment:
+      - SHOOTBOX_PUBLIC_URL=${SHOOTBOX_PUBLIC_URL:-http://localhost:3000}
+      - SHOOTBOX_COOKIE_SECURE=${SHOOTBOX_COOKIE_SECURE:-true}
+      # Only behind a proxy that sets X-Forwarded-For itself. The Traefik file turns it on.
+      - SHOOTBOX_TRUST_PROXY=${SHOOTBOX_TRUST_PROXY:-false}
+      - SHOOTBOX_ORG_NAME=${SHOOTBOX_ORG_NAME:-My Studio}
+      - SHOOTBOX_ADMIN_NAME=${SHOOTBOX_ADMIN_NAME:-Owner}
+      # Passed on when they are set in .env or the shell, and left out of the container when they are not.
+      # (An empty value is not the same as no value: an empty signing key would be used as a key.)
+      - SHOOTBOX_ADMIN_EMAIL
+      - SHOOTBOX_ADMIN_PASSWORD
+      - SHOOTBOX_SIGNING_KEY
+      - SHOOTBOX_STORAGE_QUOTA_GB
+      - SHOOTBOX_SMTP_HOST
+      - SHOOTBOX_SMTP_FROM
+      - SHOOTBOX_SMTP_PORT
+      - SHOOTBOX_SMTP_SECURITY
+      - SHOOTBOX_SMTP_USER
+      - SHOOTBOX_SMTP_PASSWORD
+    volumes:
+      - shootbox-data:/data
+    # The JVM keeps 256 MB of heap; ffmpeg and libvips need room next to it while they work.
+    mem_limit: 512m
+
+  web:
+    image: ${SHOOTBOX_IMAGE_PREFIX:?set SHOOTBOX_IMAGE_PREFIX in .env, for example ghcr.io/your-name}/shootbox-web:${SHOOTBOX_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      SHOOTBOX_API_URL: http://api:8080
+    depends_on:
+      api:
+        condition: service_healthy
+    # Only on this machine. A reverse proxy on the same host can use it; the Traefik file removes it.
+    ports:
+      - "127.0.0.1:${SHOOTBOX_HTTP_PORT:-3000}:3000"
+    mem_limit: 192m
+
+volumes:
+  shootbox-data:

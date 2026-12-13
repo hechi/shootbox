@@ -19,7 +19,16 @@ Status: early development. See `PROJECT.md` for scope and decisions, `AGENTS.md`
 
 Licenses: the root `LICENSE` (AGPL-3.0) covers everything except the directories with their own `LICENSE` (MIT).
 
-## Running the server
+## Running with Docker
+
+```
+cd deploy
+docker compose -f docker-compose.dev.yml up --build     # from this checkout, then open http://localhost:3000
+```
+
+For a server of your own use `deploy/docker-compose.yml` (published images, SQLite) with `docker-compose.traefik.yml` for a Traefik you run yourself, and `docker-compose.postgres.yml` or `docker-compose.mariadb.yml` for another database. Install, upgrade, backup, memory numbers and the proxy settings are in [`docs/deploy.md`](docs/deploy.md).
+
+## Running the server without Docker
 
 ```
 cd server && ./gradlew installDist

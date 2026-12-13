@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# ShootBox with PostgreSQL instead of SQLite. Add it to the base (or the dev) file:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.postgres.yml up -d
+#
+# Set SHOOTBOX_DB_PASSWORD in .env. The files of the photos stay in the data volume of the server;
+# only the database moves. Start with an empty database: there is no move from SQLite.
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: shootbox
+      POSTGRES_USER: shootbox
+      POSTGRES_PASSWORD: ${SHOOTBOX_DB_PASSWORD:?set SHOOTBOX_DB_PASSWORD in .env}
+    # Small settings for a small server.
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=30", "-c", "work_mem=4MB"]
+    volumes:
+      - shootbox-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shootbox -d shootbox"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 192m
+
+  api:
+    environment:
+      SHOOTBOX_DB_URL: jdbc:postgresql://db:5432/shootbox
+      SHOOTBOX_DB_USER: shootbox
+      SHOOTBOX_DB_PASSWORD: ${SHOOTBOX_DB_PASSWORD:?set SHOOTBOX_DB_PASSWORD in .env}
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  shootbox-db:

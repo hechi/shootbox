@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# ShootBox built from this checkout, for development and for trying it out before images are published.
+# Nothing is pulled but base images. It has its own data volume, a ready account, and plain HTTP:
+#
+#   docker compose -f docker-compose.dev.yml up --build
+#
+# Then open http://localhost:3000 and sign in as dev@example.com with the password below.
+# Not for the internet: the password is public and the cookies are not secure.
+#
+# A database other than SQLite: add a second file, for example
+#   docker compose -f docker-compose.dev.yml -f docker-compose.postgres.yml up --build
+name: shootbox-dev
+
+services:
+  api:
+    build:
+      context: ../server
+    image: shootbox-server:dev
+    environment:
+      SHOOTBOX_PUBLIC_URL: http://localhost:${SHOOTBOX_HTTP_PORT:-3000}
+      SHOOTBOX_COOKIE_SECURE: "false"
+      SHOOTBOX_ORG_NAME: Dev Studio
+      SHOOTBOX_ADMIN_NAME: Dev
+      SHOOTBOX_ADMIN_EMAIL: dev@example.com
+      SHOOTBOX_ADMIN_PASSWORD: a long passphrase here
+    volumes:
+      - shootbox-dev-data:/data
+    mem_limit: 512m
+
+  web:
+    build:
+      context: ../web
+    image: shootbox-web:dev
+    environment:
+      SHOOTBOX_API_URL: http://api:8080
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${SHOOTBOX_HTTP_PORT:-3000}:3000"
+    mem_limit: 192m
+
+volumes:
+  shootbox-dev-data:

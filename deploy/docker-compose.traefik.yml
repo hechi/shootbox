@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Puts ShootBox behind a Traefik v3 that you run yourself. Add it to the base file:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d
+#
+# Set in .env: SHOOTBOX_DOMAIN (the host name), and, when yours are called something else,
+# TRAEFIK_NETWORK, TRAEFIK_ENTRYPOINT and TRAEFIK_CERTRESOLVER. The same file works on top of
+# docker-compose.dev.yml if you want to try the proxy with a local build.
+services:
+  api:
+    environment:
+      SHOOTBOX_PUBLIC_URL: https://${SHOOTBOX_DOMAIN:?set SHOOTBOX_DOMAIN in .env}
+      SHOOTBOX_COOKIE_SECURE: "true"
+      # Traefik sets X-Forwarded-For. Keep forwardedHeaders.insecure off on its entry point,
+      # so that a visitor cannot send an address of their own.
+      SHOOTBOX_TRUST_PROXY: "true"
+
+  web:
+    # The proxy reaches the web app over the shared network, not over a port of the host.
+    ports: !reset []
+    networks:
+      - default
+      - traefik
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=${TRAEFIK_NETWORK:-traefik}
+      - traefik.http.routers.shootbox.rule=Host(`${SHOOTBOX_DOMAIN}`)
+      - traefik.http.routers.shootbox.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
+      - traefik.http.routers.shootbox.tls=true
+      - traefik.http.routers.shootbox.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}
+      - traefik.http.services.shootbox.loadbalancer.server.port=3000
+
+networks:
+  traefik:
+    external: true
+    name: ${TRAEFIK_NETWORK:-traefik}

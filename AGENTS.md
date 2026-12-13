@@ -79,7 +79,8 @@ cli:    cd cli && go vet ./... && go test -race ./...   # Go 1.22+, standard lib
 web:    cd web && pnpm install && pnpm lint && pnpm typecheck && pnpm format:check && pnpm test && pnpm build
         cd web && pnpm e2e                       # Playwright against a real server, build both first
         node web/scripts/shot.mjs URL OUT.png    # screenshot at 1440x900 for compare_design
-stack:  docker compose -f deploy/docker-compose.yml up   # not scaffolded yet
+stack:  docker compose -f deploy/docker-compose.dev.yml up --build   # builds both images from the checkout, see docs/deploy.md
+        deploy/smoke.sh http://localhost:3000                     # sign-in, upload, renditions, ZIP, restart
 ```
 
 Server env (see `README.md` for the full list): `SHOOTBOX_PORT`, `SHOOTBOX_DATA_DIR`, `SHOOTBOX_DB_URL`, `SHOOTBOX_ADMIN_EMAIL`, `SHOOTBOX_ADMIN_PASSWORD`.
