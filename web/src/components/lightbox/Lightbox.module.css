@@ -1262,12 +1262,13 @@ button.option:hover {
 .pills {
   display: flex;
   gap: 8px;
-  margin-left: 6px;
+  margin-left: 4px;
 }
 
 .pill {
+  min-width: 44px;
   height: 24px;
-  padding: 0 14px;
+  padding: 0;
   border: 0;
   border-radius: 12px;
   background: var(--surface-active);
@@ -1284,8 +1285,9 @@ button.option:hover {
   font-weight: 600;
 }
 
-.chip {
+.versionChip {
   flex: none;
+  margin-left: 4px;
   height: 24px;
   white-space: nowrap;
   padding: 0 12px;
@@ -1294,17 +1296,17 @@ button.option:hover {
   line-height: 24px;
 }
 
-.chipWaiting {
+.versionChipWaiting {
   background: #3a3418;
   color: #f2b600;
 }
 
-.chipApproved {
+.versionChipApproved {
   background: #1f3d26;
   color: #6fd183;
 }
 
-.chipOld {
+.versionChipOld {
   background: var(--surface-active);
   color: var(--text-4);
 }

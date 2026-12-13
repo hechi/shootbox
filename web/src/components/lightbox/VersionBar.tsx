@@ -49,12 +49,15 @@ export function VersionBar({
   };
 
   const status = approved
-    ? { text: t("client.versionApproved"), tone: styles.chipApproved }
+    ? { text: t("client.versionApproved"), tone: styles.versionChipApproved }
     : !isLatest
-      ? { text: t("client.versionReplaced", { number: latest.number }), tone: styles.chipOld }
+      ? {
+          text: t("client.versionReplaced", { number: latest.number }),
+          tone: styles.versionChipOld,
+        }
       : current.status === "changes-requested"
-        ? { text: t("client.versionChanges"), tone: styles.chipWaiting }
-        : { text: t("client.versionAwaiting"), tone: styles.chipWaiting };
+        ? { text: t("client.versionChanges"), tone: styles.versionChipWaiting }
+        : { text: t("client.versionAwaiting"), tone: styles.versionChipWaiting };
 
   return (
     <div className={styles.versionBar} role="group" aria-label={t("client.versions")}>
@@ -77,7 +80,7 @@ export function VersionBar({
           ))}
         </span>
       ) : null}
-      <span className={`${styles.chip} ${status.tone}`} role="status">
+      <span className={`${styles.versionChip} ${status.tone}`} role="status">
         {status.text}
       </span>
       {failed ? <span className={styles.versionError}>{t("client.approveFailed")}</span> : null}
