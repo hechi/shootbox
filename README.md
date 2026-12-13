@@ -51,7 +51,7 @@ The server and the web app are licensed under [AGPL-3.0-only](LICENSE). The comm
 
 ## Documentation
 
-- [Install and run with Docker Compose](docs/deploy.md)
+- [Documentation index](docs/README.md): [using ShootBox](docs/usage.md), [install and run](docs/deploy.md), [configuration](docs/configuration.md), [API](docs/api.md), [architecture](docs/architecture.md), [development](docs/development.md)
 - [API reference](api/openapi.yaml) (OpenAPI)
 - [Command line client](cli/README.md) and [web app development](web/README.md)
 - [Project decisions](PROJECT.md)
