@@ -26,6 +26,7 @@ import app.shootbox.application.StorageUsageService
 import app.shootbox.application.TeamInvitationService
 import app.shootbox.application.TeamService
 import app.shootbox.application.UploadService
+import app.shootbox.application.UserAppearanceService
 import app.shootbox.application.ViewerService
 import app.shootbox.domain.OrgId
 import io.ktor.http.HttpStatusCode
@@ -74,6 +75,7 @@ class Dependencies(
     val team: TeamService,
     val teamInvitations: TeamInvitationService,
     val branding: BrandingService,
+    val appearance: UserAppearanceService,
     val storage: ObjectStorage,
     val version: String,
     val settings: HttpSettings = HttpSettings(),
@@ -111,6 +113,7 @@ fun Application.shootboxModule(deps: Dependencies) {
             eventRoutes(authn, deps.live, deps.viewers)
             orgRoutes(authn, deps.storageUsage)
             brandingRoutes(authn, deps.branding, deps.organizationName)
+            userAppearanceRoutes(authn, deps.appearance)
             shareRoutes(authn, deps.shares, deps.guests, deps.guestAccounts, deps.settings)
             memberRoutes(authn, deps.members, deps.invitations, deps.settings)
             teamRoutes(authn, deps.team, deps.teamInvitations, deps.settings)

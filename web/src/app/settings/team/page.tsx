@@ -20,6 +20,7 @@ export default async function TeamPage() {
       unread={shell.unread}
       inbox={shell.inbox}
       storage={shell.storage}
+      user={shell.user}
     >
       <Team initial={list.items} />
     </AppShell>

@@ -34,6 +34,7 @@ export default async function ShootsPage({ searchParams }: { searchParams: Searc
       unread={shell.unread}
       inbox={shell.inbox}
       storage={shell.storage}
+      user={shell.user}
     >
       <Dashboard
         t={shell.t}

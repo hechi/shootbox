@@ -24,6 +24,7 @@ export default async function InboxPage({ searchParams }: Props) {
       unread={shell.unread}
       inbox={inbox.counts.all}
       storage={shell.storage}
+      user={shell.user}
     >
       <Inbox inbox={inbox} filter={filter} />
     </AppShell>

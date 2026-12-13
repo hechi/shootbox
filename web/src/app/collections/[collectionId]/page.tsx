@@ -39,6 +39,7 @@ export default async function CollectionPage({
       unread={shell.unread}
       inbox={shell.inbox}
       storage={shell.storage}
+      user={shell.user}
     >
       <CollectionView collection={collection} photos={page.items} nextCursor={page.nextCursor} />
     </AppShell>

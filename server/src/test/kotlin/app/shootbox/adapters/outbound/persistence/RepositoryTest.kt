@@ -25,6 +25,7 @@ import app.shootbox.domain.ShootMode
 import app.shootbox.domain.ShootStatus
 import app.shootbox.domain.Theme
 import app.shootbox.domain.User
+import app.shootbox.domain.UserAppearance
 import app.shootbox.domain.UserId
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContainExactly
@@ -62,6 +63,7 @@ class RepositoryTest {
         val activity = ExposedActivityRepository(p.db)
         val storageUsage = ExposedStorageUsageRepository(p.db)
         val branding = ExposedBrandingRepository(p.db)
+        val userAppearance = ExposedUserAppearanceRepository(p.db)
         val members = ExposedMemberRepository(p.db)
         val invitations = ExposedInvitationRepository(p.db)
         val teamInvitations = ExposedTeamInvitationRepository(p.db)
@@ -2098,6 +2100,29 @@ class RepositoryTest {
             branding.find(org2) shouldBe first
             branding.find(org1) shouldBe second
             transaction(p.db) { OrgBranding.selectAll().count() } shouldBe 2L
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `a user's look is saved once, replaced as a whole and read back`(kind: DbKind) =
+        withDb(kind) {
+            users.create(user(), "h")
+            users.create(user("00000000-0000-4000-8000-0000000000a2", "rey@rebels.example"), "h")
+            val a = UserId("00000000-0000-4000-8000-0000000000a1")
+            val b = UserId("00000000-0000-4000-8000-0000000000a2")
+            userAppearance.find(a) shouldBe null
+            val first = UserAppearance(Theme.LIGHT_GRAY, "#ABCDEF")
+            userAppearance.save(a, first, t0)
+            userAppearance.find(a) shouldBe first
+            // saving again replaces the row, and may clear the accent
+            val second = UserAppearance(Theme.MARITIME)
+            userAppearance.save(a, second, t0.plusSeconds(5))
+            userAppearance.find(a) shouldBe second
+            userAppearance.find(b) shouldBe null
+            userAppearance.save(b, first, t0)
+            userAppearance.find(b) shouldBe first
+            userAppearance.find(a) shouldBe second
+            transaction(p.db) { UserAppearances.selectAll().count() } shouldBe 2L
         }
 
     // ---- people on a shoot ----

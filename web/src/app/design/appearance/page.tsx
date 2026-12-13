@@ -10,7 +10,13 @@ export default async function DesignAppearance() {
   if (process.env.SHOOTBOX_DESIGN_FIXTURES !== "1") notFound();
   const t = await getT();
   return (
-    <AppShell t={t} active="settings" unread={7} inbox={5}>
+    <AppShell
+      t={t}
+      active="settings"
+      unread={7}
+      inbox={5}
+      storage={{ usedBytes: 246_000_000_000, quotaBytes: 500_000_000_000 }}
+    >
       <Appearance branding={appearanceFixture} />
     </AppShell>
   );

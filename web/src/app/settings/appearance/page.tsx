@@ -17,6 +17,7 @@ export default async function AppearancePage() {
       unread={shell.unread}
       inbox={shell.inbox}
       storage={shell.storage}
+      user={shell.user}
     >
       <Appearance branding={branding} />
     </AppShell>

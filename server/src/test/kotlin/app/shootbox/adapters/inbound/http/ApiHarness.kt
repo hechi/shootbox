@@ -375,6 +375,14 @@ class ApiHarness : AutoCloseable {
                     studioNameOf = users::organizationName,
                 ),
             branding = brandingService,
+            appearance =
+                app.shootbox.application.UserAppearanceService(
+                    app.shootbox.adapters.outbound.persistence
+                        .ExposedUserAppearanceRepository(persistence.db),
+                    audit,
+                    ids,
+                    clock,
+                ),
             organizationName = users::organizationName,
             storage = storage,
             apiKeys = ApiKeyService(ExposedApiKeyRepository(persistence.db), users, shootRepo, audit, ids, clock),
@@ -446,6 +454,7 @@ class ApiHarness : AutoCloseable {
             deps.team,
             deps.teamInvitations,
             deps.branding,
+            deps.appearance,
             deps.storage,
             "test",
             deps.settings,

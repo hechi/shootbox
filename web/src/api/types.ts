@@ -37,6 +37,7 @@ export type InviteResult = Schemas["InviteResult"];
 export type InvitationInfo = Schemas["InvitationInfo"];
 export type InvitationAccepted = Schemas["InvitationAccepted"];
 export type User = Schemas["User"];
+export type UserAppearance = Schemas["UserAppearance"];
 export type TeamMember = Schemas["TeamMember"];
 export type TeamInviteResult = Schemas["TeamInviteResult"];
 export type TeamInvitationInfo = Schemas["TeamInvitationInfo"];

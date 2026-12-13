@@ -33,6 +33,7 @@ import app.shootbox.adapters.outbound.persistence.ExposedShootRepository
 import app.shootbox.adapters.outbound.persistence.ExposedStorageUsageRepository
 import app.shootbox.adapters.outbound.persistence.ExposedTeamInvitationRepository
 import app.shootbox.adapters.outbound.persistence.ExposedUploadRepository
+import app.shootbox.adapters.outbound.persistence.ExposedUserAppearanceRepository
 import app.shootbox.adapters.outbound.persistence.ExposedUserRepository
 import app.shootbox.adapters.outbound.persistence.Persistence
 import app.shootbox.adapters.outbound.security.Argon2idHasher
@@ -73,6 +74,7 @@ import app.shootbox.application.StorageUsageService
 import app.shootbox.application.TeamInvitationService
 import app.shootbox.application.TeamService
 import app.shootbox.application.UploadService
+import app.shootbox.application.UserAppearanceService
 import app.shootbox.application.UserRepository
 import app.shootbox.application.ViewerService
 import io.ktor.server.engine.embeddedServer
@@ -157,6 +159,7 @@ private class Repos(
     val storageUsage = ExposedStorageUsageRepository(db)
     val apiKeys = ExposedApiKeyRepository(db)
     val branding = ExposedBrandingRepository(db)
+    val userAppearance = ExposedUserAppearanceRepository(db)
     val members = ExposedMemberRepository(db)
     val invitations = ExposedInvitationRepository(db)
     val teamInvitations = ExposedTeamInvitationRepository(db)
@@ -173,6 +176,7 @@ private class People(
     val team: TeamService,
     val teamInvitations: TeamInvitationService,
     val branding: BrandingService,
+    val appearance: UserAppearanceService,
 )
 
 private fun people(
@@ -184,6 +188,7 @@ private fun people(
 ): People {
     val (clock, ids, hasher, users) = shared
     val branding = BrandingService(r.branding, audit, ids, clock)
+    val appearance = UserAppearanceService(r.userAppearance, audit, ids, clock)
     val guests =
         GuestService(
             r.shares,
@@ -250,6 +255,7 @@ private fun people(
             studioNameOf = users::organizationName,
         ),
         branding,
+        appearance,
     )
 }
 
@@ -320,6 +326,7 @@ private fun assemble(
             team = people.team,
             teamInvitations = people.teamInvitations,
             branding = people.branding,
+            appearance = people.appearance,
             organizationName = users::organizationName,
             storage = storage,
             apiKeys = ApiKeyService(r.apiKeys, users, r.shoots, audit, ids, clock),

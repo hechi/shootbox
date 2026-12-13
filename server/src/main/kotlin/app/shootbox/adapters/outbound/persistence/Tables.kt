@@ -313,6 +313,14 @@ object OrgBranding : Table("org_branding") {
     override val primaryKey = PrimaryKey(orgId)
 }
 
+object UserAppearances : Table("user_appearance") {
+    val userId = varchar("user_id", 36)
+    val theme = varchar("theme", 20)
+    val accentColor = varchar("accent_color", 7).nullable()
+    val updatedAt = long("updated_at")
+    override val primaryKey = PrimaryKey(userId)
+}
+
 object ShootMembers : Table("shoot_members") {
     val shootId = varchar("shoot_id", 36)
     val userId = varchar("user_id", 36)

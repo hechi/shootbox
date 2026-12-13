@@ -1489,6 +1489,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/appearance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How ShootBox looks for the signed-in user
+         * @description The look of the pages the user sees when signed in, set on their profile. It is the user's own: it does not change
+         *     what clients see on share links (that is `/org/branding`). Browser sessions only: an API key gets 403
+         *     `auth.session_required`. A user who has saved nothing gets the default look, dark with the theme's own accent.
+         */
+        get: operations["getMyAppearance"];
+        /**
+         * Change how ShootBox looks for the signed-in user
+         * @description The fields that are sent are changed, the others stay as they are. `accentColor` set to `null` goes back to the
+         *     theme's own accent. Any user with a browser session may change their own look; an API key gets 403
+         *     `auth.session_required`. The change is written to the audit log (`profile.appearance_changed`).
+         */
+        put: operations["setMyAppearance"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/export": {
         parameters: {
             query?: never;
@@ -2251,6 +2279,11 @@ export interface components {
             softProof?: boolean;
             /** @description Kept for later. Clients have no theme switch yet. */
             clientsMayChangeTheme?: boolean;
+        };
+        UserAppearance: {
+            theme: components["schemas"]["Theme"];
+            /** @description The accent of the user's pages. Absent or null means the theme's own accent. */
+            accentColor?: string | null;
         };
         /** @description The look of a gallery for the people on a link. A link with "Your branding" off gets the default look. */
         LinkBranding: {
@@ -4731,6 +4764,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Branding"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    getMyAppearance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The look. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserAppearance"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    setMyAppearance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserAppearance"];
+            };
+        };
+        responses: {
+            /** @description Saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserAppearance"];
                 };
             };
             "4XX": components["responses"]["Error"];

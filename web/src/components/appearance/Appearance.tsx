@@ -59,16 +59,7 @@ export function Appearance({ branding }: { branding: Branding }) {
       </header>
 
       <h2 className={styles.label}>{t("appearance.theme")}</h2>
-      <div className={styles.themes} role="radiogroup" aria-label={t("appearance.theme")}>
-        {themes.map((theme) => (
-          <ThemeCard
-            key={theme}
-            theme={theme}
-            on={draft.theme === theme}
-            onPick={() => set({ theme })}
-          />
-        ))}
-      </div>
+      <ThemePicker value={draft.theme} onPick={(theme) => set({ theme })} />
 
       <div className={styles.columns}>
         <div className={styles.column}>
@@ -159,6 +150,18 @@ export function Appearance({ branding }: { branding: Branding }) {
         </p>
       </div>
     </form>
+  );
+}
+
+/** The four looks to choose from, as cards. Used for the galleries (screen 16) and for a user's own pages (27). */
+export function ThemePicker({ value, onPick }: { value: Theme; onPick: (theme: Theme) => void }) {
+  const t = useT();
+  return (
+    <div className={styles.themes} role="radiogroup" aria-label={t("appearance.theme")}>
+      {themes.map((theme) => (
+        <ThemeCard key={theme} theme={theme} on={value === theme} onPick={() => onPick(theme)} />
+      ))}
+    </div>
   );
 }
 

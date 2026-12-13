@@ -21,6 +21,7 @@ export default async function ArchivePage() {
       unread={shell.unread}
       inbox={shell.inbox}
       storage={shell.storage}
+      user={shell.user}
     >
       <Archive page={page} role={me.role} />
     </AppShell>

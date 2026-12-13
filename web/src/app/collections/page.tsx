@@ -25,6 +25,7 @@ export default async function CollectionsPage() {
       unread={shell.unread}
       inbox={shell.inbox}
       storage={shell.storage}
+      user={shell.user}
     >
       <Collections items={items} unavailable={unavailable} />
     </AppShell>

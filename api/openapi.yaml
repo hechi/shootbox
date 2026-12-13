@@ -2472,6 +2472,48 @@ paths:
               schema:
                 $ref: "#/components/schemas/Branding"
 
+  /me/appearance:
+    get:
+      tags: [Settings]
+      operationId: getMyAppearance
+      summary: How ShootBox looks for the signed-in user
+      description: |
+        The look of the pages the user sees when signed in, set on their profile. It is the user's own: it does not change
+        what clients see on share links (that is `/org/branding`). Browser sessions only: an API key gets 403
+        `auth.session_required`. A user who has saved nothing gets the default look, dark with the theme's own accent.
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: The look.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserAppearance"
+    put:
+      tags: [Settings]
+      operationId: setMyAppearance
+      summary: Change how ShootBox looks for the signed-in user
+      description: |
+        The fields that are sent are changed, the others stay as they are. `accentColor` set to `null` goes back to the
+        theme's own accent. Any user with a browser session may change their own look; an API key gets 403
+        `auth.session_required`. The change is written to the audit log (`profile.appearance_changed`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserAppearance"
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: Saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserAppearance"
+
   /me/export:
     post:
       tags: [Privacy]
@@ -3971,6 +4013,18 @@ components:
         clientsMayChangeTheme:
           type: boolean
           description: Kept for later. Clients have no theme switch yet.
+    UserAppearance:
+      type: object
+      required: [theme]
+      properties:
+        theme:
+          $ref: "#/components/schemas/Theme"
+        accentColor:
+          oneOf:
+            - type: string
+              pattern: "^#[0-9a-fA-F]{6}$"
+            - type: "null"
+          description: The accent of the user's pages. Absent or null means the theme's own accent.
     LinkBranding:
       type: object
       description: The look of a gallery for the people on a link. A link with "Your branding" off gets the default look.

@@ -23,6 +23,7 @@ export default async function IntegrationsPage() {
       unread={shell.unread}
       inbox={shell.inbox}
       storage={shell.storage}
+      user={shell.user}
     >
       <Integrations keys={keys.items} origin={originOf(h)} />
     </AppShell>

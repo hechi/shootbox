@@ -27,6 +27,7 @@ export default async function ActivityPage({ searchParams }: Props) {
       unread={shell.unread}
       inbox={shell.inbox}
       storage={shell.storage}
+      user={shell.user}
     >
       <ActivityFeed page={page} filter={filter} modes={modes} />
     </AppShell>

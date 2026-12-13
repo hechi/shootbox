@@ -14,6 +14,7 @@ export const en = {
   "nav.archive": "Archive",
   "nav.team": "Team",
   "nav.settings": "Settings",
+  "nav.profile": "Your profile",
   "nav.unavailable": "Not available yet",
   "nav.unread": "{count} unread",
   "nav.open": "{count} open",
@@ -263,6 +264,20 @@ export const en = {
     "Keys: left and right go through the files, Escape closes, 1 to 5 rate, 0 clears, H hearts, R Y G B P set a label",
   "settings.integrations": "Integrations",
   "settings.appearance": "Appearance",
+  "profile.title": "Profile",
+  "profile.subtitle":
+    "Your account, and how ShootBox looks for you. Galleries you share keep their own look.",
+  "profile.you": "You",
+  "profile.appearance": "Appearance for you",
+  "profile.accent": "Accent color",
+  "profile.accentTheme": "{color}, the accent of the {theme} theme.",
+  "profile.accentOwn": "{color}, your own accent.",
+  "profile.accentReset": "Use the theme's accent",
+  "profile.note":
+    "Only you see this. Galleries you share with clients keep the look from Settings, Appearance.",
+  "profile.save": "Save changes",
+  "profile.saved": "Saved.",
+  "profile.failed": "The changes were not saved. Try again.",
   "appearance.title": "Appearance",
   "appearance.subtitle":
     "Pick a theme for the gallery. The light-gray proofing theme is meant for judging color.",

@@ -5,10 +5,10 @@ import Link from "next/link";
 import styles from "./Sidebar.module.css";
 
 export type NavKey =
-  "shoots" | "inbox" | "collections" | "activity" | "archive" | "team" | "settings";
+  "shoots" | "inbox" | "collections" | "activity" | "archive" | "team" | "settings" | "profile";
 
 /** Where each entry leads. An entry without an address is not built yet. */
-const items: { key: NavKey; label: MessageKey; href?: string }[] = [
+const items: { key: Exclude<NavKey, "profile">; label: MessageKey; href?: string }[] = [
   { key: "shoots", label: "nav.shoots", href: "/" },
   { key: "inbox", label: "nav.inbox", href: "/inbox" },
   { key: "collections", label: "nav.collections", href: "/collections" },
@@ -18,6 +18,9 @@ const items: { key: NavKey; label: MessageKey; href?: string }[] = [
   { key: "settings", label: "nav.settings", href: "/settings/integrations" },
 ];
 
+/** The person signed in, for the tile above the storage meter that leads to the profile. */
+export type SidebarUser = { name: string; role: string };
+
 export type StorageMeter = { usedBytes: number; quotaBytes?: number | null };
 
 export function Sidebar({
@@ -26,6 +29,7 @@ export function Sidebar({
   unread = 0,
   inbox = 0,
   storage,
+  user,
 }: {
   t: Translate;
   active: NavKey;
@@ -33,6 +37,7 @@ export function Sidebar({
   /** Comments and selections waiting for an answer. */
   inbox?: number;
   storage?: StorageMeter;
+  user?: SidebarUser;
 }) {
   return (
     <aside className={styles.sidebar}>
@@ -81,8 +86,36 @@ export function Sidebar({
           })}
         </ul>
       </nav>
-      {storage ? <Storage t={t} storage={storage} /> : null}
+      <div className={styles.foot}>
+        {user ? <ProfileTile t={t} user={user} current={active === "profile"} /> : null}
+        {storage ? <Storage t={t} storage={storage} /> : null}
+      </div>
     </aside>
+  );
+}
+
+function ProfileTile({ t, user, current }: { t: Translate; user: SidebarUser; current: boolean }) {
+  const initials = user.name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join("");
+  return (
+    <Link
+      href="/profile"
+      className={`${styles.tile} ${current ? styles.active : ""}`}
+      aria-current={current ? "page" : undefined}
+      aria-label={t("nav.profile")}
+    >
+      <span className={styles.avatar} aria-hidden="true">
+        {initials}
+      </span>
+      <span className={styles.who}>
+        <span className={styles.whoName}>{user.name}</span>
+        <span className={styles.whoRole}>{t(`role.${user.role}` as MessageKey)}</span>
+      </span>
+    </Link>
   );
 }
 

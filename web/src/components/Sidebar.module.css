@@ -89,6 +89,63 @@ a.item:hover {
   line-height: 15px;
 }
 
+.foot {
+  margin-top: auto;
+}
+
+.tile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 64px;
+  margin: 0 16px 22px;
+  padding: 0 12px;
+  border-radius: var(--radius);
+  color: var(--text-3);
+}
+
+.tile:hover,
+.tile:focus-visible {
+  background: var(--surface-active);
+}
+
+.avatar {
+  display: grid;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--activity-card);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.who {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.whoName {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.whoRole {
+  color: var(--text-4);
+  font-size: 12px;
+  line-height: 15px;
+}
+
 .storage {
   margin-top: auto;
   padding: 0 28px;
