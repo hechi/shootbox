@@ -434,6 +434,27 @@
   cursor: pointer;
 }
 
+.previewLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 44px;
+  padding: 0 28px;
+  border: 1.5px solid var(--text);
+  border-radius: 22px;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.previewNote {
+  margin: 0;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
 .save:disabled {
   opacity: 0.6;
   cursor: default;

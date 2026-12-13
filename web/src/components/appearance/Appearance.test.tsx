@@ -134,4 +134,19 @@ describe("Appearance", () => {
       "Photo Studio",
     ]);
   });
+
+  it("links to a preview in a new tab that follows the choices on the page, saved or not", () => {
+    show();
+    const link = screen.getByRole("link", { name: /Preview as client/ });
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener");
+    const params = (l: HTMLElement) => new URL(l.getAttribute("href")!, "http://x").searchParams;
+    expect(params(link).get("theme")).toBe("dark");
+    expect(params(link).get("studio")).toBe("Han Solo");
+
+    fireEvent.click(screen.getByRole("radio", { name: "Maritime" }));
+    const after = params(screen.getByRole("link", { name: /Preview as client/ }));
+    expect(after.get("theme")).toBe("maritime");
+    expect(after.get("accent")).toBe("#4DB8FF");
+  });
 });

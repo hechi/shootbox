@@ -301,6 +301,14 @@ export const en = {
   "appearance.studioName": "Studio name",
   "appearance.accent": "Accent color",
   "appearance.accentHint": "{color}. Shown to clients on share links.",
+  "appearance.preview": "Preview as client",
+  "appearance.previewNote":
+    "Opens a sample gallery in a new tab with the choices above, saved or not.",
+  "preview.label": "Preview",
+  "preview.title": "Preview",
+  "preview.detail":
+    "This is how clients see a gallery with {theme} and {accent}. Sample photos. Nothing is saved or sent.",
+  "preview.close": "Close preview",
   "appearance.save": "Save changes",
   "appearance.saved": "Saved.",
   "appearance.forbidden": "Only owners and admins can change this.",

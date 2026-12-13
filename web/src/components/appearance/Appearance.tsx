@@ -5,6 +5,7 @@ import type { Branding, Theme } from "@/api/types";
 import { useT } from "@/i18n/provider";
 import { accentOf, changes, chosenAccent, draftOf, type Draft } from "@/lib/appearance";
 import { logoLines, themes } from "@/lib/brand";
+import { previewHref } from "@/lib/preview";
 import { useState, type FormEvent } from "react";
 import { SettingsLinks } from "../settings/SettingsLinks";
 import styles from "./Appearance.module.css";
@@ -139,6 +140,16 @@ export function Appearance({ branding }: { branding: Branding }) {
         <button type="submit" className={styles.save} disabled={state === "saving"}>
           {t("appearance.save")}
         </button>
+        <a
+          className={styles.previewLink}
+          href={previewHref({ theme: draft.theme, accent, studioName: draft.studioName })}
+          target="_blank"
+          rel="noopener"
+        >
+          {t("appearance.preview")}
+          <span aria-hidden="true">{" \u2197"}</span>
+        </a>
+        <p className={styles.previewNote}>{t("appearance.previewNote")}</p>
         <p className={styles.status} role="status">
           {state === "saved"
             ? t("appearance.saved")
