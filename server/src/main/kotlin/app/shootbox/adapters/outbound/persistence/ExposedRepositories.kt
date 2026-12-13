@@ -99,12 +99,17 @@ class ExposedUserRepository(
             }
         }
 
-    override fun listTeam(orgId: OrgId): List<User> =
+    override fun listTeam(
+        orgId: OrgId,
+        includeDisabled: Boolean,
+    ): List<User> =
         transaction(db) {
             Users
                 .selectAll()
-                .where { (Users.orgId eq orgId.value) and (Users.role neq "client") and (Users.scoped eq false) }
-                .orderBy(Users.createdAt to SortOrder.ASC, Users.id to SortOrder.ASC)
+                .where {
+                    (Users.orgId eq orgId.value) and (Users.role neq "client") and (Users.scoped eq false) and
+                        (if (includeDisabled) Op.TRUE else (Users.disabled eq false))
+                }.orderBy(Users.createdAt to SortOrder.ASC, Users.id to SortOrder.ASC)
                 .map { it.toUser() }
         }
 
@@ -153,6 +158,7 @@ class ExposedUserRepository(
                 it[role] = user.role.name.lowercase()
                 it[scoped] = user.scoped
                 it[displayName] = user.displayName
+                it[disabled] = user.disabled
             }
         }
     }

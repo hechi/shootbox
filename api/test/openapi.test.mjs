@@ -66,7 +66,7 @@ test("the MVP surface from PROJECT.md is present", () => {
 
 test("public endpoints are limited to health, metrics, login, share entry, invitation pages and signed media links", () => {
   const open = operations.filter((o) => Array.isArray(o.op.security) && o.op.security.length === 0);
-  const allowed = /^\/(health|metrics|auth\/login|share\/\{token\}|invitations\/\{token\}|media\/)/;
+  const allowed = /^\/(health|metrics|auth\/login|share\/\{token\}|invitations\/\{token\}|team-invitations\/\{token\}|media\/)/;
   for (const { path, method } of open) assert.match(path, allowed, `${method} ${path} is public`);
 });
 

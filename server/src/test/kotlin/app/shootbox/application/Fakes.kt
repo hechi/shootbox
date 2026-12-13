@@ -67,8 +67,12 @@ class FakeUsers : UserRepository {
 
     override fun findByIds(ids: Collection<UserId>) = ids.mapNotNull { id -> users[id]?.user }.associateBy { it.id }
 
-    override fun listTeam(orgId: OrgId) =
-        users.values.map { it.user }.filter { it.orgId == orgId && it.role != Role.CLIENT && !it.scoped }
+    override fun listTeam(
+        orgId: OrgId,
+        includeDisabled: Boolean,
+    ) = users.values
+        .map { it.user }
+        .filter { it.orgId == orgId && it.role != Role.CLIENT && !it.scoped && (includeDisabled || !it.disabled) }
 }
 
 class FakeSessions : SessionRepository {

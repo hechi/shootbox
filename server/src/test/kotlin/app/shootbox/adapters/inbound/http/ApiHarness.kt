@@ -166,6 +166,9 @@ class ApiHarness : AutoCloseable {
     val invitationRepo =
         app.shootbox.adapters.outbound.persistence
             .ExposedInvitationRepository(persistence.db)
+    val teamInvitationRepo =
+        app.shootbox.adapters.outbound.persistence
+            .ExposedTeamInvitationRepository(persistence.db)
 
     /** Mail that is kept instead of sent. Set [RecordingMail.configured] to false to play a server without mail. */
     val mail = RecordingMail()
@@ -319,6 +322,28 @@ class ApiHarness : AutoCloseable {
                     clock,
                     studioNameOf = users::organizationName,
                 ),
+            team =
+                app.shootbox.application.TeamService(
+                    users,
+                    teamInvitationRepo,
+                    mail,
+                    ids,
+                    audit,
+                    clock,
+                    studioNameOf = users::organizationName,
+                ),
+            teamInvitations =
+                app.shootbox.application.TeamInvitationService(
+                    users,
+                    teamInvitationRepo,
+                    authService,
+                    hasher,
+                    accountLimiter,
+                    ids,
+                    audit,
+                    clock,
+                    studioNameOf = users::organizationName,
+                ),
             invitations =
                 app.shootbox.application.InvitationService(
                     memberRepo,
@@ -402,6 +427,8 @@ class ApiHarness : AutoCloseable {
             deps.guestAccounts,
             deps.members,
             deps.invitations,
+            deps.team,
+            deps.teamInvitations,
             deps.branding,
             deps.storage,
             "test",

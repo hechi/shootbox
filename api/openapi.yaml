@@ -1944,6 +1944,144 @@ paths:
               schema:
                 $ref: "#/components/schemas/LabelMapping"
 
+  /org/members:
+    get:
+      tags: [Settings]
+      operationId: listTeam
+      summary: The people who work in the organization
+      description: |
+        Owners, admins and collaborators of the organization, the disabled ones too, and the invitations nobody accepted
+        yet. Everyone on the team may read it. People invited to single shoots are not here (see the members of a shoot).
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: The team.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/TeamMember"
+    post:
+      tags: [Settings]
+      operationId: inviteTeamMember
+      summary: Invite somebody to the team by email
+      description: |
+        Owners invite admins and collaborators, admins invite collaborators. Not for API keys, nor for people invited to
+        single shoots. The invitation is good for 14 days. With mail set up (`SHOOTBOX_SMTP_HOST`) it goes out by email,
+        else the answer holds `acceptUrl` to pass on by hand. An address that has an account is a 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamInvite"
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "201":
+          description: Invited.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamInviteResult"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /org/members/{memberId}:
+    parameters:
+      - name: memberId
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/Id"
+    patch:
+      tags: [Settings]
+      operationId: updateTeamMember
+      summary: Change the role of a team member, or disable or enable them
+      description: |
+        Owners change admins and collaborators and may disable or enable them; admins do that for collaborators only.
+        Nobody changes an owner or themselves. A disabled person cannot sign in and their sessions and API keys stop
+        working at once; their work stays. Nothing is deleted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                role:
+                  type: string
+                  enum: [admin, collaborator]
+                disabled:
+                  type: boolean
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamMember"
+    delete:
+      tags: [Settings]
+      operationId: withdrawTeamInvitation
+      summary: Withdraw an invitation to the team
+      description: Only for an invitation nobody accepted. A person who has joined is disabled instead (422 `team.use_disable`).
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "204":
+          description: Withdrawn.
+  /team-invitations/{token}:
+    get:
+      tags: [Settings]
+      operationId: getTeamInvitation
+      summary: What an invitation to the team is for
+      description: Public, for the page that opens from the email. Rate limited. A used, withdrawn or old invitation is 410.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/InvitationToken"
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: The invitation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamInvitationInfo"
+  /team-invitations/{token}/accept:
+    post:
+      tags: [Settings]
+      operationId: acceptTeamInvitation
+      summary: Accept an invitation to the team
+      description: Makes the account (display name and a password of 12 characters or more) and signs it in. Rate limited.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/InvitationToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InvitationAccept"
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: Accepted. The session cookie is set.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
   /org/storage:
     get:
       tags: [Settings]
@@ -3311,6 +3449,66 @@ components:
             type: string
         shootId:
           $ref: "#/components/schemas/Id"
+    TeamMember:
+      type: object
+      required: [id, role, displayName, email, status]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+          description: The id of the user, or of the invitation while its status is `invited`.
+        displayName:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          $ref: "#/components/schemas/Role"
+        status:
+          type: string
+          enum: [active, disabled, invited]
+        isYou:
+          type: boolean
+        createdAt:
+          $ref: "#/components/schemas/Timestamp"
+        expiresAt:
+          $ref: "#/components/schemas/Timestamp"
+          description: When a waiting invitation runs out.
+    TeamInvite:
+      type: object
+      required: [email, role]
+      properties:
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum: [admin, collaborator]
+    TeamInviteResult:
+      type: object
+      required: [member, emailSent]
+      properties:
+        member:
+          $ref: "#/components/schemas/TeamMember"
+        emailSent:
+          type: boolean
+        acceptUrl:
+          type: string
+          format: uri
+          description: Only when no email was sent. Whoever has it can join the team, so it goes to the invited person only.
+    TeamInvitationInfo:
+      type: object
+      required: [role, email]
+      properties:
+        studioName:
+          type: string
+        role:
+          type: string
+          enum: [admin, collaborator]
+        email:
+          type: string
+          format: email
+        invitedBy:
+          type: string
     Branding:
       type: object
       required: [theme]

@@ -313,3 +313,18 @@ object Invitations : Table("invitations") {
     val revokedAt = long("revoked_at").nullable()
     override val primaryKey = PrimaryKey(id)
 }
+
+object TeamInvitations : Table("team_invitations") {
+    val id = varchar("id", 36)
+    val orgId = varchar("org_id", 36)
+    val email = varchar("email", 254)
+    val role = varchar("role", 20)
+    val tokenHash = varchar("token_hash", 64)
+    val invitedBy = varchar("invited_by", 100)
+    val invitedById = varchar("invited_by_id", 36)
+    val createdAt = long("created_at")
+    val expiresAt = long("expires_at")
+    val acceptedAt = long("accepted_at").nullable()
+    val revokedAt = long("revoked_at").nullable()
+    override val primaryKey = PrimaryKey(id)
+}

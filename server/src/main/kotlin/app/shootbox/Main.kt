@@ -28,6 +28,7 @@ import app.shootbox.adapters.outbound.persistence.ExposedSessionRepository
 import app.shootbox.adapters.outbound.persistence.ExposedShareRepository
 import app.shootbox.adapters.outbound.persistence.ExposedShootRepository
 import app.shootbox.adapters.outbound.persistence.ExposedStorageUsageRepository
+import app.shootbox.adapters.outbound.persistence.ExposedTeamInvitationRepository
 import app.shootbox.adapters.outbound.persistence.ExposedUploadRepository
 import app.shootbox.adapters.outbound.persistence.ExposedUserRepository
 import app.shootbox.adapters.outbound.persistence.Persistence
@@ -64,6 +65,8 @@ import app.shootbox.application.RevisionService
 import app.shootbox.application.ShareService
 import app.shootbox.application.ShootService
 import app.shootbox.application.StorageUsageService
+import app.shootbox.application.TeamInvitationService
+import app.shootbox.application.TeamService
 import app.shootbox.application.UploadService
 import app.shootbox.application.UserRepository
 import app.shootbox.application.ViewerService
@@ -148,6 +151,7 @@ private class Repos(
     val branding = ExposedBrandingRepository(db)
     val members = ExposedMemberRepository(db)
     val invitations = ExposedInvitationRepository(db)
+    val teamInvitations = ExposedTeamInvitationRepository(db)
 }
 
 /** Everything about who is who: accounts, links, guests becoming accounts, invitations, branding. */
@@ -158,6 +162,8 @@ private class People(
     val guestAccounts: GuestAccountService,
     val members: MembershipService,
     val invitations: InvitationService,
+    val team: TeamService,
+    val teamInvitations: TeamInvitationService,
     val branding: BrandingService,
 )
 
@@ -216,6 +222,18 @@ private fun people(
             r.shares,
             auth,
             claims,
+            hasher,
+            limiters.account,
+            ids,
+            audit,
+            clock,
+            studioNameOf = users::organizationName,
+        ),
+        TeamService(users, r.teamInvitations, mail, ids, audit, clock, studioNameOf = users::organizationName),
+        TeamInvitationService(
+            users,
+            r.teamInvitations,
+            auth,
             hasher,
             limiters.account,
             ids,
@@ -289,6 +307,8 @@ private fun assemble(
             guestAccounts = people.guestAccounts,
             members = people.members,
             invitations = people.invitations,
+            team = people.team,
+            teamInvitations = people.teamInvitations,
             branding = people.branding,
             organizationName = users::organizationName,
             storage = storage,

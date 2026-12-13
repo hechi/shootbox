@@ -27,8 +27,11 @@ interface UserRepository {
 
     fun findByIds(ids: Collection<UserId>): Map<UserId, User>
 
-    /** The people of the organization who see every shoot, oldest first. */
-    fun listTeam(orgId: OrgId): List<User>
+    /** The people of the organization who see every shoot, oldest first. Disabled people only when asked for. */
+    fun listTeam(
+        orgId: OrgId,
+        includeDisabled: Boolean = false,
+    ): List<User>
 
     fun createOrganization(org: Organization)
 
@@ -39,7 +42,7 @@ interface UserRepository {
         passwordHash: String?,
     )
 
-    /** Changes the role and the scope of an account. */
+    /** Changes the role, the scope, the name and whether the account is disabled. */
     fun update(user: User)
 }
 

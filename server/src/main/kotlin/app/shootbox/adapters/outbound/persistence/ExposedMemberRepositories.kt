@@ -5,7 +5,10 @@ import app.shootbox.application.Invitation
 import app.shootbox.application.InvitationRepository
 import app.shootbox.application.MemberRepository
 import app.shootbox.application.ShootMember
+import app.shootbox.application.TeamInvitation
+import app.shootbox.application.TeamInvitationRepository
 import app.shootbox.domain.OrgId
+import app.shootbox.domain.Role
 import app.shootbox.domain.ShareRole
 import app.shootbox.domain.ShootId
 import app.shootbox.domain.UserId
@@ -185,6 +188,90 @@ class ExposedInvitationRepository(
             expiresAt = Instant.ofEpochMilli(this[Invitations.expiresAt]),
             acceptedAt = this[Invitations.acceptedAt]?.let(Instant::ofEpochMilli),
             revokedAt = this[Invitations.revokedAt]?.let(Instant::ofEpochMilli),
+        )
+
+    private companion object {
+        const val MAX_NAME = 100
+    }
+}
+
+class ExposedTeamInvitationRepository(
+    private val db: Database,
+) : TeamInvitationRepository {
+    override fun create(invitation: TeamInvitation) {
+        transaction(db) {
+            TeamInvitations.insert {
+                it[id] = invitation.id
+                it[orgId] = invitation.orgId.value
+                it[email] = invitation.email
+                it[role] = invitation.role.name.lowercase()
+                it[tokenHash] = invitation.tokenHash
+                it[invitedBy] = invitation.invitedBy.take(MAX_NAME)
+                it[invitedById] = invitation.invitedById
+                it[createdAt] = invitation.createdAt.toEpochMilli()
+                it[expiresAt] = invitation.expiresAt.toEpochMilli()
+                it[acceptedAt] = invitation.acceptedAt?.toEpochMilli()
+                it[revokedAt] = invitation.revokedAt?.toEpochMilli()
+            }
+        }
+    }
+
+    override fun find(id: String): TeamInvitation? =
+        transaction(
+            db,
+        ) {
+            TeamInvitations
+                .selectAll()
+                .where { TeamInvitations.id eq id }
+                .singleOrNull()
+                ?.toInvitation()
+        }
+
+    override fun findByTokenHash(tokenHash: String): TeamInvitation? =
+        transaction(db) {
+            TeamInvitations
+                .selectAll()
+                .where { TeamInvitations.tokenHash eq tokenHash }
+                .singleOrNull()
+                ?.toInvitation()
+        }
+
+    override fun listOpen(
+        orgId: OrgId,
+        now: Instant,
+    ): List<TeamInvitation> =
+        transaction(db) {
+            TeamInvitations
+                .selectAll()
+                .where {
+                    (TeamInvitations.orgId eq orgId.value) and TeamInvitations.acceptedAt.isNull() and
+                        TeamInvitations.revokedAt.isNull() and (TeamInvitations.expiresAt greater now.toEpochMilli())
+                }.orderBy(TeamInvitations.createdAt to SortOrder.ASC, TeamInvitations.id to SortOrder.ASC)
+                .map { it.toInvitation() }
+        }
+
+    override fun update(invitation: TeamInvitation) {
+        transaction(db) {
+            TeamInvitations.update({ TeamInvitations.id eq invitation.id }) {
+                it[acceptedAt] = invitation.acceptedAt?.toEpochMilli()
+                it[revokedAt] = invitation.revokedAt?.toEpochMilli()
+            }
+        }
+    }
+
+    private fun ResultRow.toInvitation() =
+        TeamInvitation(
+            id = this[TeamInvitations.id],
+            orgId = OrgId(this[TeamInvitations.orgId]),
+            email = this[TeamInvitations.email],
+            role = Role.valueOf(this[TeamInvitations.role].uppercase()),
+            tokenHash = this[TeamInvitations.tokenHash],
+            invitedBy = this[TeamInvitations.invitedBy],
+            invitedById = this[TeamInvitations.invitedById],
+            createdAt = Instant.ofEpochMilli(this[TeamInvitations.createdAt]),
+            expiresAt = Instant.ofEpochMilli(this[TeamInvitations.expiresAt]),
+            acceptedAt = this[TeamInvitations.acceptedAt]?.let(Instant::ofEpochMilli),
+            revokedAt = this[TeamInvitations.revokedAt]?.let(Instant::ofEpochMilli),
         )
 
     private companion object {

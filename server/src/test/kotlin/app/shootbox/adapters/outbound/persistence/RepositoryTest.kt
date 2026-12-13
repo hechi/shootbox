@@ -61,6 +61,7 @@ class RepositoryTest {
         val branding = ExposedBrandingRepository(p.db)
         val members = ExposedMemberRepository(p.db)
         val invitations = ExposedInvitationRepository(p.db)
+        val teamInvitations = ExposedTeamInvitationRepository(p.db)
     }
 
     private fun withDb(
@@ -2333,6 +2334,68 @@ class RepositoryTest {
             annotations.create(note)
             annotations.moveAuthor(guest, account) shouldBe 1
             annotations.find(note.id)!!.author.id shouldBe account
+        }
+
+    // ---- the team ----
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `disabled people are left out of the team unless asked for, and can be enabled again`(kind: DbKind) =
+        withDb(kind) {
+            users.create(user(), "h")
+            users.create(person("00000000-0000-4000-8000-0000000000d1", "rey@example.org", Role.COLLABORATOR), "h")
+            users.create(person("00000000-0000-4000-8000-0000000000d2", "client@example.org"), "h")
+            val rey = users.findById(UserId("00000000-0000-4000-8000-0000000000d1"))!!
+            users.update(rey.copy(disabled = true, role = Role.ADMIN))
+            users.findById(rey.id)!!.let {
+                it.disabled shouldBe true
+                it.role shouldBe Role.ADMIN
+            }
+            users.listTeam(org1).map { it.email } shouldContainExactly listOf("han@rebels.example")
+            users.listTeam(org1, includeDisabled = true).map { it.email } shouldContainExactly
+                listOf("han@rebels.example", "rey@example.org")
+            users.update(users.findById(rey.id)!!.copy(disabled = false))
+            users.listTeam(org1).map { it.email } shouldContainExactly listOf("han@rebels.example", "rey@example.org")
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `team invitations are stored, found by token, listed while open and changed`(kind: DbKind) =
+        withDb(kind) {
+            fun invitation(
+                n: Int,
+                org: OrgId = org1,
+                expires: Instant = t0.plusSeconds(1000),
+            ) = app.shootbox.application.TeamInvitation(
+                id = "00000000-0000-4000-8000-%012d".format(7500 + n),
+                orgId = org,
+                email = "team$n@example.org",
+                role = if (n % 2 == 0) Role.ADMIN else Role.COLLABORATOR,
+                tokenHash = "team-token-$n",
+                invitedBy = "Han Solo",
+                invitedById = "00000000-0000-4000-8000-0000000000a1",
+                createdAt = t0.plusSeconds(n.toLong()),
+                expiresAt = expires,
+                acceptedAt = null,
+                revokedAt = null,
+            )
+            val a = invitation(1)
+            val b = invitation(2)
+            val c = invitation(3)
+            val old = invitation(4, expires = t0.plusSeconds(10))
+            val other = invitation(5, org = org2)
+            listOf(c, a, other, old, b).forEach { teamInvitations.create(it) }
+            teamInvitations.find(b.id) shouldBe b
+            teamInvitations.findByTokenHash("team-token-3") shouldBe c
+            teamInvitations.findByTokenHash("nope") shouldBe null
+            teamInvitations.listOpen(org1, t0.plusSeconds(100)).map { it.id } shouldContainExactly
+                listOf(a.id, b.id, c.id)
+            teamInvitations.listOpen(org2, t0.plusSeconds(100)).map { it.id } shouldContainExactly listOf(other.id)
+            teamInvitations.update(a.copy(acceptedAt = t0.plusSeconds(50)))
+            teamInvitations.update(b.copy(revokedAt = t0.plusSeconds(50)))
+            teamInvitations.listOpen(org1, t0.plusSeconds(100)).map { it.id } shouldContainExactly listOf(c.id)
+            teamInvitations.find(a.id)!!.acceptedAt shouldBe t0.plusSeconds(50)
+            shouldThrow<Exception> { teamInvitations.create(invitation(9).copy(tokenHash = "team-token-3")) }
         }
 }
 
