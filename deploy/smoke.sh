@@ -14,6 +14,7 @@ set -euo pipefail
 BASE=${1:?usage: smoke.sh BASE_URL}
 BASE=${BASE%/}
 EMAIL=${SMOKE_EMAIL:-dev@example.com}
+# the default is the public development password of docker-compose.dev.yml, never a real one
 PASSWORD=${SMOKE_PASSWORD:-a long passphrase here}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WORK=$(mktemp -d)

@@ -6,7 +6,8 @@
 #   docker compose -f docker-compose.dev.yml up --build
 #
 # Then open http://localhost:3000 and sign in as dev@example.com with the password below.
-# Not for the internet: the password is public and the cookies are not secure.
+# DEVELOPMENT ONLY. Never use this file on a server other people can reach: the password is public,
+# the cookies are not secure, and the web port is open on 127.0.0.1 only.
 #
 # A database other than SQLite: add a second file, for example
 #   docker compose -f docker-compose.dev.yml -f docker-compose.postgres.yml up --build
@@ -23,6 +24,7 @@ services:
       SHOOTBOX_ORG_NAME: Dev Studio
       SHOOTBOX_ADMIN_NAME: Dev
       SHOOTBOX_ADMIN_EMAIL: dev@example.com
+      # development value, public on purpose. For a real server set your own in .env (see .env.example)
       SHOOTBOX_ADMIN_PASSWORD: a long passphrase here
     volumes:
       - shootbox-dev-data:/data

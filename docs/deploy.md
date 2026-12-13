@@ -20,7 +20,7 @@ cd deploy
 docker compose -f docker-compose.dev.yml up --build
 ```
 
-Open http://localhost:3000 and sign in as `dev@example.com` with the password `a long passphrase here`. The data is in the volume `shootbox-dev-data`; `docker compose -f docker-compose.dev.yml down -v` removes it. This file is not for the internet: the password is public and cookies are not marked secure.
+Open http://localhost:3000 and sign in as `dev@example.com`. The development password is set in `docker-compose.dev.yml` (it is public, so use this file on your own computer only). The data is in the volume `shootbox-dev-data`; `docker compose -f docker-compose.dev.yml down -v` removes it. This file is not for the internet: the password is public and cookies are not marked secure.
 
 `deploy/smoke.sh http://localhost:3000` runs a check against it. Set `COMPOSE="docker compose -f deploy/docker-compose.dev.yml"` and it also restarts the server and prints the memory use.
 

@@ -46,6 +46,7 @@ equal() { [[ "$2" == "$3" ]] || fail "$1: got '$2', expected '$3'"; pass "$1"; }
 [[ -x $SERVER_BIN ]] || fail "build the server first: cd server && ./gradlew installDist"
 (cd "$ROOT/cli" && go build -o "$CLI" .)
 
+# test account of a throwaway server in a temp directory, the password is a test value
 SHOOTBOX_DATA_DIR=$WORK/data SHOOTBOX_PORT=$PORT SHOOTBOX_COOKIE_SECURE=false \
   SHOOTBOX_ADMIN_EMAIL=han@rebels.example SHOOTBOX_ADMIN_PASSWORD='a long passphrase here' \
   "$SERVER_BIN" >"$WORK/server.log" 2>&1 &

@@ -27,6 +27,7 @@ newest_source=$(find "$ROOT/server/src/main" -type f -newer "$(ls "$ROOT"/server
 newest_web=$(find "$WEB/src" -type f -newer "$WEB/.next/BUILD_ID" -print -quit 2>/dev/null || true)
 [[ -z $newest_web || ! -f $WEB/.next/BUILD_ID ]] || { echo "the web build is older than $newest_web: run pnpm build" >&2; exit 1; }
 [[ -f $WEB/.next/BUILD_ID ]] || { echo "build the web app first: pnpm build" >&2; exit 1; }
+# test account of a throwaway server in a temp directory, the password is a test value
 
 SHOOTBOX_DATA_DIR=$WORK/data SHOOTBOX_PORT=$API_PORT SHOOTBOX_COOKIE_SECURE=false SHOOTBOX_ORG_NAME='Rebel Photo' SHOOTBOX_ADMIN_NAME='Han Solo' \
   SHOOTBOX_ADMIN_EMAIL=han@rebels.example SHOOTBOX_ADMIN_PASSWORD='a long passphrase here' \
