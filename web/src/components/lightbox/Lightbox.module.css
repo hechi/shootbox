@@ -1008,3 +1008,226 @@ button.option:hover {
 .videoBox .comment:has(.chip) {
   min-height: 100px;
 }
+
+/* ---- phone (screen 12): the photo across the screen, then the marks and two buttons ---- */
+.mobileActions,
+.sheetClose {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .box {
+    display: block;
+    min-width: 0;
+    min-height: 100vh;
+    padding: 0;
+  }
+
+  .head,
+  .proof .head {
+    position: static;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    height: 80px;
+    padding: 30px 20px 0;
+  }
+
+  .filename,
+  .actions,
+  .proof .actions {
+    display: none;
+  }
+
+  .position {
+    margin-left: 0;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 17px;
+  }
+
+  .stage {
+    height: 440px;
+    min-height: 0;
+    padding: 0;
+  }
+
+  .proof .stage {
+    padding: 0;
+  }
+
+  .fit,
+  .proof .fit {
+    border-radius: 0;
+  }
+
+  .strip,
+  .proofBar,
+  .proof .strip {
+    display: none;
+  }
+
+  .panel,
+  .proof .panel {
+    height: auto;
+    min-height: 0;
+    border-radius: 0;
+  }
+
+  /* photos: stars, labels and heart in a row, then Comment and Draw */
+  .photoBox .panel {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-self: auto;
+    align-items: center;
+    padding: 2px 30px 24px 28px;
+    background: none;
+  }
+
+  .photoBox .panelTitle,
+  .photoBox .panel > section:not(.commentsSection) > .section {
+    display: none;
+  }
+
+  .photoBox .panel > section:has(.stars) {
+    flex: 0 0 100%;
+  }
+
+  .photoBox .panel > section:has(.labels) {
+    flex: none;
+    margin-top: 4px;
+  }
+
+  .photoBox .panel > section:has(.flags) {
+    display: flex;
+    flex: 1;
+    justify-content: flex-end;
+    margin-top: 4px;
+  }
+
+  .photoBox .label {
+    width: 44px;
+    height: 44px;
+  }
+
+  .photoBox .flags {
+    margin: 0;
+  }
+
+  .photoBox .flag:not(.heart) {
+    display: none;
+  }
+
+  .photoBox .heart {
+    width: 44px;
+    min-width: 0;
+    height: 44px;
+    padding: 0;
+    border-radius: 50%;
+    background: var(--surface);
+    color: var(--no);
+    font-size: 0;
+  }
+
+  .photoBox .heart::before {
+    content: "♡";
+    color: var(--text-3);
+    font-size: 22px;
+    line-height: 44px;
+  }
+
+  .photoBox .heartOn::before {
+    content: "♥";
+    color: var(--no);
+  }
+
+  .photoBox .mobileActions {
+    display: flex;
+    flex: 0 0 100%;
+    gap: 18px;
+    margin-top: 46px;
+    padding: 0 8px;
+  }
+
+  .mobileButton {
+    width: 150px;
+    height: 48px;
+    border: 0;
+    border-radius: 24px;
+    background: color-mix(in srgb, var(--surface) 50%, transparent);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .mobileOn {
+    background: var(--surface-strong);
+  }
+
+  /* the comments: a sheet over the photo, opened by Comment */
+  .commentsSection {
+    display: none;
+  }
+
+  .sheetOpen {
+    position: fixed;
+    z-index: 30;
+    inset: auto 0 0;
+    display: flex;
+    max-height: 75vh;
+    padding: 12px 20px 24px;
+    border-radius: 20px 20px 0 0;
+    background: var(--surface);
+    box-shadow: 0 -12px 40px rgb(0 0 0 / 40%);
+  }
+
+  .sheetOpen .sheetClose {
+    display: block;
+    align-self: flex-end;
+    padding: 8px 0;
+    border: 0;
+    background: none;
+    color: var(--text-4);
+    font-family: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+
+  /* proofing and clips: stacked, as on the desktop screens but in one column */
+  .proof .panel,
+  .videoBox .panel {
+    display: block;
+    padding: 16px 20px 24px;
+  }
+
+  .videoBox {
+    padding: 0 16px;
+  }
+
+  .videoBox .head {
+    padding: 30px 4px 0;
+  }
+
+  .player {
+    height: 56vw;
+    min-height: 0;
+  }
+
+  .videoBox .controls {
+    height: auto;
+    padding-bottom: 16px;
+  }
+
+  .videoBox .transport {
+    flex-wrap: wrap;
+    height: auto;
+    row-gap: 12px;
+  }
+
+  .videoBox .panel {
+    margin-top: 16px;
+  }
+}

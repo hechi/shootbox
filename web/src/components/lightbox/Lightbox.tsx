@@ -65,6 +65,9 @@ function onTimeline(list: Comment[]): Comment[] {
   return [...timed, ...list.filter((c) => !c.timecode)];
 }
 
+/** How far a finger moves on the photo to go to the next or the previous one. */
+const SWIPE_PX = 60;
+
 export type StripItem = { asset: Asset; href: string };
 
 /**
@@ -131,6 +134,9 @@ export function Lightbox({
   const [annotations, setAnnotations] = useState(initialAnnotations);
   const [mine, setMine] = useState<string[]>([]);
   const [pen, setPen] = useState(initialPen);
+  /** On a phone the comments are a sheet over the photo, opened by "Comment". */
+  const [sheet, setSheet] = useState(false);
+  const swipe = useRef<number | null>(null);
   const [penColor, setPenColor] = useState<string>(penColors[0].value);
   const [error, setError] = useState<string | null>(null);
   const [brightness, setBrightness] = useState(canvasBrightness);
@@ -304,7 +310,7 @@ export function Lightbox({
   return (
     <div
       ref={root}
-      className={`${styles.box} ${proof ? styles.proof : ""} ${isVideo ? styles.videoBox : ""}`}
+      className={`${styles.box} ${proof ? styles.proof : ""} ${isVideo ? styles.videoBox : proof ? "" : styles.photoBox}`}
       data-theme={theme}
       style={
         proof ? ({ "--canvas": `hsl(0 0% ${30 + brightness * 0.5}%)` } as CSSProperties) : undefined
@@ -319,7 +325,7 @@ export function Lightbox({
           {t("lightbox.close")}
         </Link>
         <h1 className={styles.title}>
-          {asset.filename}
+          <span className={styles.filename}>{asset.filename}</span>
           <span className={styles.position}>
             {t(isVideo ? "video.position" : "lightbox.position", { index: index + 1, total })}
           </span>
@@ -356,7 +362,20 @@ export function Lightbox({
           />
         </div>
       ) : (
-        <div className={styles.stage}>
+        <div
+          className={styles.stage}
+          onTouchStart={(e) => {
+            swipe.current = pen || e.touches.length !== 1 ? null : (e.touches[0]?.clientX ?? null);
+          }}
+          onTouchEnd={(e) => {
+            const start = swipe.current;
+            swipe.current = null;
+            const end = e.changedTouches[0]?.clientX;
+            if (start === null || end === undefined || Math.abs(end - start) < SWIPE_PX) return;
+            const href = end < start ? nextHref : previousHref;
+            if (href) router.push(href);
+          }}
+        >
           <div className={styles.fit} style={{ "--aspect": String(aspect) } as CSSProperties}>
             {gradient ? (
               <div
@@ -562,7 +581,10 @@ export function Lightbox({
           </section>
         ) : null}
         {tools.comments !== false ? (
-          <section className={styles.commentsSection}>
+          <section className={`${styles.commentsSection} ${sheet ? styles.sheetOpen : ""}`}>
+            <button type="button" className={styles.sheetClose} onClick={() => setSheet(false)}>
+              {t("lightbox.commentsClose")}
+            </button>
             <h3 className={`${styles.section} ${styles.strong}`}>
               {t(isVideo ? "video.comments" : "lightbox.comments")}
             </h3>
@@ -616,6 +638,28 @@ export function Lightbox({
             </form>
           </section>
         ) : null}
+        <div className={styles.mobileActions}>
+          {tools.comments !== false ? (
+            <button
+              type="button"
+              className={styles.mobileButton}
+              aria-expanded={sheet}
+              onClick={() => setSheet(!sheet)}
+            >
+              {t("lightbox.commentButton")}
+            </button>
+          ) : null}
+          {canDraw && !isVideo ? (
+            <button
+              type="button"
+              className={`${styles.mobileButton} ${pen ? styles.mobileOn : ""}`}
+              aria-pressed={pen}
+              onClick={() => setPen(!pen)}
+            >
+              {t("lightbox.draw")}
+            </button>
+          ) : null}
+        </div>
         <p className={styles.error} role="status">
           {error}
         </p>

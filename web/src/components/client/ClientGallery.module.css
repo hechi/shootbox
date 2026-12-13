@@ -368,7 +368,116 @@
   cursor: pointer;
 }
 
+.shortSend {
+  display: none;
+}
+
 .send:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+/* phone (screen 12): the filters as a line of text, two columns of photos, a short bar */
+@media (max-width: 640px) {
+  .page {
+    padding: 13px 20px 120px;
+  }
+
+  .top {
+    display: block;
+  }
+
+  .titles {
+    display: none;
+  }
+
+  .pills {
+    gap: 16px;
+    margin: 0;
+  }
+
+  .pill,
+  .pill:hover,
+  .likedPill,
+  .starsPill,
+  .videoPill {
+    height: 16px;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    color: var(--text-4);
+    font-size: 13px;
+  }
+
+  .pillOn,
+  .pillOn:hover {
+    background: none;
+    color: var(--text);
+  }
+
+  .likedPill {
+    color: var(--no);
+  }
+
+  .menu {
+    display: none;
+  }
+
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin-top: 24px;
+  }
+
+  .tile {
+    width: 100%;
+    height: 160px;
+    border-radius: 10px;
+  }
+
+  /* no hover on a phone: a tap opens the photo, and the marks are made in the lightbox */
+  .tools {
+    display: none;
+  }
+
+  .heart {
+    pointer-events: none;
+  }
+
+  .dock {
+    bottom: 28px;
+    width: min(340px, calc(100% - 24px));
+  }
+
+  .bar {
+    justify-content: center;
+    width: 100%;
+    height: 52px;
+    padding: 0;
+    gap: 40px;
+    border-radius: 26px;
+  }
+
+  .count {
+    min-width: 0;
+    font-size: 14px;
+    line-height: 17px;
+  }
+
+  .longSend {
+    display: none;
+  }
+
+  .shortSend {
+    display: inline;
+  }
+
+  .send {
+    width: auto;
+    height: auto;
+    padding: 0;
+    background: none;
+    color: var(--accent);
+    font-size: 14px;
+  }
 }

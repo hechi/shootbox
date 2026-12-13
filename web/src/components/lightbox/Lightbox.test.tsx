@@ -328,3 +328,55 @@ describe("Lightbox with a clip", () => {
     expect(screen.queryByText("Clips in this shoot")).toBeNull();
   });
 });
+
+describe("Lightbox on a phone", () => {
+  it("opens the comments from the Comment button and closes them again", () => {
+    show();
+    const open = screen.getByRole("button", { name: "Comment" });
+    expect(open.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(open);
+    expect(open.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Close comments" }));
+    expect(open.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("turns the pen on with Draw, and has no Comment button when comments are off", () => {
+    const { unmount } = show();
+    const draw = screen.getByRole("button", { name: "Draw" });
+    expect(draw.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(draw);
+    expect(draw.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Pen" }).getAttribute("aria-pressed")).toBe("true");
+    unmount();
+    show({ tools: { comments: false, annotations: false } });
+    expect(screen.queryByRole("button", { name: "Comment" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Draw" })).toBeNull();
+  });
+
+  it("goes to the next photo with a swipe to the left, and to the previous with one to the right", () => {
+    const { container } = show();
+    const stage = container.querySelector("[class*='stage']")!;
+    const swipe = (from: number, to: number) => {
+      fireEvent.touchStart(stage, { touches: [{ clientX: from }] });
+      fireEvent.touchEnd(stage, { changedTouches: [{ clientX: to }] });
+    };
+    push.mockClear();
+    swipe(300, 100);
+    expect(push).toHaveBeenLastCalledWith("/next");
+    swipe(100, 300);
+    expect(push).toHaveBeenLastCalledWith("/prev");
+    // a short move is a tap
+    push.mockClear();
+    swipe(200, 170);
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("does not swipe away while the pen is on", () => {
+    const { container } = show({ initialPen: true });
+    const stage = container.querySelector("[class*='stage']")!;
+    push.mockClear();
+    fireEvent.touchStart(stage, { touches: [{ clientX: 300 }] });
+    fireEvent.touchEnd(stage, { changedTouches: [{ clientX: 50 }] });
+    expect(push).not.toHaveBeenCalled();
+  });
+});

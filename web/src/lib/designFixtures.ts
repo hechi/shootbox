@@ -660,3 +660,19 @@ export const appearanceFixture: Branding = {
   softProof: true,
   clientsMayChangeTheme: false,
 };
+
+/**
+ * The six photos of the phone screen 12, in its order: the second one has the green frame, none is hearted. They are
+ * taken from the client fixture, whose pictures are in another order.
+ */
+export function phoneClientPage(page: AssetPage): AssetPage {
+  const byId = new Map(page.items.map((a) => [a.id, a]));
+  const order = ["c1", "c2", "c4", "c6", "c7", "c5"];
+  return {
+    ...page,
+    items: order.map((id, i) => ({
+      ...byId.get(id)!,
+      review: { stars: 0, label: i === 1 ? "green" : null, likes: 0 },
+    })),
+  };
+}

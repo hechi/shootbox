@@ -265,10 +265,20 @@ export function ClientGallery({
           <button
             type="button"
             className={styles.send}
+            aria-label={send === "sending" ? t("client.sending") : t("client.send")}
             onClick={sendSelection}
             disabled={selected === 0 || send === "sending"}
           >
-            {send === "sending" ? t("client.sending") : t("client.send")}
+            {send === "sending" ? (
+              t("client.sending")
+            ) : (
+              <>
+                <span className={styles.longSend}>{t("client.send")}</span>
+                <span className={styles.shortSend} aria-hidden="true">
+                  {t("client.sendShort")}
+                </span>
+              </>
+            )}
           </button>
         </div>
       </div>
