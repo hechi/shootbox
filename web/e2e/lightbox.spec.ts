@@ -49,6 +49,21 @@ test("the photographer goes through the files, marks, comments and draws", async
   await expect(page.getByRole("button", { name: "Maybe" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("svg path")).toHaveCount(0);
 
+  // a stroke stays on the file after a reload, and Undo takes it back in the new visit too
+  await page.getByRole("button", { name: "Pen", exact: true }).click();
+  const again = (await page.getByRole("img", { name: "Photo IMG_0402.jpg" }).boundingBox())!;
+  await page.mouse.move(again.x + again.width * 0.2, again.y + again.height * 0.2);
+  await page.mouse.down();
+  await page.mouse.move(again.x + again.width * 0.4, again.y + again.height * 0.4, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.locator("svg path")).toHaveCount(1);
+  await page.reload();
+  await expect(page.locator("svg path")).toHaveCount(1);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.locator("svg path")).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator("svg path")).toHaveCount(0);
+
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(new RegExp(`/shoots/${env("SHOOTBOX_E2E_GALLERY")}(\\?|$)`));
 });

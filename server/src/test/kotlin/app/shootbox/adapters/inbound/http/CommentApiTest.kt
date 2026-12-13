@@ -470,6 +470,60 @@ class CommentApiTest {
         }
 
     @Test
+    fun `a drawing says whether the caller drew it, so it can be taken back in a later visit`() =
+        apiTest {
+            val w = world()
+            val lando = join(w, "Lando C.")
+            val leia = join(w, "Leia O.")
+            val shape = """{"type":"freehand","points":[[0,0],[0.5,0.25],[1,1]]}"""
+            val made =
+                call(
+                    post,
+                    "/assets/${w.photo}/annotations",
+                    """{"shape":$shape,"revision":1}""",
+                    headers = guest(lando),
+                )
+            made.status.value shouldBe 201
+            conforms("/assets/{assetId}/annotations", "post", made, "Annotation")
+            parse(made.bodyAsText()).also {
+                it.str("mine") shouldBe "true"
+                it.str("revision") shouldBe "1"
+            }
+            harness.clock.advance(Duration.ofSeconds(1))
+            val teams = call(post, "/assets/${w.photo}/annotations", """{"shape":$shape}""", cookie = w.t)
+            parse(teams.bodyAsText()).str("mine") shouldBe "true"
+
+            // a new visit: each person finds their own drawing marked, and not the other's
+            suspend fun marks(
+                headers: Map<String, String> = emptyMap(),
+                cookie: String? = null,
+            ): List<Pair<String?, String?>> {
+                val r = call(get, "/assets/${w.photo}/annotations", headers = headers, cookie = cookie)
+                conforms("/assets/{assetId}/annotations", "get", r, null)
+                return parse(r.bodyAsText()).items().map { it.str("author") to it.str("mine") }
+            }
+            marks(guest(lando)) shouldBe listOf("Lando C." to "true", "Han Solo" to "false")
+            marks(guest(leia)) shouldBe listOf("Lando C." to "false", "Han Solo" to "false")
+            marks(cookie = w.t) shouldBe listOf("Lando C." to "false", "Han Solo" to "true")
+
+            // the author takes the drawing back, another guest cannot
+            val id = parse(made.bodyAsText()).str("id")!!
+            call(delete, "/annotations/$id", headers = guest(leia)).status.value shouldBe 403
+            call(delete, "/annotations/$id", headers = guest(lando)).status.value shouldBe 204
+            marks(guest(lando)) shouldBe listOf("Han Solo" to "false")
+        }
+
+    @Test
+    fun `a drawing on a version that does not exist is refused`() =
+        apiTest {
+            val w = world()
+            val shape = """{"type":"pin","points":[[0.2,0.3]]}"""
+            val r = call(post, "/assets/${w.photo}/annotations", """{"shape":$shape,"revision":9}""", cookie = w.t)
+            r.status.value shouldBe 422
+            conforms("/assets/{assetId}/annotations", "post", r, "Problem")
+        }
+
+    @Test
     fun `an annotation on a clip may carry a timecode`() =
         apiTest {
             val w = world()

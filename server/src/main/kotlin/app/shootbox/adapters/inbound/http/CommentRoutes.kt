@@ -73,6 +73,7 @@ data class AnnotationDto(
     val note: String? = null,
     val timecode: TimecodeDto? = null,
     val revision: Int,
+    val mine: Boolean = false,
     val createdAt: String,
 )
 
@@ -93,7 +94,7 @@ private fun Comment.toDto() =
         resolvedInRevision,
     )
 
-private fun app.shootbox.domain.Annotation.toDto() =
+private fun app.shootbox.domain.Annotation.toDto(mine: Boolean) =
     AnnotationDto(
         id,
         assetId.value,
@@ -103,6 +104,7 @@ private fun app.shootbox.domain.Annotation.toDto() =
         note,
         timecode?.toDto(),
         revision,
+        mine,
         createdAt.toString(),
     )
 
@@ -143,12 +145,15 @@ private fun Route.annotationRoutes(
 ) {
     get("/assets/{assetId}/annotations") {
         val actor = authn.actor(call)
-        call.respond(mapOf("items" to annotations.list(actor, call.assetId()).map { it.toDto() }))
+        val assetId = call.assetId()
+        val items = annotations.list(actor, assetId)
+        val mine = annotations.authoredBy(actor, assetId, items)
+        call.respond(mapOf("items" to items.map { it.toDto(it.id in mine) }))
     }
     post("/assets/{assetId}/annotations") {
         val actor = authn.actor(call)
         val input = parseAnnotationInput(call.receive<JsonObject>())
-        call.respond(HttpStatusCode.Created, annotations.create(actor, call.assetId(), input).toDto())
+        call.respond(HttpStatusCode.Created, annotations.create(actor, call.assetId(), input).toDto(mine = true))
     }
     delete("/annotations/{annotationId}") {
         val actor: Actor = authn.actor(call)

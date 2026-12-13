@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { Asset, Comment } from "@/api/types";
+import type { Annotation, Asset, Comment } from "@/api/types";
 import { en } from "@/i18n/en";
 import { I18nProvider } from "@/i18n/provider";
 import { act, fireEvent, render, screen } from "@testing-library/react";
@@ -413,5 +413,72 @@ describe("Lightbox on a phone", () => {
   it("without versions there is no bar", () => {
     show({ mode: "guest", api: "/g/v1" });
     expect(screen.queryByText(/Version \d of/)).toBeNull();
+  });
+
+  const stroke = (id: string, revision: number, mine: boolean): Annotation => ({
+    id,
+    assetId: "a6",
+    author: mine ? "Han Solo" : "Leia O.",
+    createdAt: "2026-12-12T10:00:00Z",
+    revision,
+    mine,
+    shape: {
+      type: "freehand",
+      points: [
+        [0.1, 0.1],
+        [0.5, 0.5],
+      ],
+    },
+  });
+
+  it("takes back a drawing made in an earlier visit, but not another person's", async () => {
+    const f = fetchMock({});
+    const { container } = show({
+      asset: { ...asset, currentRevision: 1 },
+      annotations: [stroke("old", 1, true), stroke("theirs", 1, false)],
+    });
+    expect(container.querySelectorAll("svg path")).toHaveLength(2);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Undo" })));
+    expect(f).toHaveBeenLastCalledWith("/v1/annotations/old", { method: "DELETE" });
+    expect(container.querySelectorAll("svg path")).toHaveLength(1);
+    // only the other person's drawing is left: nothing of mine to take back
+    expect((screen.getByRole("button", { name: "Undo" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("shows the drawings of the version on show, and draws on that version", async () => {
+    const revision = (number: number) =>
+      ({
+        number,
+        state: "ready",
+        status: "awaiting-approval",
+        approved: false,
+        createdBy: "H",
+        createdAt: "x",
+      }) as const;
+    const f = fetchMock({ ...stroke("n1", 1, true) });
+    const { container } = show({
+      mode: "guest",
+      api: "/g/v1",
+      asset: { ...asset, currentRevision: 2 },
+      revisions: [revision(2), revision(1)],
+      annotations: [stroke("on1", 1, true), stroke("on2", 2, false)],
+    });
+    // version 2 is on show: only its drawing
+    expect(container.querySelectorAll("svg path")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Show version 1" }));
+    expect(container.querySelectorAll("svg path")).toHaveLength(1);
+    // the one of version 1 is mine and can be taken back there
+    expect((screen.getByRole("button", { name: "Undo" }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Pen" }));
+    const svg = container.querySelector("svg")!;
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 }) as DOMRect;
+    svg.setPointerCapture = () => {};
+    fireEvent.pointerDown(svg, { clientX: 10, clientY: 10, pointerId: 1 });
+    fireEvent.pointerMove(svg, { clientX: 30, clientY: 30, pointerId: 1 });
+    await act(async () => fireEvent.pointerUp(svg, { clientX: 30, clientY: 30, pointerId: 1 }));
+    const sent = JSON.parse((f.mock.calls[0] as unknown as [string, { body: string }])[1].body);
+    expect(sent.revision).toBe(1);
   });
 });

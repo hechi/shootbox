@@ -1400,6 +1400,7 @@ paths:
         - apiKey: []
         - shareSession: []
       summary: Region annotations on an asset
+      description: Of all versions the caller may see, oldest first. `revision` tells which version a drawing belongs to.
       responses:
         "4XX":
           $ref: "#/components/responses/Error"
@@ -3431,6 +3432,10 @@ components:
           $ref: "#/components/schemas/Timecode"
         revision:
           type: integer
+          description: The version of the file the drawing was made on. A drawing belongs to that version only.
+        mine:
+          type: boolean
+          description: Whether the caller drew it. The caller can take back their own drawings, also in a later visit.
         createdAt:
           $ref: "#/components/schemas/Timestamp"
     AnnotationCreate:

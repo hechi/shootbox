@@ -64,6 +64,37 @@ test("a client who has a photo open sees the new version of it when it is ready,
     .items;
   expect(two.find((r) => r.number === 2)?.approved).toBe(true);
 
+  // a drawing belongs to the version it was made on, and the client can take it back later
+  const stroke = async (from: number, to: number) => {
+    const box = (await photo.boundingBox())!;
+    await client.mouse.move(box.x + box.width * from, box.y + box.height * from);
+    await client.mouse.down();
+    await client.mouse.move(box.x + box.width * to, box.y + box.height * to, { steps: 8 });
+    await client.mouse.up();
+  };
+  const revisionsOfDrawings = async () =>
+    (
+      (await (await page.request.get(`/v1/assets/${asset}/annotations`)).json()) as {
+        items: { revision: number }[];
+      }
+    ).items.map((a) => a.revision);
+  await client.getByRole("button", { name: "Pen", exact: true }).click();
+  await stroke(0.2, 0.4);
+  await expect(client.locator("svg path")).toHaveCount(1);
+  expect(await revisionsOfDrawings()).toEqual([2]);
+  await client.getByRole("button", { name: "Show version 1" }).click();
+  await expect(client.locator("svg path")).toHaveCount(0);
+  await stroke(0.5, 0.7);
+  await expect(client.locator("svg path")).toHaveCount(1);
+  expect(await revisionsOfDrawings()).toEqual([2, 1]);
+  await client.reload();
+  await expect(client.locator("svg path")).toHaveCount(1);
+  await client.getByRole("button", { name: "Undo" }).click();
+  await expect(client.locator("svg path")).toHaveCount(0);
+  expect(await revisionsOfDrawings()).toEqual([1]);
+  await client.getByRole("button", { name: "Show version 1" }).click();
+  await expect(client.locator("svg path")).toHaveCount(1);
+
   // a comment goes to the new version
   await client.getByRole("textbox", { name: "Add a comment" }).fill("Better, thank you.");
   await client.keyboard.press("Enter");

@@ -250,6 +250,7 @@ export const en = {
   "lightbox.undo": "Undo",
   "lightbox.penColor": "Pen color {color}",
   "lightbox.drawFailed": "The drawing was not saved.",
+  "lightbox.undoFailed": "The drawing was not taken back. Try again.",
   "lightbox.previous": "Previous file",
   "lightbox.next": "Next file",
   "lightbox.strip": "Files",

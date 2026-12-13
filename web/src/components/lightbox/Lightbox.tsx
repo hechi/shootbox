@@ -17,6 +17,7 @@ import { useT } from "@/i18n/provider";
 import { trayLabels } from "@/lib/clientGallery";
 import { formatDuration } from "@/lib/gallery";
 import { aspectOf, relativeTime, shortName } from "@/lib/lightbox";
+import { latestReady } from "@/lib/versions";
 import { commentTimecode, FRAME_MS, onShow, type Range } from "@/lib/video";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -138,7 +139,6 @@ export function Lightbox({
   const [likes, setLikes] = useState(asset.review?.likes ?? 0);
   const [comments, setComments] = useState(initialComments);
   const [annotations, setAnnotations] = useState(initialAnnotations);
-  const [mine, setMine] = useState<string[]>([]);
   const [pen, setPen] = useState(initialPen);
   /** On a phone the comments are a sheet over the photo, opened by "Comment". */
   const [sheet, setSheet] = useState(false);
@@ -161,7 +161,6 @@ export function Lightbox({
     setLikes(asset.review?.likes ?? 0);
     setComments(initialComments);
     setAnnotations(initialAnnotations);
-    setMine([]);
     setError(null);
     setViewed(null);
     if (!initialVideo) {
@@ -178,6 +177,16 @@ export function Lightbox({
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the saved choice is only readable in the browser
     setBrightness(saved);
   }, []);
+
+  /** The version on show: drawings belong to one version and only those of it are shown. */
+  const shownRevision =
+    viewed ??
+    (revisions ? latestReady(revisions)?.number : undefined) ??
+    asset.currentRevision ??
+    1;
+  const shown = annotations.filter((a) => (a.revision ?? 1) === shownRevision);
+  /** The caller's own drawings on this version, oldest first: "Undo" takes back the newest, also from an earlier visit. */
+  const mine = shown.filter((a) => a.mine);
 
   const put = (path: string, body: object) =>
     fetch(`${api}/assets/${asset.id}/${path}`, {
@@ -213,25 +222,25 @@ export function Lightbox({
     const res = await fetch(`${api}/assets/${asset.id}/annotations`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ shape }),
+      // a drawing belongs to the version it is made on, which may be an earlier one
+      body: JSON.stringify({ shape, revision: shownRevision }),
     }).catch(() => null);
     if (!res?.ok) {
       setError(t("lightbox.drawFailed"));
       return;
     }
     const made = (await res.json()) as Annotation;
-    setAnnotations((a) => [...a, made]);
-    setMine((m) => [...m, made.id]);
+    setAnnotations((a) => [...a, { ...made, mine: true }]);
   };
 
   const undo = async () => {
     const last = mine[mine.length - 1];
     if (!last) return;
-    const res = await fetch(`${api}/annotations/${last}`, { method: "DELETE" }).catch(() => null);
-    if (res?.ok) {
-      setAnnotations((a) => a.filter((x) => x.id !== last));
-      setMine((m) => m.slice(0, -1));
-    }
+    const res = await fetch(`${api}/annotations/${last.id}`, { method: "DELETE" }).catch(
+      () => null,
+    );
+    if (res?.ok) setAnnotations((a) => a.filter((x) => x.id !== last.id));
+    else setError(t("lightbox.undoFailed"));
   };
 
   const send = async (e: FormEvent<HTMLFormElement>) => {
@@ -363,7 +372,7 @@ export function Lightbox({
             gradient={gradient}
             videoRef={videoRef}
             comments={comments}
-            annotations={annotations}
+            annotations={shown}
             timeMs={timeMs}
             onTime={setTimeMs}
             selection={selection}
@@ -401,7 +410,7 @@ export function Lightbox({
               />
             )}
             <Annotations
-              items={annotations}
+              items={shown}
               aspect={aspect}
               drawing={pen}
               color={penColor}

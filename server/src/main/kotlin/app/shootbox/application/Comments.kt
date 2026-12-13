@@ -268,6 +268,16 @@ class AnnotationService(
         return all.filter { it.revision in shown }
     }
 
+    /** Which of [items] the caller drew: those they can take back. */
+    fun authoredBy(
+        actor: Actor,
+        assetId: AssetId,
+        items: List<Annotation>,
+    ): Set<String> {
+        val (_, access) = gate.asset(actor, assetId)
+        return items.filter { isAuthor(it.author, access) }.map { it.id }.toSet()
+    }
+
     fun create(
         actor: Actor,
         assetId: AssetId,

@@ -429,7 +429,7 @@ export interface paths {
         };
         /**
          * One rendition by address
-         * @description For pictures in a page: `<img src="/v1/assets/{id}/renditions/thumb">`. The address stays the same and each request leads to a fresh signed link (302). The redirect may be kept by the browser for five minutes. Use `revision` for another revision than the current one. 404 if the file has no such rendition yet or the revision is not shown to the caller.
+         * @description For pictures in a page: `<img src="/v1/assets/{id}/renditions/thumb">`. The address stays the same and each request leads to a fresh signed link (302). Without `revision` the answer is the current version, which can change when a new one is uploaded, so the redirect is not kept by the browser (`Cache-Control: private, no-cache`; the picture behind the signed link is). With `revision` the answer cannot change, and the redirect may be kept for five minutes. 404 if the file has no such rendition yet or the revision is not shown to the caller.
          */
         get: operations["openRendition"];
         put?: never;
@@ -783,7 +783,10 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Region annotations on an asset */
+        /**
+         * Region annotations on an asset
+         * @description Of all versions the caller may see, oldest first. `revision` tells which version a drawing belongs to.
+         */
         get: operations["listAnnotations"];
         put?: never;
         /** Add a region annotation (retouch note or drawing) */
@@ -992,7 +995,7 @@ export interface paths {
         /**
          * Live events as Server-Sent Events
          * @description The connection stays open and news arrives as it happens. Each message has `id` (the event id), `event` (the event type) and `data` (an `Event` as one line of JSON). A line `: ping` comes every 10 seconds while nothing happens, so proxies keep the connection open. Behind nginx, `X-Accel-Buffering: no` is already set.
-         *     Team members get all events of the shoot, `asset.processed` when a file is ready and `presence.changed` when somebody else opens or closes the shoot (see `GET /shoots/{shootId}/viewers`). A client gets the news meant for clients, as in `GET /activity`.
+         *     Team members get all events of the shoot, `asset.processed` when a file is ready and `presence.changed` when somebody else opens or closes the shoot (see `GET /shoots/{shootId}/viewers`). A client gets the news meant for clients, as in `GET /activity`, and `asset.processed` when a new version of a file (the second or later) that clients may see is ready, so a page that is open can show it. The news of the start of a version (`revision.created`) comes earlier, and only when the photographer told the clients.
          *     After a reconnect, send `Last-Event-ID` with the last event id you saw. The events after it, up to 200, come first and then the live ones. A reader that is too slow loses the oldest queued events and can ask for them the same way.
          *     Access is checked before anything is sent, so a wrong session gets a normal error response.
          */
@@ -1967,7 +1970,10 @@ export interface components {
             shape: components["schemas"]["Shape"];
             note?: string;
             timecode?: components["schemas"]["Timecode"];
+            /** @description The version of the file the drawing was made on. A drawing belongs to that version only. */
             revision?: number;
+            /** @description Whether the caller drew it. The caller can take back their own drawings, also in a later visit. */
+            mine?: boolean;
             createdAt: components["schemas"]["Timestamp"];
         };
         AnnotationCreate: {

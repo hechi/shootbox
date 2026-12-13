@@ -295,6 +295,18 @@ class CommentServiceTest {
     }
 
     @Test
+    fun `the caller is told which drawings are their own`() {
+        val a = annotations.create(lando, photo, AnnotationInput(pin, null, null, null))
+        val b = annotations.create(han, photo, AnnotationInput(pin, null, null, null))
+        val all = annotations.list(han, photo)
+        annotations.authoredBy(lando, photo, all) shouldBe setOf(a.id)
+        annotations.authoredBy(leia, photo, all) shouldBe emptySet()
+        annotations.authoredBy(han, photo, all) shouldBe setOf(b.id)
+        // another member of the team did not draw it
+        annotations.authoredBy(rey, photo, all) shouldBe emptySet()
+    }
+
+    @Test
     fun `an annotation on a clip may carry a timecode and bad shapes are refused`() {
         annotations.create(han, clip, AnnotationInput(pin, null, null, Timecode(500))).timecode shouldBe Timecode(500)
         val bad = Shape(ShapeType.RECT, listOf(Point(0.1, 0.1), Point(1.5, 0.2)), "red")
