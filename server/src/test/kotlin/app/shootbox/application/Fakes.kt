@@ -4,6 +4,7 @@ package app.shootbox.application
 import app.shootbox.domain.Annotation
 import app.shootbox.domain.Asset
 import app.shootbox.domain.AssetId
+import app.shootbox.domain.ClientFeedback
 import app.shootbox.domain.Comment
 import app.shootbox.domain.OrgId
 import app.shootbox.domain.Organization
@@ -571,6 +572,28 @@ class FakeReviews(
             .filterKeys { it.first == assetId }
             .map { (k, r) -> ReviewPick(k.second, r) }
             .sortedByDescending { it.record.updatedAt }
+
+    var clients: List<ReviewClient> = emptyList()
+
+    override fun clientMarks(shootId: ShootId) = ClientMarks(0, emptyList())
+
+    override fun clientFeedback(
+        assetIds: Collection<AssetId>,
+        actor: String?,
+    ) = assetIds
+        .mapNotNull { id ->
+            val states =
+                rows
+                    .filterKeys { it.first == id && it.second != TEAM_ACTOR && (actor == null || it.second == actor) }
+                    .values
+                    .map { it.state }
+            if (states.isEmpty()) null else id to ClientFeedback.of(states)
+        }.toMap()
+
+    override fun clientsOf(
+        shootId: ShootId,
+        now: Instant,
+    ) = clients
 
     override fun rebuildMissingSummaries() = 0
 

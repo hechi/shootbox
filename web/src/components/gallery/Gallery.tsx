@@ -12,6 +12,7 @@ import { gallerySearch, type GalleryQuery } from "@/lib/gallery";
 import type { Badge } from "@/lib/shootCard";
 import { ArchiveShoot } from "@/components/archive/ArchiveShoot";
 import { AssetGrid } from "./AssetGrid";
+import { ClientBanner } from "./ClientBanner";
 import { FilterPanel } from "./FilterPanel";
 import styles from "./Gallery.module.css";
 import { GalleryHeader } from "./GalleryHeader";
@@ -33,6 +34,7 @@ export function Gallery({
   canArchive = false,
   canCollect = false,
   collectPreset,
+  sentAt,
 }: {
   t: Translate;
   shoot: { id: string; name: string; badge: Badge | null; mode: ShootMode; tools: ReviewTools };
@@ -52,6 +54,8 @@ export function Gallery({
   canCollect?: boolean;
   /** For design checks: the add menu of one file is open, with this data. */
   collectPreset?: { assetId: string; collections: Collection[]; memberOf: string[] };
+  /** When the client sent their selection, if the person came from the inbox. */
+  sentAt?: string;
 }) {
   const filtered = query.filter.kind !== "all";
   return (
@@ -79,6 +83,13 @@ export function Gallery({
             archive={canArchive ? <ArchiveShoot shootId={shoot.id} /> : undefined}
           />
           <main className={styles.main}>
+            <ClientBanner
+              t={t}
+              shootId={shoot.id}
+              query={query}
+              counts={page.counts}
+              sentAt={sentAt}
+            />
             <AssetGrid
               shootId={shoot.id}
               page={page}
@@ -89,6 +100,7 @@ export function Gallery({
               collectPreset={collectPreset}
               openBase={`/shoots/${shoot.id}/a/`}
               openSearch={gallerySearch(query)}
+              clientView={query.filter.kind === "clients"}
               emptyText={t(filtered ? "gallery.none" : "gallery.empty")}
             />
           </main>

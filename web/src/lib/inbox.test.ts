@@ -9,6 +9,7 @@ import {
   parseInboxFilter,
   personColor,
   replyHref,
+  selectionHref,
   withoutItem,
 } from "./inbox";
 
@@ -88,5 +89,14 @@ describe("withoutItem", () => {
   });
   it("leaves an inbox alone that does not have the item", () => {
     expect(withoutItem(inbox, "zzz")).toBe(inbox);
+  });
+});
+
+describe("selectionHref", () => {
+  it("opens the shoot with the files of the sender, and with the whole shoot for an old entry", () => {
+    expect(selectionHref({ ...selection, clientId: "c-leia" })).toBe(
+      "/shoots/s1?f=client-c-leia&sent=2026-12-14T10%3A00%3A00Z",
+    );
+    expect(selectionHref(selection)).toBe("/shoots/s1");
   });
 });

@@ -65,7 +65,23 @@ test("the photographer sees what clients sent, replies, resolves a comment and o
   const before = await page.getByRole("button", { name: "Open selection" }).count();
   expect(before).toBeGreaterThan(0);
   await page.getByRole("button", { name: "Open selection" }).first().click();
+  // it leads to the shoot filtered to what that client marked, with what they chose under each file
+  await expect(page).toHaveURL(new RegExp(`/shoots/${gallery}\\?f=client-.+&sent=`));
+  await expect(page.getByText("Leia O. sent a selection", { exact: true })).toBeVisible();
+  const files = page.getByRole("list", { name: "Files" });
+  await expect(files.getByRole("button", { name: /IMG_0401/ })).toBeVisible();
+  await expect(files.getByRole("button", { name: /IMG_0402/ })).toBeVisible();
+  await expect(files.getByText("★ 5.0 · 1 Yes")).toBeVisible();
+  await page.getByRole("link", { name: "Show all files" }).click();
   await expect(page).toHaveURL(new RegExp(`/shoots/${gallery}$`));
+
+  // the lightbox says what each client chose
+  await page.goto(`/shoots/${gallery}/a/${env("SHOOTBOX_E2E_ASSET1")}`);
+  const feedback = page.getByRole("region", { name: "Client feedback" });
+  await expect(feedback).toContainText("5.0");
+  await expect(feedback).toContainText("1 rated");
+  await expect(feedback.getByLabel(/Green 1/)).toHaveAttribute("data-names", "Green: Leia O.");
+  await expect(feedback).toContainText("Leia O.");
   await page.goto("/inbox?kind=selection");
   await expect(page.getByRole("button", { name: "Open selection" })).toHaveCount(before - 1);
 });

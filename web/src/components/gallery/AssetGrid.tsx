@@ -7,6 +7,7 @@ import type { Box } from "@/lib/collections";
 import { useT } from "@/i18n/provider";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { clientLine } from "@/lib/gallery";
 import styles from "./AssetGrid.module.css";
 import { AssetTile } from "./AssetTile";
 import { useGalleryView } from "./GalleryView";
@@ -48,6 +49,7 @@ export function AssetGrid({
   initialSelected,
   canCollect = false,
   collectPreset,
+  clientView = false,
 }: {
   shootId: string;
   page: AssetPage;
@@ -64,6 +66,8 @@ export function AssetGrid({
   canCollect?: boolean;
   /** For design checks: open the menu of this file at first, with this data. */
   collectPreset?: { assetId: string; collections: Collection[]; memberOf: string[] };
+  /** The grid shows what clients marked: each file says what they chose, under its name. */
+  clientView?: boolean;
 }) {
   const t = useT();
   const { view } = useGalleryView();
@@ -157,6 +161,15 @@ export function AssetGrid({
             selected={asset.id === selected}
             focusable={i === index}
             gradient={gradients?.[asset.id]}
+            clientLine={
+              clientView
+                ? clientLine(
+                    t,
+                    (flag, count) => t(`gallery.client.${flag}`, { count }),
+                    asset.review?.clients,
+                  )
+                : undefined
+            }
             onSelect={() => setSelected(asset.id)}
             onOpen={() => open(asset.id)}
             onCollect={

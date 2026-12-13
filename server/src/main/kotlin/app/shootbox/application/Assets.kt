@@ -5,6 +5,7 @@ import app.shootbox.domain.Asset
 import app.shootbox.domain.AssetId
 import app.shootbox.domain.AssetKind
 import app.shootbox.domain.AssetState
+import app.shootbox.domain.ClientFeedback
 import app.shootbox.domain.ColorLabel
 import app.shootbox.domain.ContentSniffer
 import app.shootbox.domain.FieldError
@@ -103,6 +104,11 @@ data class AssetFilter(
     val flag: Flag? = null,
     val liked: Boolean? = null,
     val hasComments: Boolean? = null,
+    /**
+     * Only files that clients marked: [CLIENTS_ONLY] for any client, else one client's id. Only for the team; a
+     * guest's list ignores it.
+     */
+    val markedBy: String? = null,
     /** Whose review marks the filters and sorts look at. */
     val reviewActor: String = ROLLUP_ACTOR,
     /** Guests only see assets that are ready. */
@@ -111,6 +117,11 @@ data class AssetFilter(
 
 /** NAME is A to Z. DATE is newest first. STARS and LIKES put the most rated and the liked assets first. */
 enum class AssetSort { NAME, DATE, STARS, LIKES }
+
+data class ClientMarks(
+    val files: Int,
+    val clients: List<ClientMark>,
+)
 
 /** Numbers for the filter panel. They count the whole shoot, whatever filters are set. */
 data class AssetCounts(
@@ -123,7 +134,21 @@ data class AssetCounts(
     val video: Int,
     /** Files with any mark: stars, a label, a flag or a like. */
     val marked: Int = 0,
+    /** Files any client marked. Only filled in for the team. */
+    val markedByClients: Int = 0,
+    /** The clients who marked something, most files first. Only filled in for the team. */
+    val clients: List<ClientMark> = emptyList(),
 )
+
+/** One client and the number of files they marked. [id] is what [AssetFilter.markedBy] takes. */
+data class ClientMark(
+    val id: String,
+    val name: String,
+    val files: Int,
+)
+
+/** The value of [AssetFilter.markedBy] for any client. */
+const val CLIENTS_ONLY = "clients"
 
 interface AssetRepository {
     fun create(asset: Asset)
@@ -568,6 +593,8 @@ data class AssetView(
     val comments: Int = 0,
     /** What the team and the clients chose together. Only for team members. */
     val rollup: ReviewRollup? = null,
+    /** What the clients chose, without the team's marks. Only for team members, in asset lists. */
+    val clients: ClientFeedback? = null,
 )
 
 data class AssetListing(
@@ -611,22 +638,45 @@ class AssetService(
         val access = gate.shoot(actor, shootId)
         // The team looks at what everybody chose. A guest only sees their own marks.
         val lens = if (access.guest == null) ROLLUP_ACTOR else access.reviewActor
-        val scoped = filter.copy(reviewActor = lens, readyOnly = access.guest != null)
+        val scoped =
+            filter.copy(
+                reviewActor = lens,
+                readyOnly = access.guest != null,
+                markedBy = if (access.guest == null) filter.markedBy else null,
+            )
         val page = assets.list(shootId, scoped, after, limit.coerceIn(1, MAX_LIMIT))
         val ids = page.items.map { it.id }
         val marks = reviews.findMany(ids, access.reviewActor)
         val rollups = if (access.guest == null) reviews.rollups(ids) else emptyMap()
+        val feedback =
+            if (access.guest == null) {
+                reviews.clientFeedback(ids, scoped.markedBy?.takeIf { it != CLIENTS_ONLY })
+            } else {
+                emptyMap()
+            }
         val counts = if (access.guest?.tools?.comments == false) emptyMap() else comments.countByAssets(ids)
         // A guest sees each asset as it was in the newest revision shown to clients.
         val shown = if (access.guest != null) revisions.latestVisible(ids) else emptyMap()
         return AssetListing(
             page.items.map { a ->
                 val asOfGuest = shown[a.id]?.takeIf { it.number != a.currentRevision }?.let { a.atRevision(it) } ?: a
-                AssetView(asOfGuest, marks[a.id], counts[a.id] ?: 0, rollups[a.id])
+                AssetView(asOfGuest, marks[a.id], counts[a.id] ?: 0, rollups[a.id], feedback[a.id])
             },
             page.next,
-            if (after == null) assets.counts(shootId, lens, access.guest != null) else null,
+            if (after == null) panelCounts(shootId, lens, access.guest != null) else null,
         )
+    }
+
+    /** The numbers of the filter panel. The team also sees which files the clients marked, and which clients. */
+    private fun panelCounts(
+        shootId: ShootId,
+        lens: String,
+        guest: Boolean,
+    ): AssetCounts {
+        val counts = assets.counts(shootId, lens, guest)
+        if (guest) return counts
+        val marks = reviews.clientMarks(shootId)
+        return counts.copy(markedByClients = marks.files, clients = marks.clients)
     }
 
     fun get(

@@ -29,6 +29,8 @@ data class InboxSelection(
     val shootId: ShootId,
     val shootName: String,
     val client: String,
+    /** What the client's marks are stored under, to open the shoot with their files only. */
+    val clientId: String?,
     val files: Int,
     val at: Instant,
 )
@@ -81,6 +83,7 @@ data class InboxItem(
     val text: String?,
     val files: Int?,
     val at: Instant,
+    val clientId: String? = null,
 )
 
 data class Inbox(
@@ -158,7 +161,7 @@ class InboxService(
         InboxItem(id, InboxKind.COMMENT, author, shootId, shootName, assetId, assetName, text, null, at)
 
     private fun InboxSelection.toItem() =
-        InboxItem(id, InboxKind.SELECTION, client, shootId, shootName, null, null, null, files, at)
+        InboxItem(id, InboxKind.SELECTION, client, shootId, shootName, null, null, null, files, at, clientId)
 
     companion object {
         const val MAX_LIMIT = 200

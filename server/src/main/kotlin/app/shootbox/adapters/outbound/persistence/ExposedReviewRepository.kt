@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package app.shootbox.adapters.outbound.persistence
 
+import app.shootbox.application.ClientFeedbackRepository
 import app.shootbox.application.ReviewDeltaRow
 import app.shootbox.application.ReviewPick
 import app.shootbox.application.ReviewPullFilter
@@ -35,7 +36,8 @@ import java.time.Instant
 
 class ExposedReviewRepository(
     private val db: Database,
-) : ReviewRepository {
+) : ReviewRepository,
+    ClientFeedbackRepository by ExposedClientFeedback(db) {
     override fun find(
         assetId: AssetId,
         actor: String,

@@ -25,6 +25,7 @@ const flagKeys = {
 
 const rows: { filter: GalleryFilter; label: MessageKey }[] = [
   { filter: { kind: "all" }, label: "gallery.filter.all" },
+  { filter: { kind: "clients" }, label: "gallery.filter.clients" },
   { filter: { kind: "stars" }, label: "gallery.filter.stars" },
   { filter: { kind: "labels" }, label: "gallery.filter.labels" },
   ...flags.map((flag) => ({
@@ -58,8 +59,13 @@ export function FilterPanel({
       <h2 className={styles.heading}>{t("gallery.filter")}</h2>
       <ul className={styles.filters}>
         {rows.map((row) => {
-          const active = sameFilter(row.filter, query.filter);
+          const clientRow = row.filter.kind === "clients";
+          // one client's files are still "marked by clients"
+          const active = clientRow
+            ? query.filter.kind === "clients"
+            : sameFilter(row.filter, query.filter);
           const count = countFor(row.filter, counts);
+          if (clientRow && count === 0 && !active) return null;
           return (
             <li key={row.label} className={styles.filterRow}>
               <Link

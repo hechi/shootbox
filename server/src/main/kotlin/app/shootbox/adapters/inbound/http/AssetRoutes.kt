@@ -102,6 +102,14 @@ private fun parseAssetFilter(q: Parameters): AssetFilter {
         flag = q.enumParam<Flag>("flag"),
         liked = q.boolParam("liked"),
         hasComments = q.boolParam("hasComments"),
+        markedBy =
+            q["markedBy"]?.takeIf { it.isNotBlank() }?.also {
+                if (it.length >
+                    MAX_ACTOR_ID
+                ) {
+                    invalidParam("markedBy", "request.marked_by.invalid")
+                }
+            },
     )
 }
 
@@ -153,6 +161,7 @@ private fun Route.assetItemRoutes(
 }
 
 internal const val MAX_STARS = 5
+private const val MAX_ACTOR_ID = 64
 
 private fun invalidParam(
     field: String,

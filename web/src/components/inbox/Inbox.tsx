@@ -9,6 +9,7 @@ import {
   inboxTitle,
   personColor,
   replyHref,
+  selectionHref,
   withoutItem,
   type InboxFilter,
 } from "@/lib/inbox";
@@ -146,7 +147,7 @@ export function Inbox({
                       type="button"
                       className={`${styles.primary} ${styles.wide}`}
                       disabled={busy === item.id}
-                      onClick={() => open(item.id, `/shoots/${item.shootId}`)}
+                      onClick={() => open(item.id, selectionHref(item))}
                     >
                       {t("inbox.openSelection")}
                     </button>

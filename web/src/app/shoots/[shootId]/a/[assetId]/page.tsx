@@ -2,6 +2,7 @@
 import { ApiError, apiGet } from "@/api/server";
 import { LiveRefresh } from "@/components/gallery/LiveRefresh";
 import { Lightbox } from "@/components/lightbox/Lightbox";
+import type { AssetPicks } from "@/api/types";
 import { assetQuery, gallerySearch, parseGalleryQuery } from "@/lib/gallery";
 import { lightboxData } from "@/lib/lightboxData";
 import type { Metadata } from "next";
@@ -23,6 +24,13 @@ export default async function StaffLightbox({ params, searchParams }: Props) {
   const query = parseGalleryQuery(await searchParams);
   const search = gallerySearch(query);
   let data;
+  let picks: AssetPicks | undefined;
+  try {
+    picks = await apiGet<AssetPicks>(`/assets/${assetId}/picks`);
+  } catch (e) {
+    // the lightbox works without it, a person who may not read the marks sees none
+    if (!(e instanceof ApiError)) throw e;
+  }
   try {
     data = await lightboxData(
       apiGet,
@@ -57,6 +65,7 @@ export default async function StaffLightbox({ params, searchParams }: Props) {
         tools={{}}
         canDownload
         versionsHref={`/shoots/${shootId}/a/${assetId}/versions`}
+        clientFeedback={picks}
       />
       <LiveRefresh shootId={shootId} />
     </>

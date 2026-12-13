@@ -1,0 +1,75 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  margin: 0 0 8px;
+  padding: 0 16px;
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.avatar {
+  display: grid;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 14px;
+  font-weight: 700;
+  place-items: center;
+}
+
+.title {
+  flex: none;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.detail {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: var(--text-4);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chips {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.chip {
+  padding: 5px 14px;
+  border-radius: 14px;
+  background: var(--surface-active);
+  color: var(--text-2);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.chipOn {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+
+.all {
+  margin-left: 4px;
+  color: var(--text-4);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.all:hover,
+.chip:hover {
+  text-decoration: underline;
+}

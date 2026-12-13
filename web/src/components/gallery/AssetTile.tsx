@@ -17,6 +17,7 @@ export function AssetTile({
   onSelect,
   onOpen,
   onCollect,
+  clientLine,
 }: {
   t: Translate;
   asset: Asset;
@@ -29,6 +30,8 @@ export function AssetTile({
   onOpen?: () => void;
   /** Opens the "add to collection" menu of this file, next to its picture. */
   onCollect?: (tile: HTMLElement) => void;
+  /** What the clients chose on this file, in place of the stars, when the grid shows the clients' files. */
+  clientLine?: string | null;
 }) {
   const review = asset.review;
   const label = review?.label ?? null;
@@ -114,7 +117,11 @@ export function AssetTile({
       {view.names || view.ratings ? (
         <div className={styles.caption} aria-hidden="true">
           <span className={styles.name}>{view.names ? asset.filename : null}</span>
-          {view.ratings && stars > 0 ? (
+          {view.ratings && clientLine !== undefined ? (
+            clientLine ? (
+              <span className={styles.clientLine}>{clientLine}</span>
+            ) : null
+          ) : view.ratings && stars > 0 ? (
             <span className={styles.stars}>{starsText(stars)}</span>
           ) : null}
         </div>

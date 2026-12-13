@@ -482,3 +482,56 @@ describe("Lightbox on a phone", () => {
     expect(sent.revision).toBe(1);
   });
 });
+
+describe("Lightbox, client feedback", () => {
+  const state = (assetId: string, extra: object) => ({ assetId, version: 1, ...extra });
+  const picks = {
+    feedback: {
+      average: 4.3,
+      rated: 3,
+      likes: 3,
+      labels: { red: 0, yellow: 0, green: 2, blue: 0, purple: 1 },
+      flags: { yes: 2, maybe: 1, no: 0 },
+      clients: 4,
+    },
+    quiet: ["Luke S."],
+    items: [
+      { actor: "Han S.", actorKind: "team" as const, state: state("a6", { stars: 2 }) },
+      {
+        actor: "Leia O.",
+        actorKind: "client" as const,
+        state: state("a6", { stars: 5, label: "green", flag: "yes" }),
+      },
+      {
+        actor: "Lando C.",
+        actorKind: "client" as const,
+        state: state("a6", { stars: 4, label: "green", flag: "maybe" }),
+      },
+    ],
+  };
+
+  it("shows the average, the colors with names, each client and who is quiet", () => {
+    show({ clientFeedback: picks as never });
+    const block = screen.getByRole("region", { name: "Client feedback" });
+    expect(block.textContent).toContain("4.3");
+    expect(block.textContent).toContain("3 rated");
+    expect(block.textContent).toContain("3 of 4 clients");
+    expect(block.textContent).toContain("3 liked");
+    const green = screen.getByLabelText(/Green 2/);
+    expect(green.getAttribute("data-names")).toBe("Green: Leia O., Lando C.");
+    expect(screen.getByLabelText("Red 0")).toBeTruthy();
+    expect(block.textContent).toContain("Leia O.");
+    expect(block.textContent).toContain("Maybe");
+    expect(block.textContent).toContain("Luke S.");
+    expect(block.textContent).toContain("nothing marked yet");
+    // the team's own marks are not the clients'
+    expect(block.textContent).not.toContain("Han S.");
+  });
+
+  it("is not there without feedback, and never for a guest", () => {
+    show();
+    expect(screen.queryByRole("region", { name: "Client feedback" })).toBeNull();
+    show({ mode: "guest", api: "/g/v1", clientFeedback: picks as never });
+    expect(screen.queryByRole("region", { name: "Client feedback" })).toBeNull();
+  });
+});

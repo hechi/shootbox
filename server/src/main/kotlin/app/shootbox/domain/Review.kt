@@ -61,6 +61,9 @@ data class ReviewState(
     val liked: Boolean = false,
     val version: Long = 0,
 ) {
+    /** Whether this state holds any mark: stars, a label, a flag or a like. */
+    fun isMarked() = stars.value > 0 || label != null || flag != null || liked
+
     fun apply(
         change: ReviewChange,
         baseVersion: Long,
@@ -150,5 +153,36 @@ data class ReviewRollup(
                 .sortedWith(compareByDescending<Map.Entry<T, Int>> { it.value }.thenBy { it.key.ordinal })
                 .firstOrNull()
                 ?.key
+    }
+}
+
+/**
+ * What the clients chose on one asset, apart from the team's own marks: the average of the ratings that were given,
+ * how many clients chose each color and each flag, and how many liked it.
+ */
+data class ClientFeedback(
+    /** One decimal. 0 when nobody rated. */
+    val average: Double,
+    val rated: Int,
+    val likes: Int,
+    val labels: Map<ColorLabel, Int>,
+    val flags: Map<Flag, Int>,
+) {
+    companion object {
+        val NONE = of(emptyList())
+
+        fun of(clients: List<ReviewState>): ClientFeedback {
+            val rated = clients.map { it.stars.value }.filter { it > 0 }
+            val average = if (rated.isEmpty()) 0.0 else Math.round(rated.sum() * TENTH / rated.size) / TENTH
+            return ClientFeedback(
+                average,
+                rated.size,
+                clients.count { it.liked },
+                ColorLabel.entries.associateWith { l -> clients.count { it.label == l } },
+                Flag.entries.associateWith { f -> clients.count { it.flag == f } },
+            )
+        }
+
+        private const val TENTH = 10.0
     }
 }

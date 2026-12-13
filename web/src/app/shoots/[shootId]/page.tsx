@@ -47,7 +47,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function ShootPage({ params, searchParams }: Props) {
   const { shootId } = await params;
   if (!uuid.test(shootId)) notFound();
-  const query = parseGalleryQuery(await searchParams);
+  const search = await searchParams;
+  const query = parseGalleryQuery(search);
+  const sent = Array.isArray(search.sent) ? search.sent[0] : search.sent;
   const api = assetQuery(query);
   const [t, shoot, page, viewers, activity, me, canCollect] = await Promise.all([
     getT(),
@@ -74,6 +76,7 @@ export default async function ShootPage({ params, searchParams }: Props) {
         page={page}
         viewers={viewers.items.map((v) => v.name)}
         activity={activity.items}
+        sentAt={sent}
         canCollect={canCollect}
         canArchive={mayArchive(me.role) && shoot.status !== "archived"}
       />

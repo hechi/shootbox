@@ -25,6 +25,7 @@ data class InboxItemDto(
     val text: String? = null,
     val files: Int? = null,
     val at: String,
+    val clientId: String? = null,
 )
 
 @Serializable
@@ -52,6 +53,7 @@ private fun InboxItem.toDto() =
         text,
         files,
         at.toString(),
+        clientId,
     )
 
 private fun Inbox.toDto() =

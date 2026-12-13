@@ -5,6 +5,7 @@ import { revisionQuery } from "@/lib/media";
 import type {
   Annotation,
   Asset,
+  AssetPicks,
   ColorLabel,
   Comment,
   Flag,
@@ -23,6 +24,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { Annotations } from "./Annotations";
+import { ClientFeedback } from "./ClientFeedback";
 import { VersionBar } from "./VersionBar";
 import { VideoStage } from "./VideoStage";
 import styles from "./Lightbox.module.css";
@@ -101,6 +103,7 @@ export function Lightbox({
   canvasBrightness = 50,
   showColorProfile = true,
   revisions,
+  clientFeedback,
 }: {
   mode: "staff" | "guest";
   /** "/v1" for the photographer, "/g/v1" on a share link. */
@@ -131,6 +134,8 @@ export function Lightbox({
   showColorProfile?: boolean;
   /** The versions a client may see, newest first. Given, a client gets the version bar of screen 26. */
   revisions?: Revision[];
+  /** What the clients chose on this file, for the photographer (screen 29). */
+  clientFeedback?: AssetPicks;
 }) {
   const t = useT();
   const router = useRouter();
@@ -532,7 +537,7 @@ export function Lightbox({
         ) : null}
       </nav>
 
-      <aside className={styles.panel}>
+      <aside className={`${styles.panel} ${clientFeedback ? styles.panelTall : ""}`}>
         <h2 className={styles.panelTitle}>{t("lightbox.feedback")}</h2>
         {tools.stars !== false ? (
           <section>
@@ -612,6 +617,7 @@ export function Lightbox({
             </div>
           </section>
         ) : null}
+        {mode === "staff" && clientFeedback ? <ClientFeedback picks={clientFeedback} /> : null}
         {tools.comments !== false ? (
           <section className={`${styles.commentsSection} ${sheet ? styles.sheetOpen : ""}`}>
             <button type="button" className={styles.sheetClose} onClick={() => setSheet(false)}>

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type {
+  AssetPicks,
+  ClientFeedback,
   Collection,
   CollectionAsset,
   ShootPage,
@@ -792,6 +794,7 @@ export const inboxFixture: { inbox: Inbox; now: string } = {
         id: "i2",
         kind: "selection",
         actor: "Leia O.",
+        clientId: "c-leia",
         shootId: "s1",
         shootName: "Summer campaign",
         files: 12,
@@ -953,3 +956,62 @@ export const clientVersionsFixture: Revision[] = [
     createdAt: "2026-12-10T10:00:00Z",
   },
 ];
+
+/** Screen 29: what four clients chose on one photo, as the photographer sees it. */
+export const clientFeedbackFixture: AssetPicks = {
+  feedback: {
+    average: 4.3,
+    rated: 3,
+    likes: 3,
+    labels: { red: 0, yellow: 0, green: 2, blue: 0, purple: 1 },
+    flags: { yes: 2, maybe: 1, no: 0 },
+    clients: 4,
+  },
+  quiet: ["Luke S."],
+  items: [
+    {
+      actor: "Han S.",
+      actorKind: "team",
+      state: { assetId: "a6", version: 1, stars: 3, label: "red" },
+    },
+    {
+      actor: "Leia O.",
+      actorKind: "client",
+      state: { assetId: "a6", version: 1, stars: 5, label: "green", flag: "yes", liked: true },
+    },
+    {
+      actor: "Lando C.",
+      actorKind: "client",
+      state: { assetId: "a6", version: 1, stars: 4, label: "green", flag: "maybe", liked: true },
+    },
+    {
+      actor: "Chewie W.",
+      actorKind: "client",
+      state: { assetId: "a6", version: 1, stars: 4, label: "purple", flag: "yes", liked: true },
+    },
+  ],
+};
+
+/** Screen 30: the files of the gallery with what the clients chose, 12 of them marked by Leia O. */
+export function clientSelectionFixture(page: AssetPage): AssetPage {
+  const marks: ClientFeedback[] = [
+    { average: 4.3, rated: 3, likes: 3, labels: {}, flags: { yes: 2, maybe: 0, no: 0 } },
+    { average: 5, rated: 1, likes: 1, labels: {}, flags: { yes: 0, maybe: 1, no: 0 } },
+    { average: 3.5, rated: 2, likes: 0, labels: {}, flags: { yes: 0, maybe: 0, no: 1 } },
+  ];
+  return {
+    ...page,
+    items: page.items.map((a, i) => ({
+      ...a,
+      review: { stars: 0, likes: 0, comments: 0, ...a.review, clients: marks[i % marks.length] },
+    })),
+    counts: {
+      ...page.counts!,
+      markedByClients: 12,
+      clients: [
+        { id: "c-leia", name: "Leia O.", files: 12 },
+        { id: "c-lando", name: "Lando C.", files: 9 },
+      ],
+    },
+  };
+}

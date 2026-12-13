@@ -60,3 +60,14 @@ export function withoutItem(inbox: Inbox, id: string): Inbox {
     counts: { all: comments + selections, comments, selections },
   };
 }
+
+/**
+ * Where Open selection leads: the shoot with the files that client marked, and when they sent it. Without the
+ * sender (an old entry) it is the whole shoot.
+ */
+export function selectionHref(item: InboxItem): string {
+  const base = `/shoots/${item.shootId}`;
+  if (!item.clientId) return base;
+  const p = new URLSearchParams({ f: `client-${item.clientId}`, sent: item.at });
+  return `${base}?${p.toString()}`;
+}

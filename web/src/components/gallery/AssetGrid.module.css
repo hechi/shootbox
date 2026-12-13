@@ -153,6 +153,13 @@
   color: var(--maybe);
 }
 
+.clientLine {
+  flex: none;
+  color: var(--maybe);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .empty {
   margin: 64px 0 0;
   color: var(--text-4);

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { AssetCounts, ColorLabel, Flag } from "@/api/types";
+import type { AssetCounts, ClientFeedback, ColorLabel, Flag } from "@/api/types";
 
 export type GalleryFilter =
   | { kind: "all" }
@@ -9,7 +9,9 @@ export type GalleryFilter =
   | { kind: "flag"; flag: Flag }
   | { kind: "liked" }
   | { kind: "comments" }
-  | { kind: "video" };
+  | { kind: "video" }
+  /** What clients marked: every client, or the one with this id. */
+  | { kind: "clients"; client?: string };
 
 export type GallerySort = "name" | "date" | "likes";
 
@@ -17,6 +19,7 @@ export const labels: ColorLabel[] = ["red", "yellow", "green", "blue", "purple"]
 export const flags: Flag[] = ["yes", "maybe", "no"];
 export const sorts: GallerySort[] = ["name", "date", "likes"];
 export const firstPage = 100;
+const MAX_CLIENT_FILTER = 71; // "client-" and an id of at most 64 characters
 
 export type GalleryQuery = { filter: GalleryFilter; sort: GallerySort };
 
@@ -24,7 +27,10 @@ type Params = Record<string, string | string[] | undefined>;
 
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
-/** Reads `?f=` and `?sort=` of the page. `f` is all, stars, labels, label-red, flag-yes, liked, comments or video. */
+/**
+ * Reads `?f=` and `?sort=` of the page. `f` is all, stars, labels, label-red, flag-yes, liked, comments, video, clients
+ * or client-<id>.
+ */
 export function parseGalleryQuery(params: Params): GalleryQuery {
   const f = first(params.f) ?? "all";
   const sort = sorts.find((s) => s === first(params.sort)) ?? "name";
@@ -32,6 +38,9 @@ export function parseGalleryQuery(params: Params): GalleryQuery {
 }
 
 function parseFilter(f: string): GalleryFilter {
+  if (f === "clients") return { kind: "clients" };
+  if (f.startsWith("client-") && f.length > "client-".length && f.length <= MAX_CLIENT_FILTER)
+    return { kind: "clients", client: f.slice("client-".length) };
   if (f === "stars" || f === "labels" || f === "liked" || f === "comments" || f === "video")
     return { kind: f };
   const label = labels.find((l) => f === `label-${l}`);
@@ -47,6 +56,8 @@ export function filterKey(filter: GalleryFilter): string {
       return `label-${filter.label}`;
     case "flag":
       return `flag-${filter.flag}`;
+    case "clients":
+      return filter.client ? `client-${filter.client}` : "clients";
     default:
       return filter.kind;
   }
@@ -80,6 +91,9 @@ export function assetQuery({ filter, sort }: GalleryQuery, limit = firstPage): s
       break;
     case "video":
       p.set("kind", "video");
+      break;
+    case "clients":
+      p.set("markedBy", filter.client ?? "clients");
       break;
     case "all":
       break;
@@ -121,6 +135,10 @@ export function countFor(filter: GalleryFilter, counts: AssetCounts | undefined)
       return counts.withComments ?? 0;
     case "video":
       return counts.video ?? 0;
+    case "clients":
+      return filter.client
+        ? (counts.clients?.find((c) => c.id === filter.client)?.files ?? 0)
+        : (counts.markedByClients ?? 0);
   }
 }
 
@@ -159,4 +177,24 @@ export function gallerySearch(query: GalleryQuery): string {
   const href = galleryHref("x", query);
   const i = href.indexOf("?");
   return i < 0 ? "" : href.slice(i);
+}
+
+/** What the clients chose on a file, as the caption of a tile says it: "★ 4.3 · ♥ 3 · 2 Yes". Null when nobody did. */
+export function clientLine(
+  t: (key: "gallery.client.split", vars?: Record<string, string | number>) => string,
+  yesNo: (flag: Flag, count: number) => string,
+  c: ClientFeedback | undefined,
+): string | null {
+  if (!c) return null;
+  const parts: string[] = [];
+  if (c.rated > 0) parts.push(`★ ${c.average.toFixed(1)}`);
+  if (c.likes > 0) parts.push(`♥ ${c.likes}`);
+  const counts = flags.map((f) => [f, c.flags[f] ?? 0] as const);
+  const top = Math.max(...counts.map(([, n]) => n));
+  if (top > 0) {
+    const leaders = counts.filter(([, n]) => n === top);
+    const only = leaders.length === 1 ? leaders[0] : undefined;
+    parts.push(only ? yesNo(only[0], only[1]) : t("gallery.client.split"));
+  }
+  return parts.length ? parts.join(" · ") : null;
 }

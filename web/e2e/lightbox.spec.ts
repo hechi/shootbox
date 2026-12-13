@@ -99,6 +99,6 @@ test("a client opens a photo, marks it and comments, and the photographer sees i
   await team.goto(`/shoots/${env("SHOOTBOX_E2E_CLIENT")}`);
   await team.getByRole("list", { name: "Files" }).locator("button[data-asset]").nth(2).dblclick();
   await expect(team.getByText("This one for the poster.")).toBeVisible();
-  await expect(team.getByText("Chewie", { exact: true })).toBeVisible();
+  await expect(team.locator("ol").getByText("Chewie", { exact: true })).toBeVisible();
   await team.close();
 });

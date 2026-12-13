@@ -43,6 +43,13 @@ export type TeamInviteResult = Schemas["TeamInviteResult"];
 export type TeamInvitationInfo = Schemas["TeamInvitationInfo"];
 export type Inbox = Schemas["Inbox"];
 export type InboxItem = Schemas["InboxItem"];
+export type ClientFeedback = Schemas["ClientFeedback"];
+export type ClientMark = NonNullable<AssetCounts["clients"]>[number];
+export type AssetPicks = {
+  feedback: ClientFeedback;
+  quiet?: string[];
+  items: { actor: string; actorKind: "team" | "client"; state: ReviewState }[];
+};
 export type Role = Schemas["Role"];
 export type Collection = Schemas["Collection"];
 export type CollectionAsset = Schemas["CollectionAsset"];

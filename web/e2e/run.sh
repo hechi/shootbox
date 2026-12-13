@@ -71,7 +71,7 @@ GUEST=$(curl -sf -H 'Content-Type: application/json' -d '{"displayName":"Leia O.
 mark() { curl -sf -X PUT -H "X-Share-Session: $GUEST" -H 'Content-Type: application/json' -d "$3" "$A/assets/${ASSET[$1]}/$2" >/dev/null; }
 mark 0401 rating '{"stars":5}'; mark 0401 label '{"label":"green"}'; mark 0401 flag '{"flag":"yes"}'
 mark 0402 rating '{"stars":3}'; mark 0402 like '{"liked":true}'
-export SHOOTBOX_E2E_API=$A SHOOTBOX_E2E_GALLERY=$GALLERY SHOOTBOX_E2E_GUEST=$GUEST SHOOTBOX_E2E_ASSET3=${ASSET[0403]}
+export SHOOTBOX_E2E_API=$A SHOOTBOX_E2E_GALLERY=$GALLERY SHOOTBOX_E2E_GUEST=$GUEST SHOOTBOX_E2E_ASSET1=${ASSET[0401]} SHOOTBOX_E2E_ASSET3=${ASSET[0403]}
 
 # the client gallery: its own shoot, an open link, a link with a password and a revoked one
 CLIENT=$(seed '{"name":"E2E Client","mode":"collaboration","clientName":"Mos Eisley Eats"}')

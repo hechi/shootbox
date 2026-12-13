@@ -128,6 +128,7 @@ class ExposedInboxRepository(
                         ShootId(it[Shoots.id]),
                         it[Shoots.name],
                         it[AuditLogs.actor],
+                        it[AuditLogs.actorId],
                         files?.toIntOrNull() ?: 0,
                         Instant.ofEpochMilli(it[AuditLogs.at]),
                     )

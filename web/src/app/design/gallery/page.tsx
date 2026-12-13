@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { Gallery } from "@/components/gallery/Gallery";
 import { getT } from "@/i18n/server";
-import { collectionsFixture, galleryFixture as f } from "@/lib/designFixtures";
+import {
+  clientSelectionFixture,
+  collectionsFixture,
+  galleryFixture as f,
+} from "@/lib/designFixtures";
 import { notFound } from "next/navigation";
 
 /** The gallery with the data of the reference screen 05, to compare the layout with the picture. */
@@ -12,14 +16,20 @@ export default async function DesignGallery({
 }) {
   if (process.env.SHOOTBOX_DESIGN_FIXTURES !== "1") notFound();
   const t = await getT();
-  const add = (await searchParams).add === "1";
+  const search = await searchParams;
+  const add = search.add === "1";
+  const clients = search.clients === "1";
   return (
     <Gallery
       t={t}
       shoot={{ ...f.shoot, mode: "collaboration", tools: {} }}
-      query={{ filter: { kind: "all" }, sort: "name" }}
+      query={{
+        filter: clients ? { kind: "clients", client: "c-leia" } : { kind: "all" },
+        sort: "name",
+      }}
       apiQuery=""
-      page={f.page}
+      page={clients ? clientSelectionFixture(f.page) : f.page}
+      sentAt={clients ? "2026-12-12T21:40:00Z" : undefined}
       viewers={f.viewers}
       activity={f.activity}
       gradients={f.gradients}

@@ -4,6 +4,7 @@ package app.shootbox.application
 import app.shootbox.domain.ApplyResult
 import app.shootbox.domain.Asset
 import app.shootbox.domain.AssetId
+import app.shootbox.domain.ClientFeedback
 import app.shootbox.domain.ColorLabel
 import app.shootbox.domain.FieldError
 import app.shootbox.domain.Flag
@@ -42,7 +43,28 @@ data class ReviewPullFilter(
     val flag: Flag? = null,
 )
 
-interface ReviewRepository {
+/** What the clients chose, for the team's views. Not the team's own marks. */
+interface ClientFeedbackRepository {
+    /**
+     * What the clients chose on these assets, without the team's marks. [actor] limits it to one client. Assets
+     * the clients did not mark are missing from the map.
+     */
+    fun clientFeedback(
+        assetIds: Collection<AssetId>,
+        actor: String?,
+    ): Map<AssetId, ClientFeedback>
+
+    /** Which files the clients marked and how many each client did. For the team's filter panel. */
+    fun clientMarks(shootId: ShootId): ClientMarks
+
+    /** The clients of a shoot: people on a client link whose session is still good at [now], oldest first. */
+    fun clientsOf(
+        shootId: ShootId,
+        now: Instant,
+    ): List<ReviewClient>
+}
+
+interface ReviewRepository : ClientFeedbackRepository {
     fun find(
         assetId: AssetId,
         actor: String,
@@ -92,6 +114,20 @@ interface ReviewRepository {
         to: String,
     ): Int
 }
+
+/** A client of a shoot. [id] is what their marks are stored under: the account if they claimed the session. */
+data class ReviewClient(
+    val id: String,
+    val name: String,
+)
+
+/** Everybody's marks on one asset and what the clients chose together. [quiet] are the clients who marked nothing. */
+data class AssetPicks(
+    val items: List<ReviewPick>,
+    val feedback: ClientFeedback,
+    val clients: Int,
+    val quiet: List<String>,
+)
 
 /** One person's marks on an asset. [actorId] is [TEAM_ACTOR] for the photographer's team, else a guest session. */
 data class ReviewPick(
@@ -204,13 +240,22 @@ class ReviewService(
         if (!allowed) forbidden("share.tool_disabled")
     }
 
-    /** Who marked this asset how: the team's own marks and each client's. For team members. */
+    /** Who marked this asset how and what the clients chose together. For team members. */
     fun picks(
         p: Principal,
         assetId: AssetId,
-    ): List<ReviewPick> {
+    ): AssetPicks {
         val (asset, _) = gate.asset(Actor.Staff(p), assetId)
-        return reviews.picks(asset.id)
+        val items = reviews.picks(asset.id)
+        val byClient = items.filter { it.actorId != TEAM_ACTOR }
+        val clients = reviews.clientsOf(asset.shootId, now())
+        val marked = byClient.filter { it.record.state.isMarked() }.map { it.actorId }.toSet()
+        return AssetPicks(
+            items,
+            ClientFeedback.of(byClient.map { it.record.state }),
+            clients.size,
+            clients.filter { it.id !in marked }.map { it.name },
+        )
     }
 
     fun pull(

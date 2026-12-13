@@ -2,14 +2,18 @@
 import { BrandScope } from "@/components/brand/BrandScope";
 import { Lightbox } from "@/components/lightbox/Lightbox";
 import { defaultAccent, themeOf } from "@/lib/brand";
-import { lightboxFixture, clientVersionsFixture } from "@/lib/designFixtures";
+import {
+  clientFeedbackFixture,
+  lightboxFixture,
+  clientVersionsFixture,
+} from "@/lib/designFixtures";
 import { notFound } from "next/navigation";
 
 /** The lightbox with the data of the reference screen, to compare the layout with the picture. */
 export default async function DesignLightbox({
   searchParams,
 }: {
-  searchParams: Promise<{ theme?: string; size?: string; versions?: string }>;
+  searchParams: Promise<{ theme?: string; size?: string; versions?: string; clients?: string }>;
 }) {
   if (process.env.SHOOTBOX_DESIGN_FIXTURES !== "1") notFound();
   const f = lightboxFixture(new Date());
@@ -38,6 +42,7 @@ export default async function DesignLightbox({
         gradients={f.gradients}
         initialPen={!phone}
         revisions={query.versions ? clientVersionsFixture : undefined}
+        clientFeedback={query.clients ? clientFeedbackFixture : undefined}
       />
     </BrandScope>
   );

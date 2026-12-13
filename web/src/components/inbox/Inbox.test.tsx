@@ -103,7 +103,7 @@ describe("Inbox", () => {
       fireEvent.click(screen.getByRole("button", { name: "Open selection" }));
     });
     expect(calls).toEqual([{ url: "/v1/inbox/i2/done", method: "POST", body: undefined }]);
-    expect(push).toHaveBeenCalledWith("/shoots/s1");
+    expect(push).toHaveBeenCalledWith("/shoots/s1?f=client-c-leia&sent=2026-12-14T10%3A00%3A00Z");
     expect(screen.queryByText(/sent a selection/)).toBeNull();
   });
 

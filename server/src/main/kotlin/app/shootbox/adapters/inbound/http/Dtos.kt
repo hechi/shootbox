@@ -13,6 +13,7 @@ import app.shootbox.application.ShootView
 import app.shootbox.application.UploadView
 import app.shootbox.domain.ApiScope
 import app.shootbox.domain.Asset
+import app.shootbox.domain.ClientFeedback
 import app.shootbox.domain.FieldError
 import app.shootbox.domain.ReviewTools
 import app.shootbox.domain.ReviewToolsPatch
@@ -300,6 +301,34 @@ data class ReviewSummaryDto(
     val likes: Int,
     val comments: Int,
     val mine: ReviewStateDto? = null,
+    val clients: ClientFeedbackDto? = null,
+)
+
+@Serializable
+data class ClientFeedbackDto(
+    val average: Double,
+    val rated: Int,
+    val likes: Int,
+    val labels: Map<String, Int>,
+    val flags: Map<String, Int>,
+    val clients: Int? = null,
+)
+
+fun ClientFeedback.toDto(clients: Int? = null) =
+    ClientFeedbackDto(
+        average,
+        rated,
+        likes,
+        labels.mapKeys { it.key.name.lowercase() },
+        flags.mapKeys { it.key.name.lowercase() },
+        clients,
+    )
+
+@Serializable
+data class ClientMarkDto(
+    val id: String,
+    val name: String,
+    val files: Int,
 )
 
 @Serializable
@@ -324,6 +353,8 @@ data class AssetCountsDto(
     val withComments: Int,
     val video: Int,
     val marked: Int,
+    val markedByClients: Int,
+    val clients: List<ClientMarkDto>,
 )
 
 fun AssetCounts.toDto() =
@@ -336,6 +367,8 @@ fun AssetCounts.toDto() =
         withComments,
         video,
         marked,
+        markedByClients,
+        clients.map { ClientMarkDto(it.id, it.name, it.files) },
     )
 
 /**
@@ -354,6 +387,7 @@ fun AssetView.toDto(): AssetDto {
                 flag = (if (rollup != null) rollup.flag else state?.flag)?.name?.lowercase(),
                 likes = rollup?.likes ?: if (state?.liked == true) 1 else 0,
                 comments = comments,
+                clients = clients?.toDto(),
                 mine =
                     review?.let {
                         ReviewStateDto(

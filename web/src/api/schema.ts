@@ -651,7 +651,7 @@ export interface paths {
         };
         /**
          * Who marked an asset how
-         * @description The team's own marks and the marks of each client on a share link, newest first. For team members.
+         * @description The team's own marks and the marks of each client on a share link, newest first, and what the clients chose together (`feedback`). For team members.
          */
         get: operations["listPicks"];
         put?: never;
@@ -1815,6 +1815,15 @@ export interface components {
                 video?: number;
                 /** @description Files with any mark (stars, a label, a flag or a like). For a guest their own marks. */
                 marked?: number;
+                /** @description Files that any client marked. Only for team members, else 0. */
+                markedByClients?: number;
+                /** @description The clients who marked something on this shoot, most files first. Only for team members, else empty. */
+                clients?: {
+                    /** @description What `markedBy` takes. */
+                    id: string;
+                    name: string;
+                    files: number;
+                }[];
             };
         };
         UploadInit: {
@@ -1912,6 +1921,23 @@ export interface components {
             likes?: number;
             comments?: number;
             mine?: components["schemas"]["ReviewState"];
+            clients?: components["schemas"]["ClientFeedback"];
+        };
+        /** @description What the clients chose, without the team's own marks. `average` is over the clients who rated (one decimal, 0 when nobody did) and `rated` is how many that is. `clients` is how many clients the shoot has (people on a client link), when known. In an asset list with `markedBy` set it covers the chosen clients only. */
+        ClientFeedback: {
+            average: number;
+            rated: number;
+            likes: number;
+            /** @description How many clients chose each color. Every color is there. */
+            labels: {
+                [key: string]: number;
+            };
+            /** @description How many clients chose yes, maybe and no. */
+            flags: {
+                [key: string]: number;
+            };
+            /** @description How many clients the shoot has. Only on `GET /assets/{assetId}/picks`. */
+            clients?: number;
         };
         ReviewDelta: {
             items: components["schemas"]["ReviewDeltaItem"][];
@@ -2175,6 +2201,8 @@ export interface components {
             text?: string;
             /** @description How many files the selection holds, for a selection. */
             files?: number;
+            /** @description Who sent the selection, for a selection. What `markedBy` takes on the shoot's file list. */
+            clientId?: string;
             /** Format: date-time */
             at: string;
         };
@@ -2836,6 +2864,11 @@ export interface operations {
                 flag?: components["schemas"]["Flag"];
                 liked?: boolean;
                 hasComments?: boolean;
+                /**
+                 * @description Only for team members. `clients` lists the files that any client marked (stars, a label, a flag or a like);
+                 *     another value is the `id` of one client from `counts.clients`. A client's own request ignores it.
+                 */
+                markedBy?: string;
                 kind?: components["schemas"]["AssetKind"];
                 sort?: "name" | "date" | "likes" | "stars";
                 /** @description Opaque cursor from `nextCursor`. */
@@ -3427,6 +3460,9 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        feedback: components["schemas"]["ClientFeedback"];
+                        /** @description Clients of the shoot who marked nothing on this asset. */
+                        quiet?: string[];
                         items: {
                             /** @description The name when they last marked it. */
                             actor: string;

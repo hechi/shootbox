@@ -24,6 +24,7 @@ import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -32,6 +33,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
@@ -75,13 +77,15 @@ private fun Route.picksRoute(
 ) {
     get("/assets/{assetId}/picks") {
         val p = authn.principal(call, readScopes)
-        val items = reviews.picks(p, AssetId(uuidOr404(call.parameters["assetId"], "asset.not_found")))
+        val picks = reviews.picks(p, AssetId(uuidOr404(call.parameters["assetId"], "asset.not_found")))
         call.respond(
             buildJsonObject {
+                put("feedback", Json.encodeToJsonElement(picks.feedback.toDto(picks.clients)))
+                put("quiet", buildJsonArray { picks.quiet.forEach { add(JsonPrimitive(it)) } })
                 put(
                     "items",
                     buildJsonArray {
-                        items.forEach { pick ->
+                        picks.items.forEach { pick ->
                             add(
                                 buildJsonObject {
                                     put("actor", pick.record.updatedBy.orEmpty())

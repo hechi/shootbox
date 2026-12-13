@@ -204,6 +204,41 @@
   background: var(--surface);
 }
 
+/* with the clients' feedback the panel is taller, and scrolls when a screen is too low for it */
+.panelTall {
+  height: calc(100vh - 110px);
+  overflow-y: auto;
+}
+
+/* the comments keep room for one comment; the panel scrolls when the rest does not fit */
+.panelTall .commentsSection {
+  flex: none;
+}
+
+.panelTall .comments {
+  min-height: 96px;
+  flex: none;
+}
+
+.panelTall .flags {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+.panelTall .flag {
+  padding: 0 10px;
+}
+
+.panelTall .flag:first-child,
+.panelTall .flag:nth-child(3) {
+  min-width: 0;
+}
+
+.panelTall .heart {
+  min-width: 0;
+  padding: 0 12px;
+}
+
 .panelTitle {
   margin: 0;
   font-size: 18px;

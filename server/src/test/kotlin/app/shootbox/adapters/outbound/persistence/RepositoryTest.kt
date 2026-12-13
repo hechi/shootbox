@@ -923,6 +923,113 @@ class RepositoryTest {
 
     @ParameterizedTest
     @EnumSource(DbKind::class)
+    fun `what the clients chose is counted without the team, for all of them or for one`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            val a = newAsset(s.id, 1)
+            val b = newAsset(s.id, 2)
+            val c = newAsset(s.id, 3)
+            listOf(a, b, c).forEach { assets.create(it) }
+            val green = app.shootbox.domain.ColorLabel.GREEN
+            val yes = app.shootbox.domain.Flag.YES
+            val no = app.shootbox.domain.Flag.NO
+            reviews.save("guest-1", rec(a, 1, 5, green, yes, liked = true, at = t0.plusSeconds(1)), 0)
+            reviews.save("guest-2", rec(a, 1, 4, green, no, at = t0.plusSeconds(2)).copy(updatedBy = "Lando C."), 0)
+            reviews.save("guest-2", rec(b, 1, label = app.shootbox.domain.ColorLabel.RED, at = t0.plusSeconds(3)), 0)
+            reviews.save("team", rec(a, 1, 1, at = t0.plusSeconds(4)), 0)
+            reviews.save("team", rec(c, 1, 5, at = t0.plusSeconds(5)), 0)
+
+            val all = reviews.clientFeedback(listOf(a.id, b.id, c.id), null)
+            all.keys shouldBe setOf(a.id, b.id)
+            all.getValue(a.id).let {
+                it.average shouldBe 4.5
+                it.rated shouldBe 2
+                it.likes shouldBe 1
+                it.labels.getValue(green) shouldBe 2
+                it.flags.getValue(yes) shouldBe 1
+                it.flags.getValue(no) shouldBe 1
+            }
+            all.getValue(b.id).rated shouldBe 0
+            reviews.clientFeedback(listOf(a.id, b.id), "guest-2").getValue(a.id).let {
+                it.average shouldBe 4.0
+                it.likes shouldBe 0
+                it.flags.getValue(yes) shouldBe 0
+            }
+            reviews.clientFeedback(listOf(a.id), "guest-9") shouldBe emptyMap()
+            reviews.clientFeedback(emptyList(), null) shouldBe emptyMap()
+
+            val marks = reviews.clientMarks(s.id)
+            marks.files shouldBe 2
+            marks.clients.map { Triple(it.id, it.name, it.files) } shouldContainExactly
+                listOf(Triple("guest-2", "Han Solo", 2), Triple("guest-1", "Han Solo", 1))
+            reviews.clientMarks(shoot().id).files shouldBe 0
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `an asset list can be narrowed to what clients marked, or what one client marked`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            val a = newAsset(s.id, 1)
+            val b = newAsset(s.id, 2)
+            val c = newAsset(s.id, 3)
+            val d = newAsset(s.id, 4)
+            listOf(a, b, c, d).forEach { assets.create(it) }
+            reviews.save("guest-1", rec(a, 1, liked = true, at = t0.plusSeconds(1)), 0)
+            reviews.save("guest-2", rec(b, 1, 3, at = t0.plusSeconds(2)), 0)
+            reviews.save("guest-2", rec(c, 1, at = t0.plusSeconds(3)), 0) // a row with no mark in it
+            reviews.save("team", rec(d, 1, 5, at = t0.plusSeconds(4)), 0)
+
+            fun names(who: String?) =
+                assets
+                    .list(s.id, app.shootbox.application.AssetFilter(markedBy = who), null, 10)
+                    .items
+                    .map { it.filename }
+            names(null) shouldBe listOf("IMG_0001.jpg", "IMG_0002.jpg", "IMG_0003.jpg", "IMG_0004.jpg")
+            names(app.shootbox.application.CLIENTS_ONLY) shouldBe listOf("IMG_0001.jpg", "IMG_0002.jpg")
+            names("guest-2") shouldBe listOf("IMG_0002.jpg")
+            names("team") shouldBe emptyList()
+            names("nobody") shouldBe emptyList()
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `the clients of a shoot are the people on client links whose session is still good`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            val clientLink = link(s.id, 1)
+            val otherLink = link(s.id, 2, app.shootbox.domain.ShareRole.COLLABORATOR)
+            listOf(clientLink, otherLink).forEach { shares.create(it) }
+
+            fun session(
+                n: Int,
+                on: app.shootbox.application.ShareLink,
+                expires: Instant,
+                user: String? = null,
+            ) = app.shootbox.application.GuestSession(
+                "00000000-0000-4000-8000-%012d".format(9700 + n),
+                on.id,
+                "hash-c$n",
+                "Guest $n",
+                t0.plusSeconds(n.toLong()),
+                expires,
+                user,
+            )
+            shares.createSession(session(1, clientLink, t0.plusSeconds(100)))
+            shares.createSession(session(2, clientLink, t0.plusSeconds(100), user = "account-2"))
+            shares.createSession(session(3, clientLink, t0.plusSeconds(5))) // gone by now
+            shares.createSession(session(4, otherLink, t0.plusSeconds(100))) // a collaborator is not a client
+            val now = t0.plusSeconds(50)
+            reviews.clientsOf(s.id, now).map { it.id to it.name } shouldContainExactly
+                listOf("00000000-0000-4000-8000-000000009701" to "Guest 1", "account-2" to "Guest 2")
+            reviews.clientsOf(shoot().id, now) shouldBe emptyList()
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
     fun `many guests marking at once leave a rollup that matches all their marks`(kind: DbKind) =
         withDb(kind) {
             val s = shoot()

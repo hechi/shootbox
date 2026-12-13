@@ -7,6 +7,7 @@ import app.shootbox.application.AssetPage
 import app.shootbox.application.AssetPageKey
 import app.shootbox.application.AssetRepository
 import app.shootbox.application.AssetSort
+import app.shootbox.application.CLIENTS_ONLY
 import app.shootbox.application.Upload
 import app.shootbox.application.UploadPart
 import app.shootbox.application.UploadRepository
@@ -20,6 +21,7 @@ import app.shootbox.domain.Flag
 import app.shootbox.domain.OrgId
 import app.shootbox.domain.ROLLUP_ACTOR
 import app.shootbox.domain.ShootId
+import app.shootbox.domain.TEAM_ACTOR
 import org.jetbrains.exposed.v1.core.Case
 import org.jetbrains.exposed.v1.core.Coalesce
 import org.jetbrains.exposed.v1.core.Column
@@ -41,6 +43,7 @@ import org.jetbrains.exposed.v1.core.intLiteral
 import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.less
+import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.core.notInSubQuery
 import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.jdbc.Database
@@ -277,6 +280,7 @@ class ExposedAssetRepository(
             false -> op = op and (likes eq 0)
             null -> Unit
         }
+        f.markedBy?.let { op = op and (Assets.id inSubQuery clientMarked(it)) }
         val commented = Comments.select(Comments.assetId)
         when (f.hasComments) {
             true -> op = op and (Assets.id inSubQuery commented)
@@ -285,6 +289,22 @@ class ExposedAssetRepository(
         }
         return op
     }
+
+    /** The assets that [who] marked: any client for [CLIENTS_ONLY], else the client with that id. */
+    private fun clientMarked(who: String) =
+        ReviewStates.select(ReviewStates.assetId).where {
+            val person: Op<Boolean> =
+                when (who) {
+                    CLIENTS_ONLY -> ReviewStates.actorId neq TEAM_ACTOR
+                    TEAM_ACTOR -> Op.FALSE // the team's marks are not the clients'
+                    else -> ReviewStates.actorId eq who
+                }
+            person and
+                (
+                    (ReviewStates.stars greater 0) or ReviewStates.label.isNotNull() or
+                        ReviewStates.flag.isNotNull() or (ReviewStates.liked eq true)
+                )
+        }
 
     /** What STARS and LIKES sort by. Assets nobody marked count as 0. */
     private fun rankOf(

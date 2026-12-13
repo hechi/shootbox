@@ -6,6 +6,7 @@ import { en } from "@/i18n/en";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AssetGrid, nextIndex } from "./AssetGrid";
+import { ClientBanner } from "./ClientBanner";
 import { FilterPanel } from "./FilterPanel";
 import { GalleryHeader } from "./GalleryHeader";
 import { GalleryViewProvider, ViewToggles } from "./GalleryView";
@@ -192,5 +193,100 @@ describe("GalleryHeader", () => {
     expect(screen.getByRole("button", { name: "Download all" }).getAttribute("aria-disabled")).toBe(
       "true",
     );
+  });
+});
+
+describe("the clients' files", () => {
+  const counts = {
+    all: 20,
+    markedByClients: 12,
+    clients: [
+      { id: "c-leia", name: "Leia O.", files: 12 },
+      { id: "c-lando", name: "Lando C.", files: 5 },
+    ],
+  };
+  const query = { filter: { kind: "clients", client: "c-leia" }, sort: "name" } as const;
+
+  it("lists the row with its count, and keeps it lit for one client", () => {
+    wrap(<FilterPanel t={t} shootId="s" query={query} counts={counts} activity={[]} />);
+    const row = screen.getByRole("link", { name: /Marked by clients/ });
+    expect(row.textContent).toContain("12");
+    expect(row.getAttribute("aria-current")).toBe("true");
+  });
+
+  it("leaves the row out when no client marked anything", () => {
+    wrap(
+      <FilterPanel
+        t={t}
+        shootId="s"
+        query={{ filter: { kind: "all" }, sort: "name" }}
+        counts={{ all: 20, markedByClients: 0, clients: [] }}
+        activity={[]}
+      />,
+    );
+    expect(screen.queryByRole("link", { name: /Marked by clients/ })).toBeNull();
+  });
+
+  it("names the sender, links each client, and writes what they chose under the files", () => {
+    wrap(
+      <>
+        <ClientBanner
+          t={t}
+          shootId="s"
+          query={query}
+          counts={counts}
+          sentAt="2026-12-12T21:40:00Z"
+        />
+        <AssetGrid
+          shootId="s"
+          page={{
+            items: [
+              asset(1, {
+                review: {
+                  stars: 0,
+                  likes: 0,
+                  comments: 0,
+                  clients: {
+                    average: 4.3,
+                    rated: 3,
+                    likes: 3,
+                    labels: {},
+                    flags: { yes: 2, maybe: 0, no: 0 },
+                  },
+                },
+              } as never),
+            ],
+          }}
+          query=""
+          emptyText="none"
+          clientView
+        />
+      </>,
+    );
+    expect(screen.getByText("Leia O. sent a selection")).toBeTruthy();
+    expect(screen.getByText(/12 files/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Everyone" }).getAttribute("href")).toBe(
+      "/shoots/s?f=clients",
+    );
+    expect(screen.getByRole("link", { name: "Lando C." }).getAttribute("href")).toBe(
+      "/shoots/s?f=client-c-lando",
+    );
+    expect(screen.getByRole("link", { name: "Leia O." }).getAttribute("aria-current")).toBe("true");
+    expect(screen.getByRole("link", { name: "Show all files" }).getAttribute("href")).toBe(
+      "/shoots/s",
+    );
+    expect(screen.getByText("★ 4.3 · ♥ 3 · 2 Yes")).toBeTruthy();
+  });
+
+  it("is not shown for other filters", () => {
+    wrap(
+      <ClientBanner
+        t={t}
+        shootId="s"
+        query={{ filter: { kind: "all" }, sort: "name" }}
+        counts={counts}
+      />,
+    );
+    expect(screen.queryByRole("navigation", { name: "Show the files of" })).toBeNull();
   });
 });
