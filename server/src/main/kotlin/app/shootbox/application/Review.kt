@@ -82,6 +82,15 @@ interface ReviewRepository {
 
     /** Works out the rollup of assets that have marks but no rollup yet. Returns how many it made. */
     fun rebuildMissingSummaries(): Int
+
+    /**
+     * Gives the marks of [from] to [to]. Where both marked the same asset the newer mark stays. Returns the number of
+     * assets that had marks of [from].
+     */
+    fun moveActor(
+        from: String,
+        to: String,
+    ): Int
 }
 
 /** One person's marks on an asset. [actorId] is [TEAM_ACTOR] for the photographer's team, else a guest session. */

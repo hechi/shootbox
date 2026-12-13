@@ -6,13 +6,17 @@ import app.shootbox.application.ShareLink
 import app.shootbox.application.ShareRepository
 import app.shootbox.domain.ShareRole
 import app.shootbox.domain.ShootId
+import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
+import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.jetbrains.exposed.v1.jdbc.update
@@ -32,6 +36,7 @@ class ExposedShareRepository(
                 it[passwordHash] = link.passwordHash
                 it[watermark] = link.watermark
                 it[useBranding] = link.useBranding
+                it[guestsMayRegister] = link.guestsMayRegister
                 it[notify] = link.notifyOnActivity
                 it[expiresAt] = link.expiresAt?.toEpochMilli()
                 it[revokedAt] = link.revokedAt?.toEpochMilli()
@@ -75,6 +80,7 @@ class ExposedShareRepository(
                 it[passwordHash] = link.passwordHash
                 it[watermark] = link.watermark
                 it[useBranding] = link.useBranding
+                it[guestsMayRegister] = link.guestsMayRegister
                 it[notify] = link.notifyOnActivity
                 it[expiresAt] = link.expiresAt?.toEpochMilli()
                 it[revokedAt] = link.revokedAt?.toEpochMilli()
@@ -91,6 +97,7 @@ class ExposedShareRepository(
                 it[displayName] = session.displayName
                 it[createdAt] = session.createdAt.toEpochMilli()
                 it[expiresAt] = session.expiresAt.toEpochMilli()
+                it[userId] = session.userId
             }
         }
     }
@@ -101,17 +108,53 @@ class ExposedShareRepository(
                 .selectAll()
                 .where { ShareSessions.tokenHash eq tokenHash }
                 .singleOrNull()
-                ?.let {
-                    GuestSession(
-                        it[ShareSessions.id],
-                        it[ShareSessions.shareId],
-                        it[ShareSessions.tokenHash],
-                        it[ShareSessions.displayName],
-                        Instant.ofEpochMilli(it[ShareSessions.createdAt]),
-                        Instant.ofEpochMilli(it[ShareSessions.expiresAt]),
-                    )
-                }
+                ?.toSession()
         }
+
+    override fun findSessionById(id: String): GuestSession? =
+        transaction(db) {
+            ShareSessions
+                .selectAll()
+                .where { ShareSessions.id eq id }
+                .singleOrNull()
+                ?.toSession()
+        }
+
+    override fun listSessions(
+        shootId: ShootId,
+        now: Instant,
+    ): List<GuestSession> =
+        transaction(db) {
+            ShareSessions
+                .join(ShareLinks, JoinType.INNER, ShareSessions.shareId, ShareLinks.id)
+                .select(ShareSessions.columns)
+                .where {
+                    (ShareLinks.shootId eq shootId.value) and (ShareSessions.expiresAt greater now.toEpochMilli())
+                }.orderBy(ShareSessions.createdAt to SortOrder.ASC, ShareSessions.id to SortOrder.ASC)
+                .map { it.toSession() }
+        }
+
+    override fun bindSession(
+        id: String,
+        userId: String,
+    ) {
+        transaction(db) { ShareSessions.update({ ShareSessions.id eq id }) { it[ShareSessions.userId] = userId } }
+    }
+
+    override fun deleteSession(id: String) {
+        transaction(db) { ShareSessions.deleteWhere { ShareSessions.id eq id } }
+    }
+
+    private fun ResultRow.toSession() =
+        GuestSession(
+            this[ShareSessions.id],
+            this[ShareSessions.shareId],
+            this[ShareSessions.tokenHash],
+            this[ShareSessions.displayName],
+            Instant.ofEpochMilli(this[ShareSessions.createdAt]),
+            Instant.ofEpochMilli(this[ShareSessions.expiresAt]),
+            this[ShareSessions.userId],
+        )
 
     override fun deleteExpiredSessions(now: Instant): Int =
         transaction(db) { ShareSessions.deleteWhere { expiresAt lessEq now.toEpochMilli() } }
@@ -131,5 +174,6 @@ class ExposedShareRepository(
             revokedAt = this[ShareLinks.revokedAt]?.let(Instant::ofEpochMilli),
             createdAt = Instant.ofEpochMilli(this[ShareLinks.createdAt]),
             createdBy = this[ShareLinks.createdBy],
+            guestsMayRegister = this[ShareLinks.guestsMayRegister],
         )
 }

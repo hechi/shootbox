@@ -86,6 +86,28 @@ class ExposedUserRepository(
                 ?.toUser()
         }
 
+    override fun findByIds(ids: Collection<UserId>): Map<UserId, User> =
+        if (ids.isEmpty()) {
+            emptyMap()
+        } else {
+            transaction(db) {
+                Users
+                    .selectAll()
+                    .where { Users.id inList ids.map { it.value } }
+                    .map { it.toUser() }
+                    .associateBy { it.id }
+            }
+        }
+
+    override fun listTeam(orgId: OrgId): List<User> =
+        transaction(db) {
+            Users
+                .selectAll()
+                .where { (Users.orgId eq orgId.value) and (Users.role neq "client") and (Users.scoped eq false) }
+                .orderBy(Users.createdAt to SortOrder.ASC, Users.id to SortOrder.ASC)
+                .map { it.toUser() }
+        }
+
     override fun organizationName(id: OrgId): String? =
         transaction(db) {
             Organizations
@@ -120,6 +142,17 @@ class ExposedUserRepository(
                 it[locale] = user.locale
                 it[disabled] = user.disabled
                 it[createdAt] = user.createdAt.ms()
+                it[scoped] = user.scoped
+            }
+        }
+    }
+
+    override fun update(user: User) {
+        transaction(db) {
+            Users.update({ Users.id eq user.id.value }) {
+                it[role] = user.role.name.lowercase()
+                it[scoped] = user.scoped
+                it[displayName] = user.displayName
             }
         }
     }
@@ -134,6 +167,7 @@ class ExposedUserRepository(
             locale = this[Users.locale],
             disabled = this[Users.disabled],
             createdAt = this[Users.createdAt].toInstant(),
+            scoped = this[Users.scoped],
         )
 }
 
@@ -347,6 +381,8 @@ class ExposedShootRepository(
             val owned = Shoots.select(Shoots.id).where { (Shoots.id eq id.value) and (Shoots.orgId eq orgId.value) }
             val assets = Assets.select(Assets.id).where { Assets.shootId inSubQuery owned }
             val links = ShareLinks.select(ShareLinks.id).where { ShareLinks.shootId inSubQuery owned }
+            ShootMembers.deleteWhere { shootId inSubQuery owned }
+            Invitations.deleteWhere { shootId inSubQuery owned }
             ShareSessions.deleteWhere { shareId inSubQuery links }
             ShareLinks.deleteWhere { shootId inSubQuery owned }
             ReviewSummaries.deleteWhere { assetId inSubQuery assets }

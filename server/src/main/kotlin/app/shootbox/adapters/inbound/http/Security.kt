@@ -4,6 +4,7 @@ package app.shootbox.adapters.inbound.http
 import app.shootbox.application.Actor
 import app.shootbox.application.ApiKeyService
 import app.shootbox.application.AuthService
+import app.shootbox.application.GuestPrincipal
 import app.shootbox.application.GuestService
 import app.shootbox.application.Principal
 import app.shootbox.application.forbidden
@@ -112,6 +113,19 @@ class Authn(
             return Actor.Guest(guests.authenticate(token) ?: unauthorized("share.session_invalid"))
         }
         return Actor.Staff(principal(call, needs))
+    }
+
+    /** The signed-in account of the browser, if there is one. A bearer key does not count. */
+    fun optionalSession(call: ApplicationCall): Principal? = call.sessionToken()?.let(auth::authenticate)
+
+    /** A guest of a link, from `X-Share-Session`. */
+    fun guest(call: ApplicationCall): GuestPrincipal {
+        val token =
+            call.request
+                .header(SHARE_SESSION_HEADER)
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+        return token?.let(guests::authenticate) ?: unauthorized("share.session_invalid")
     }
 
     fun principal(

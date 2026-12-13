@@ -192,10 +192,23 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** People with access to a shoot */
+        /**
+         * People with access to a shoot
+         * @description The team of the organization (they see every shoot), people invited to this shoot with an account, guests who
+         *     opened a link of the shoot without an account, and invitations that nobody accepted yet. Owners, admins and
+         *     collaborators may read it. Guests are listed once for each session; a guest who joins twice is listed twice.
+         */
         get: operations["listShootMembers"];
         put?: never;
-        /** Invite a collaborator or client by email */
+        /**
+         * Invite a collaborator or client by email
+         * @description Makes an invitation that is good for 14 days and sends it by email when the server has mail set up
+         *     (`SHOOTBOX_SMTP_HOST`). Without mail the answer holds `acceptUrl` so the inviter can send it by hand. A client
+         *     invitation makes sure the shoot has a link for clients. Inviting an address that is already a member, or that has
+         *     a waiting invitation, is a 409. Not for API keys, nor for people invited to single shoots.
+         *     `guestId` is the id of a guest of this shoot (see the list): once the invitation is accepted, that guest's picks,
+         *     comments and drawings belong to the new account.
+         */
         post: operations["inviteMember"];
         delete?: never;
         options?: never;
@@ -216,12 +229,62 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Remove a member */
+        /**
+         * Remove a member
+         * @description Takes an invited person off the shoot, withdraws a waiting invitation, or ends a guest's session. The account of
+         *     a removed person stays (their picks stay too); it just has no access to this shoot. The team cannot be removed here.
+         */
         delete: operations["removeMember"];
         options?: never;
         head?: never;
-        /** Change the role of a member */
+        /**
+         * Change the role of a member
+         * @description For invited people (waiting or with an account): a collaborator becomes a client and the other way round. The
+         *     team of the organization and guests have no role to change here (422).
+         */
         patch: operations["updateMember"];
+        trace?: never;
+    };
+    "/invitations/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What an invitation is for
+         * @description Public, for the page that opens from the email. Rate limited. A used, withdrawn or old invitation is 410.
+         */
+        get: operations["getInvitation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/invitations/{token}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept an invitation
+         * @description Makes the account (display name and a password of 12 characters or more) and signs it in. When the address
+         *     already has an account, the person must be signed in as that account and sends no body: the invitation then only
+         *     adds the access. Rate limited.
+         */
+        post: operations["acceptInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/shoots/{shootId}/assets": {
@@ -821,7 +884,9 @@ export interface paths {
         put?: never;
         /**
          * Start a guest session with a display name and optional password
-         * @description Rate limited. Wrong passwords are throttled per link and per address.
+         * @description Rate limited. Wrong passwords are throttled per link and per address. A client who is signed in (session cookie)
+         *     gets a session that is their account: their picks are the same on every visit and device, and their name is the
+         *     name of the account.
          */
         post: operations["openShareSession"];
         delete?: never;
@@ -861,9 +926,33 @@ export interface paths {
         put?: never;
         /**
          * Attach a guest session to an account
-         * @description Moves the guest's picks and comments to the signed-in user.
+         * @description Moves the picks, comments and drawings of the guest session (`X-Share-Session`) to the signed-in account of a
+         *     client, and from then on the session is that account. Only for client accounts. Two sessions of one account
+         *     that marked the same photo keep the newer mark.
          */
         post: operations["claimGuestSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/share/{token}/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A guest makes an account
+         * @description Only on a link with `guestsMayRegister`. Makes a client account with the address and password (12 characters or
+         *     more), moves the guest's picks to it as `claim` does, adds the account to the shoot, and signs it in (session
+         *     cookie). An address that has an account is a 409: sign in, then claim. Rate limited.
+         */
+        post: operations["registerGuest"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1318,18 +1407,65 @@ export interface components {
             };
         };
         Member: {
+            /** @description The id of the user, of the guest session, or of the invitation, by `kind`. */
             id: components["schemas"]["Id"];
             role: components["schemas"]["Role"];
             displayName: string;
             /** Format: email */
             email?: string;
+            /**
+             * @description `team` works in the organization and has every shoot. `member` is invited to this shoot and has an account.
+             *     `guest` opened a link without an account. `invited` has an invitation that nobody accepted yet.
+             * @enum {string}
+             */
+            kind: "team" | "member" | "guest" | "invited";
             isGuest?: boolean;
+            /** @description The person who asks. */
+            isYou?: boolean;
+            hasAccount?: boolean;
+            invitedAt?: components["schemas"]["Timestamp"];
+            expiresAt?: components["schemas"]["Timestamp"];
         };
         MemberInvite: {
             /** Format: email */
             email: string;
             role: components["schemas"]["ShareRole"];
             message?: string;
+            guestId?: components["schemas"]["Id"];
+        };
+        InviteResult: {
+            member: components["schemas"]["Member"];
+            emailSent: boolean;
+            /**
+             * Format: uri
+             * @description Only when no email was sent. Whoever has it can accept the invitation, so it goes to the invited person only.
+             */
+            acceptUrl?: string;
+        };
+        InvitationInfo: {
+            shootName: string;
+            studioName?: string;
+            role: components["schemas"]["ShareRole"];
+            /** Format: email */
+            email: string;
+            invitedBy?: string;
+            message?: string;
+            /** @description The address has an account already, so the person signs in instead of making one. */
+            accountExists: boolean;
+        };
+        InvitationAccept: {
+            displayName?: string;
+            /** Format: password */
+            password?: string;
+        };
+        InvitationAccepted: {
+            user: components["schemas"]["User"];
+            shootId: components["schemas"]["Id"];
+            /**
+             * Format: uri
+             * @description For a client, the link of the gallery.
+             */
+            shareUrl?: string;
         };
         Asset: {
             id: components["schemas"]["Id"];
@@ -1582,6 +1718,8 @@ export interface components {
             watermark?: boolean;
             useBranding?: boolean;
             notifyOnActivity?: boolean;
+            /** @description Guests of this link may make an account (`POST /share/{token}/register`). */
+            guestsMayRegister?: boolean;
             expiresAt?: components["schemas"]["Timestamp"] | null;
             revokedAt?: components["schemas"]["Timestamp"] | null;
             createdAt: components["schemas"]["Timestamp"];
@@ -1596,6 +1734,8 @@ export interface components {
             useBranding: boolean;
             /** @default true */
             notifyOnActivity: boolean;
+            /** @default false */
+            guestsMayRegister: boolean;
             expiresAt?: components["schemas"]["Timestamp"];
         };
         ShareLinkUpdate: {
@@ -1605,6 +1745,7 @@ export interface components {
             watermark?: boolean;
             useBranding?: boolean;
             notifyOnActivity?: boolean;
+            guestsMayRegister?: boolean;
             /** Format: date-time */
             expiresAt?: string | null;
             revoked?: boolean;
@@ -1614,6 +1755,9 @@ export interface components {
             shootId: components["schemas"]["Id"];
             shootName: string;
             studioName?: string;
+            /** @description The guest is signed in as an account of a client. */
+            hasAccount?: boolean;
+            guestsMayRegister?: boolean;
             clientName?: string;
             /**
              * Format: uuid
@@ -1780,6 +1924,7 @@ export interface components {
         AssetId: components["schemas"]["Id"];
         UploadId: components["schemas"]["Id"];
         ApiKeyId: components["schemas"]["Id"];
+        InvitationToken: string;
         ShareToken: string;
         /** @description Opaque cursor from `nextCursor`. */
         Cursor: string;
@@ -2174,9 +2319,10 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Member"];
+                    "application/json": components["schemas"]["InviteResult"];
                 };
             };
+            409: components["responses"]["Error"];
             422: components["responses"]["Error"];
             "4XX": components["responses"]["Error"];
         };
@@ -2228,6 +2374,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Member"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    getInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: components["parameters"]["InvitationToken"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invitation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationInfo"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    acceptInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: components["parameters"]["InvitationToken"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["InvitationAccept"];
+            };
+        };
+        responses: {
+            /** @description Accepted. The session cookie is set. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationAccepted"];
                 };
             };
             "4XX": components["responses"]["Error"];
@@ -3302,6 +3498,41 @@ export interface operations {
                     "application/json": components["schemas"]["User"];
                 };
             };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    registerGuest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: components["parameters"]["ShareToken"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: email */
+                    email: string;
+                    /** Format: password */
+                    password: string;
+                    displayName?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The account. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             "4XX": components["responses"]["Error"];
         };
     };

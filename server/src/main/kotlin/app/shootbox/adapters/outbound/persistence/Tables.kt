@@ -22,6 +22,7 @@ object Users : Table("users") {
     val locale = varchar("locale", 10)
     val disabled = bool("disabled")
     val createdAt = long("created_at")
+    val scoped = bool("shoot_scoped")
     override val primaryKey = PrimaryKey(id)
 }
 
@@ -190,6 +191,7 @@ object ShareLinks : Table("share_links") {
     val passwordHash = varchar("password_hash", 255).nullable()
     val watermark = bool("watermark")
     val useBranding = bool("use_branding")
+    val guestsMayRegister = bool("guests_may_register")
     val notify = bool("notify")
     val expiresAt = long("expires_at").nullable()
     val revokedAt = long("revoked_at").nullable()
@@ -205,6 +207,7 @@ object ShareSessions : Table("share_sessions") {
     val displayName = varchar("display_name", 80)
     val createdAt = long("created_at")
     val expiresAt = long("expires_at")
+    val userId = varchar("user_id", 36).nullable()
     override val primaryKey = PrimaryKey(id)
 }
 
@@ -282,4 +285,31 @@ object OrgBranding : Table("org_branding") {
     val clientsSetTheme = bool("clients_set_theme")
     val updatedAt = long("updated_at")
     override val primaryKey = PrimaryKey(orgId)
+}
+
+object ShootMembers : Table("shoot_members") {
+    val shootId = varchar("shoot_id", 36)
+    val userId = varchar("user_id", 36)
+    val role = varchar("role", 20)
+    val addedBy = varchar("added_by", 100)
+    val createdAt = long("created_at")
+    override val primaryKey = PrimaryKey(shootId, userId)
+}
+
+object Invitations : Table("invitations") {
+    val id = varchar("id", 36)
+    val orgId = varchar("org_id", 36)
+    val shootId = varchar("shoot_id", 36)
+    val email = varchar("email", 254)
+    val role = varchar("role", 20)
+    val tokenHash = varchar("token_hash", 64)
+    val invitedBy = varchar("invited_by", 100)
+    val invitedById = varchar("invited_by_id", 36)
+    val message = text("message").nullable()
+    val claimSessionId = varchar("claim_session_id", 36).nullable()
+    val createdAt = long("created_at")
+    val expiresAt = long("expires_at")
+    val acceptedAt = long("accepted_at").nullable()
+    val revokedAt = long("revoked_at").nullable()
+    override val primaryKey = PrimaryKey(id)
 }

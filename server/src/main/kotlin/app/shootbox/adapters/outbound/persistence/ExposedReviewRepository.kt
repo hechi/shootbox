@@ -80,6 +80,40 @@ class ExposedReviewRepository(
     private val refreshLock = Any()
 
     /** Works out the rollup of one asset again from all its marks. */
+    override fun moveActor(
+        from: String,
+        to: String,
+    ): Int {
+        val assets =
+            transaction(db) {
+                val mine =
+                    ReviewStates
+                        .selectAll()
+                        .where { ReviewStates.actorId eq from }
+                        .map { it[ReviewStates.assetId] to it[ReviewStates.updatedAt] }
+                for ((asset, at) in mine) {
+                    val other =
+                        ReviewStates
+                            .selectAll()
+                            .where { (ReviewStates.assetId eq asset) and (ReviewStates.actorId eq to) }
+                            .singleOrNull()
+                    if (other != null && other[ReviewStates.updatedAt] >= at) {
+                        ReviewStates.deleteWhere { (ReviewStates.assetId eq asset) and (ReviewStates.actorId eq from) }
+                        continue
+                    }
+                    if (other != null) {
+                        ReviewStates.deleteWhere { (ReviewStates.assetId eq asset) and (ReviewStates.actorId eq to) }
+                    }
+                    ReviewStates.update({ (ReviewStates.assetId eq asset) and (ReviewStates.actorId eq from) }) {
+                        it[ReviewStates.actorId] = to
+                    }
+                }
+                mine.map { it.first }
+            }
+        assets.forEach { refresh(AssetId(it)) }
+        return assets.size
+    }
+
     private fun refresh(assetId: AssetId) {
         synchronized(refreshLock) {
             transaction(db) {

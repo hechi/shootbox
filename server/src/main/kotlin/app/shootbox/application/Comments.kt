@@ -40,6 +40,12 @@ interface CommentRepository {
 
     /** Number of comments per asset. Assets without comments are missing from the map. */
     fun countByAssets(assetIds: Collection<AssetId>): Map<AssetId, Int>
+
+    /** The comments of the guest session [from] become those of the account [to]. */
+    fun moveAuthor(
+        from: String,
+        to: String,
+    ): Int
 }
 
 interface AnnotationRepository {
@@ -53,6 +59,12 @@ interface AnnotationRepository {
     fun delete(id: String)
 
     fun countForAsset(assetId: AssetId): Int
+
+    /** The drawings of the guest session [from] become those of the account [to]. */
+    fun moveAuthor(
+        from: String,
+        to: String,
+    ): Int
 }
 
 data class CommentInput(

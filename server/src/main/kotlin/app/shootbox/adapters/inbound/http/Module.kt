@@ -9,9 +9,12 @@ import app.shootbox.application.AuthService
 import app.shootbox.application.BrandingService
 import app.shootbox.application.CheckHealth
 import app.shootbox.application.CommentService
+import app.shootbox.application.GuestAccountService
 import app.shootbox.application.GuestService
+import app.shootbox.application.InvitationService
 import app.shootbox.application.LiveService
 import app.shootbox.application.MediaAccess
+import app.shootbox.application.MembershipService
 import app.shootbox.application.ObjectStorage
 import app.shootbox.application.ReviewService
 import app.shootbox.application.RevisionService
@@ -59,6 +62,9 @@ class Dependencies(
     val storageUsage: StorageUsageService,
     val shares: ShareService,
     val guests: GuestService,
+    val guestAccounts: GuestAccountService,
+    val members: MembershipService,
+    val invitations: InvitationService,
     val branding: BrandingService,
     val storage: ObjectStorage,
     val version: String,
@@ -95,7 +101,8 @@ fun Application.shootboxModule(deps: Dependencies) {
             eventRoutes(authn, deps.live, deps.viewers)
             orgRoutes(authn, deps.storageUsage)
             brandingRoutes(authn, deps.branding, deps.organizationName)
-            shareRoutes(authn, deps.shares, deps.guests, deps.settings)
+            shareRoutes(authn, deps.shares, deps.guests, deps.guestAccounts, deps.settings)
+            memberRoutes(authn, deps.members, deps.invitations, deps.settings)
         }
     }
 }

@@ -158,6 +158,11 @@ class ExposedCommentRepository(
             editedAt = this[Comments.editedAt]?.instant(),
             resolvedInRevision = this[Comments.resolvedInRevision],
         )
+
+    override fun moveAuthor(
+        from: String,
+        to: String,
+    ): Int = transaction(db) { Comments.update({ Comments.authorId eq from }) { it[Comments.authorId] = to } }
 }
 
 class ExposedAnnotationRepository(
@@ -252,4 +257,9 @@ class ExposedAnnotationRepository(
                 Point(xy[0].jsonPrimitive.doubleOrNull ?: 0.0, xy[1].jsonPrimitive.doubleOrNull ?: 0.0)
             }
     }
+
+    override fun moveAuthor(
+        from: String,
+        to: String,
+    ): Int = transaction(db) { Annotations.update({ Annotations.authorId eq from }) { it[Annotations.authorId] = to } }
 }

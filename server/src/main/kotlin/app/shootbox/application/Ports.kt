@@ -25,6 +25,11 @@ interface UserRepository {
 
     fun findById(id: UserId): User?
 
+    fun findByIds(ids: Collection<UserId>): Map<UserId, User>
+
+    /** The people of the organization who see every shoot, oldest first. */
+    fun listTeam(orgId: OrgId): List<User>
+
     fun createOrganization(org: Organization)
 
     fun organizationName(id: OrgId): String?
@@ -33,6 +38,9 @@ interface UserRepository {
         user: User,
         passwordHash: String?,
     )
+
+    /** Changes the role and the scope of an account. */
+    fun update(user: User)
 }
 
 data class StoredSession(

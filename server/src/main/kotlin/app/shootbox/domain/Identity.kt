@@ -30,6 +30,8 @@ data class User(
     val locale: String = "en",
     val disabled: Boolean = false,
     val createdAt: Instant,
+    /** Sees only the shoots they are a member of, as a person invited to single shoots does. */
+    val scoped: Boolean = false,
 )
 
 object Email {

@@ -38,8 +38,13 @@ test("the photographer shares the gallery: link, tools, password and end date", 
   // downloads on: the new session gets the tool (it is read when the session starts)
   const downloads = dialog.getByRole("switch", { name: "Downloads" });
   await expect(downloads).not.toBeChecked();
+  // the switch moves at once; wait until the server has the change before a client joins
+  const stored = page.waitForResponse(
+    (r) => r.url().includes("/v1/shares/") && r.request().method() === "PATCH",
+  );
   await downloads.check();
   await expect(downloads).toBeChecked();
+  await stored;
   await dialog.getByLabel("Password").fill("short");
   await dialog.getByLabel("Password").blur();
   await expect(dialog.getByRole("alert")).toHaveText("Use at least 6 characters.");

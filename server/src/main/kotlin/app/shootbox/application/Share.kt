@@ -7,11 +7,13 @@ import app.shootbox.domain.OrgId
 import app.shootbox.domain.Policy
 import app.shootbox.domain.ReviewTools
 import app.shootbox.domain.ReviewToolsPatch
+import app.shootbox.domain.Role
 import app.shootbox.domain.ShareRole
 import app.shootbox.domain.Shoot
 import app.shootbox.domain.ShootId
 import app.shootbox.domain.ShootMode
 import app.shootbox.domain.ShootStatus
+import app.shootbox.domain.User
 import app.shootbox.domain.ValidationException
 import app.shootbox.domain.limitedBy
 import app.shootbox.domain.merge
@@ -35,6 +37,8 @@ data class ShareLink(
     val revokedAt: Instant?,
     val createdAt: Instant,
     val createdBy: String,
+    /** Guests may make an account (the people list offers it, and so does the gallery). */
+    val guestsMayRegister: Boolean = false,
 )
 
 data class GuestSession(
@@ -44,9 +48,29 @@ data class GuestSession(
     val displayName: String,
     val createdAt: Instant,
     val expiresAt: Instant,
+    /** The account that claimed the session. From then on the session is that account. */
+    val userId: String? = null,
 )
 
-interface ShareRepository {
+/** The sessions of guests, for the list of people on a shoot and for claiming. */
+interface GuestSessionAdmin {
+    fun findSessionById(id: String): GuestSession?
+
+    /** The sessions that are still good on any link of the shoot, oldest first. */
+    fun listSessions(
+        shootId: ShootId,
+        now: Instant,
+    ): List<GuestSession>
+
+    fun bindSession(
+        id: String,
+        userId: String,
+    )
+
+    fun deleteSession(id: String)
+}
+
+interface ShareRepository : GuestSessionAdmin {
     fun create(link: ShareLink)
 
     fun find(id: String): ShareLink?
@@ -72,6 +96,7 @@ data class ShareCreate(
     val useBranding: Boolean?,
     val notifyOnActivity: Boolean?,
     val expiresAt: Instant?,
+    val guestsMayRegister: Boolean? = null,
 )
 
 /** A field the caller sent explicitly. [Absent] leaves it alone, [Value] with null clears it. */
@@ -91,6 +116,7 @@ data class ShareUpdate(
     val notifyOnActivity: Boolean? = null,
     val expiresAt: Change<Instant> = Change.Absent,
     val revoked: Boolean? = null,
+    val guestsMayRegister: Boolean? = null,
 )
 
 data class SharePublicInfo(
@@ -100,6 +126,7 @@ data class SharePublicInfo(
     /** The name of the photographer's organization, shown as the brand of the gallery. */
     val studioName: String? = null,
     val branding: Branding = Branding(),
+    val guestsMayRegister: Boolean = false,
 )
 
 /** Who a guest is on their link, for the pages of the gallery. */
@@ -111,6 +138,8 @@ data class GuestInfo(
     val coverAssetId: String? = null,
     val shootDate: Instant? = null,
     val branding: Branding = Branding(),
+    val hasAccount: Boolean = false,
+    val guestsMayRegister: Boolean = false,
 )
 
 data class GuestSessionResult(
@@ -173,6 +202,7 @@ class ShareService(
                 revokedAt = null,
                 createdAt = now(),
                 createdBy = p.user.id.value,
+                guestsMayRegister = input.guestsMayRegister ?: false,
             )
         shares.create(link)
         // the first link takes a shoot out of draft: it is shared now
@@ -280,18 +310,27 @@ private fun ShareLink.changedBy(
     watermark = change.watermark ?: watermark,
     useBranding = change.useBranding ?: useBranding,
     notifyOnActivity = change.notifyOnActivity ?: notifyOnActivity,
-    expiresAt =
-        when (val c = change.expiresAt) {
-            Change.Absent -> expiresAt
-            is Change.Value -> c.value
-        },
-    revokedAt =
-        when (change.revoked) {
-            true -> revokedAt ?: now
-            false -> null
-            null -> revokedAt
-        },
+    guestsMayRegister = change.guestsMayRegister ?: guestsMayRegister,
+    expiresAt = change.expiresAt.or(expiresAt),
+    revokedAt = revokedAfter(change.revoked, revokedAt, now),
 )
+
+private fun <T> Change<T>.or(current: T?): T? =
+    when (this) {
+        Change.Absent -> current
+        is Change.Value -> value
+    }
+
+private fun revokedAfter(
+    revoked: Boolean?,
+    current: Instant?,
+    now: Instant,
+): Instant? =
+    when (revoked) {
+        true -> current ?: now
+        false -> null
+        null -> current
+    }
 
 /** The side of people with a link: what they may see before they join, joining, and recognizing their session. */
 class GuestService(
@@ -305,6 +344,8 @@ class GuestService(
     private val sessionLifetime: Duration = Duration.ofDays(SESSION_DAYS),
     private val studioNameOf: (OrgId) -> String? = { null },
     private val brandingOf: (OrgId) -> Branding = { Branding() },
+    /** Where a signed-in client is put on the shoot of the link they open. */
+    private val members: MemberRepository? = null,
 ) {
     private fun now() = clock.instant().truncatedTo(ChronoUnit.MILLIS)
 
@@ -344,6 +385,7 @@ class GuestService(
             link.passwordHash != null,
             look.studioName ?: studioNameOf(shoot.orgId),
             look,
+            link.guestsMayRegister,
         )
     }
 
@@ -365,7 +407,21 @@ class GuestService(
             shoot.coverAssetId,
             shoot.createdAt,
             lookOf(link, shoot.orgId),
+            guest.accountId != null,
+            link.guestsMayRegister,
         )
+    }
+
+    /** The link a guest session belongs to, checked against the address they came by. */
+    fun linkOf(
+        token: String,
+        address: String,
+        guest: GuestPrincipal,
+    ): ShareLink {
+        val link = linkByToken(token, address)
+        if (link.id != guest.shareId) unauthorized("share.session_invalid")
+        usable(link)
+        return link
     }
 
     fun openSession(
@@ -373,16 +429,20 @@ class GuestService(
         address: String,
         displayName: String?,
         password: String?,
+        /** A signed-in client: the session is their account, and they need not give a name. */
+        account: Principal? = null,
     ): GuestSessionResult {
         val link = linkByToken(token, address)
         val shoot = usable(link)
-        val name = cleanName(displayName)
+        val bound = account?.user?.takeIf { it.role == Role.CLIENT && !it.disabled }
+        val name = bound?.displayName ?: cleanName(displayName)
         if (link.passwordHash != null) checkPassword(link, password)
         val now = now()
         val secret = ids.newToken()
         val expires = listOfNotNull(now.plus(sessionLifetime), link.expiresAt).min()
-        val session = GuestSession(ids.newId(), link.id, TokenHash.of(secret), name, now, expires)
+        val session = GuestSession(ids.newId(), link.id, TokenHash.of(secret), name, now, expires, bound?.id?.value)
         shares.createSession(session)
+        if (bound != null) putOnShoot(shoot.id, bound, now)
         audit.record(
             AuditEntry(
                 ids.newId(),
@@ -392,11 +452,22 @@ class GuestService(
                 "guest.joined",
                 mapOf("share" to link.id),
                 now,
-                session.id,
+                bound?.id?.value ?: session.id,
                 if (link.role == ShareRole.CLIENT) ActorKind.CLIENT else ActorKind.TEAM,
             ),
         )
         return GuestSessionResult(secret, session, principal(session, link, shoot))
+    }
+
+    private fun putOnShoot(
+        shootId: ShootId,
+        user: User,
+        now: Instant,
+    ) {
+        val repo = members ?: return
+        if (repo.find(shootId, user.id) == null) {
+            repo.put(ShootMember(shootId, user.id, ShareRole.CLIENT, user.displayName, now))
+        }
     }
 
     private fun checkPassword(
@@ -440,6 +511,8 @@ class GuestService(
         link.role,
         link.permissions.limitedBy(shoot.tools),
         session.createdAt,
+        actorId = session.userId ?: session.id,
+        accountId = session.userId,
     )
 
     fun sweep() = shares.deleteExpiredSessions(now())

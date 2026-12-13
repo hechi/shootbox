@@ -337,6 +337,10 @@ paths:
       tags: [Shares]
       operationId: listShootMembers
       summary: People with access to a shoot
+      description: |
+        The team of the organization (they see every shoot), people invited to this shoot with an account, guests who
+        opened a link of the shoot without an account, and invitations that nobody accepted yet. Owners, admins and
+        collaborators may read it. Guests are listed once for each session; a guest who joins twice is listed twice.
       responses:
         "4XX":
           $ref: "#/components/responses/Error"
@@ -356,6 +360,13 @@ paths:
       tags: [Shares]
       operationId: inviteMember
       summary: Invite a collaborator or client by email
+      description: |
+        Makes an invitation that is good for 14 days and sends it by email when the server has mail set up
+        (`SHOOTBOX_SMTP_HOST`). Without mail the answer holds `acceptUrl` so the inviter can send it by hand. A client
+        invitation makes sure the shoot has a link for clients. Inviting an address that is already a member, or that has
+        a waiting invitation, is a 409. Not for API keys, nor for people invited to single shoots.
+        `guestId` is the id of a guest of this shoot (see the list): once the invitation is accepted, that guest's picks,
+        comments and drawings belong to the new account.
       requestBody:
         required: true
         content:
@@ -370,7 +381,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Member"
+                $ref: "#/components/schemas/InviteResult"
+        "409":
+          $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
   /shoots/{shootId}/members/{memberId}:
@@ -385,6 +398,9 @@ paths:
       tags: [Shares]
       operationId: updateMember
       summary: Change the role of a member
+      description: |
+        For invited people (waiting or with an account): a collaborator becomes a client and the other way round. The
+        team of the organization and guests have no role to change here (422).
       requestBody:
         required: true
         content:
@@ -408,12 +424,60 @@ paths:
       tags: [Shares]
       operationId: removeMember
       summary: Remove a member
+      description: |
+        Takes an invited person off the shoot, withdraws a waiting invitation, or ends a guest's session. The account of
+        a removed person stays (their picks stay too); it just has no access to this shoot. The team cannot be removed here.
       responses:
         "4XX":
           $ref: "#/components/responses/Error"
         "204":
           description: Removed.
-
+  /invitations/{token}:
+    get:
+      tags: [Shares]
+      operationId: getInvitation
+      summary: What an invitation is for
+      description: Public, for the page that opens from the email. Rate limited. A used, withdrawn or old invitation is 410.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/InvitationToken"
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: The invitation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvitationInfo"
+  /invitations/{token}/accept:
+    post:
+      tags: [Shares]
+      operationId: acceptInvitation
+      summary: Accept an invitation
+      description: |
+        Makes the account (display name and a password of 12 characters or more) and signs it in. When the address
+        already has an account, the person must be signed in as that account and sends no body: the invitation then only
+        adds the access. Rate limited.
+      security:
+        - {}
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/InvitationToken"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InvitationAccept"
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: Accepted. The session cookie is set.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvitationAccepted"
   /shoots/{shootId}/assets:
     parameters:
       - $ref: "#/components/parameters/ShootId"
@@ -1496,7 +1560,10 @@ paths:
       tags: [Shares]
       operationId: openShareSession
       summary: Start a guest session with a display name and optional password
-      description: Rate limited. Wrong passwords are throttled per link and per address.
+      description: |
+        Rate limited. Wrong passwords are throttled per link and per address. A client who is signed in (session cookie)
+        gets a session that is their account: their picks are the same on every visit and device, and their name is the
+        name of the account.
       security: []
       parameters:
         - $ref: "#/components/parameters/ShareToken"
@@ -1543,11 +1610,15 @@ paths:
       tags: [Shares]
       operationId: claimGuestSession
       summary: Attach a guest session to an account
-      description: Moves the guest's picks and comments to the signed-in user.
+      description: |
+        Moves the picks, comments and drawings of the guest session (`X-Share-Session`) to the signed-in account of a
+        client, and from then on the session is that account. Only for client accounts. Two sessions of one account
+        that marked the same photo keep the newer mark.
       parameters:
         - $ref: "#/components/parameters/ShareToken"
       security:
         - sessionCookie: []
+          shareSession: []
       responses:
         "4XX":
           $ref: "#/components/responses/Error"
@@ -1557,6 +1628,51 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/User"
+
+  /share/{token}/register:
+    post:
+      tags: [Shares]
+      operationId: registerGuest
+      summary: A guest makes an account
+      description: |
+        Only on a link with `guestsMayRegister`. Makes a client account with the address and password (12 characters or
+        more), moves the guest's picks to it as `claim` does, adds the account to the shoot, and signs it in (session
+        cookie). An address that has an account is a 409: sign in, then claim. Rate limited.
+      security:
+        - shareSession: []
+      parameters:
+        - $ref: "#/components/parameters/ShareToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  format: password
+                  minLength: 12
+                displayName:
+                  type: string
+                  maxLength: 80
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "201":
+          description: The account.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
 
   /shoots/{shootId}/viewers:
     get:
@@ -1948,6 +2064,14 @@ components:
       required: true
       schema:
         $ref: "#/components/schemas/Id"
+    InvitationToken:
+      name: token
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 16
+        maxLength: 128
     ShareToken:
       name: token
       in: path
@@ -2300,10 +2424,11 @@ components:
               type: integer
     Member:
       type: object
-      required: [id, role, displayName]
+      required: [id, role, displayName, kind]
       properties:
         id:
           $ref: "#/components/schemas/Id"
+          description: The id of the user, of the guest session, or of the invitation, by `kind`.
         role:
           $ref: "#/components/schemas/Role"
         displayName:
@@ -2311,8 +2436,23 @@ components:
         email:
           type: string
           format: email
+        kind:
+          type: string
+          enum: [team, member, guest, invited]
+          description: |
+            `team` works in the organization and has every shoot. `member` is invited to this shoot and has an account.
+            `guest` opened a link without an account. `invited` has an invitation that nobody accepted yet.
         isGuest:
           type: boolean
+        isYou:
+          type: boolean
+          description: The person who asks.
+        hasAccount:
+          type: boolean
+        invitedAt:
+          $ref: "#/components/schemas/Timestamp"
+        expiresAt:
+          $ref: "#/components/schemas/Timestamp"
     MemberInvite:
       type: object
       required: [email, role]
@@ -2325,7 +2465,63 @@ components:
         message:
           type: string
           maxLength: 1000
-
+        guestId:
+          $ref: "#/components/schemas/Id"
+    InviteResult:
+      type: object
+      required: [member, emailSent]
+      properties:
+        member:
+          $ref: "#/components/schemas/Member"
+        emailSent:
+          type: boolean
+        acceptUrl:
+          type: string
+          format: uri
+          description: Only when no email was sent. Whoever has it can accept the invitation, so it goes to the invited person only.
+    InvitationInfo:
+      type: object
+      required: [shootName, role, email, accountExists]
+      properties:
+        shootName:
+          type: string
+        studioName:
+          type: string
+        role:
+          $ref: "#/components/schemas/ShareRole"
+        email:
+          type: string
+          format: email
+        invitedBy:
+          type: string
+        message:
+          type: string
+        accountExists:
+          type: boolean
+          description: The address has an account already, so the person signs in instead of making one.
+    InvitationAccept:
+      type: object
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 80
+        password:
+          type: string
+          format: password
+          minLength: 12
+    InvitationAccepted:
+      type: object
+      required: [user, shootId]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        shootId:
+          $ref: "#/components/schemas/Id"
+        shareUrl:
+          type: string
+          format: uri
+          description: For a client, the link of the gallery.
     Asset:
       type: object
       required: [id, shootId, kind, filename, state, createdAt]
@@ -2826,6 +3022,9 @@ components:
           type: boolean
         notifyOnActivity:
           type: boolean
+        guestsMayRegister:
+          type: boolean
+          description: Guests of this link may make an account (`POST /share/{token}/register`).
         expiresAt:
           oneOf:
             - $ref: "#/components/schemas/Timestamp"
@@ -2857,6 +3056,9 @@ components:
         notifyOnActivity:
           type: boolean
           default: true
+        guestsMayRegister:
+          type: boolean
+          default: false
         expiresAt:
           $ref: "#/components/schemas/Timestamp"
     ShareLinkUpdate:
@@ -2872,6 +3074,8 @@ components:
         useBranding:
           type: boolean
         notifyOnActivity:
+          type: boolean
+        guestsMayRegister:
           type: boolean
         expiresAt:
           type: [string, "null"]
@@ -2890,6 +3094,11 @@ components:
           type: string
         studioName:
           type: string
+        hasAccount:
+          type: boolean
+          description: The guest is signed in as an account of a client.
+        guestsMayRegister:
+          type: boolean
         clientName:
           type: string
         coverAssetId:

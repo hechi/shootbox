@@ -15,6 +15,8 @@ postgres = "42.7.15"
 hikari = "7.1.0"
 bouncycastle = "1.87"
 testcontainers = "2.0.5"
+angusMail = "2.0.3"
+greenmail = "2.1.3"
 
 [libraries]
 ktor-server-core = { module = "io.ktor:ktor-server-core-jvm", version.ref = "ktor" }
@@ -37,6 +39,8 @@ sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite" }
 mariadb-jdbc = { module = "org.mariadb.jdbc:mariadb-java-client", version.ref = "mariadb" }
 postgres-jdbc = { module = "org.postgresql:postgresql", version.ref = "postgres" }
 hikari = { module = "com.zaxxer:HikariCP", version.ref = "hikari" }
+angus-mail = { module = "org.eclipse.angus:angus-mail", version.ref = "angusMail" }
+greenmail = { module = "com.icegreen:greenmail", version.ref = "greenmail" }
 bouncycastle = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
 testcontainers-mariadb = { module = "org.testcontainers:testcontainers-mariadb", version.ref = "testcontainers" }
 testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql", version.ref = "testcontainers" }

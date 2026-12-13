@@ -36,6 +36,8 @@ class ApiKeyService(
         input: NewApiKey,
     ): CreatedApiKey {
         if (p.isApiKey) forbidden("auth.session_required")
+        // a person on single shoots has no keys: a key is for the whole organization's tools
+        if (p.user.scoped) forbidden()
         val name = input.name?.trim().orEmpty()
         val errors =
             buildList {

@@ -24,6 +24,10 @@ data class GuestPrincipal(
     val tools: ReviewTools,
     /** When the session started. Guests only get news from after that. */
     val since: java.time.Instant,
+    /** Who the marks and comments belong to: the account of a claimed session, else the session. */
+    val actorId: String = sessionId,
+    /** The account of a client that claimed this session. */
+    val accountId: String? = null,
 )
 
 /** Who is asking: a signed-in user (session or API key) or a guest with a link. */
@@ -69,7 +73,7 @@ class AccessGate(
             is Actor.Guest -> {
                 val g = actor.guest
                 if (g.shootId != shootId) notFound("shoot.not_found")
-                Access(g.orgId, g.displayName, g.sessionId, g, guestAuthor(g))
+                Access(g.orgId, g.displayName, g.actorId, g, guestAuthor(g))
             }
         }
 
@@ -89,7 +93,7 @@ class AccessGate(
             is Actor.Guest -> {
                 val g = actor.guest
                 val a = assets.findById(id)?.takeIf { it.shootId == g.shootId && it.state == AssetState.READY }
-                a?.let { it to Access(g.orgId, g.displayName, g.sessionId, g, guestAuthor(g)) }
+                a?.let { it to Access(g.orgId, g.displayName, g.actorId, g, guestAuthor(g)) }
                     ?: notFound("asset.not_found")
             }
         }
@@ -100,7 +104,7 @@ private fun userAuthor(p: Principal) = Author(AuthorKind.USER, p.user.id.value, 
 private fun guestAuthor(g: GuestPrincipal) =
     Author(
         AuthorKind.GUEST,
-        g.sessionId,
+        g.actorId,
         g.displayName,
         g.role == ShareRole.CLIENT,
     )

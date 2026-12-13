@@ -33,6 +33,17 @@ data class Principal(
 
     /** A key limited to some shoots cannot create new ones. */
     val isShootRestricted: Boolean get() = !shootIds.isNullOrEmpty()
+
+    companion object {
+        /** A shoot that does not exist: the scope of a person who is on no shoot, since an empty scope means all. */
+        val NO_SHOOT = ShootId("00000000-0000-0000-0000-000000000000")
+
+        /** The principal of a person who only sees the shoots they are a collaborator on. */
+        fun scopedTo(
+            user: User,
+            shoots: Set<ShootId>,
+        ) = Principal(user, shootIds = shoots.ifEmpty { setOf(NO_SHOOT) })
+    }
 }
 
 data class LoginResult(
@@ -55,6 +66,8 @@ class AuthService(
     private val audit: AuditLog,
     private val clock: Clock,
     private val sessionLifetime: Duration = Duration.ofDays(SESSION_DAYS),
+    /** The shoots a scoped account is a collaborator on. */
+    private val shootsOf: (User) -> Set<ShootId> = { emptySet() },
 ) {
     // Verified against when the email is unknown, so timing does not reveal which emails exist.
     private val decoyHash: String by lazy { hasher.hash(ids.newToken()) }
@@ -80,14 +93,17 @@ class AuthService(
         }
 
         limiter.reset(emailKey)
+        return startSession(found.user)
+    }
+
+    /** Signs a user in without a password, for an account that was just made. */
+    fun startSession(user: User): LoginResult {
         val now = clock.instant().truncatedTo(ChronoUnit.MILLIS)
         val token = ids.newToken()
         val expires = now.plus(sessionLifetime)
-        sessions.create(StoredSession(TokenHash.of(token), found.user.id, expires), now)
-        audit.record(
-            AuditEntry(ids.newId(), found.user.orgId, null, found.user.displayName, "auth.login", emptyMap(), now),
-        )
-        return LoginResult(found.user, token, expires)
+        sessions.create(StoredSession(TokenHash.of(token), user.id, expires), now)
+        audit.record(AuditEntry(ids.newId(), user.orgId, null, user.displayName, "auth.login", emptyMap(), now))
+        return LoginResult(user, token, expires)
     }
 
     fun logout(token: String) = sessions.delete(TokenHash.of(token))
@@ -101,7 +117,7 @@ class AuthService(
             return null
         }
         val user = users.findById(session.userId)?.takeUnless { it.disabled } ?: return null
-        return Principal(user)
+        return if (user.scoped) Principal.scopedTo(user, shootsOf(user)) else Principal(user)
     }
 
     companion object {

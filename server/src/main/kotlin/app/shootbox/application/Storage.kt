@@ -20,7 +20,7 @@ class StorageUsageService(
     private val quotaBytes: Long?,
 ) {
     fun get(p: Principal): StorageUsage {
-        if (!Policy.canViewShoots(p.user.role)) forbidden()
+        if (!Policy.canViewShoots(p.user.role) || p.user.scoped) forbidden()
         return StorageUsage(usage.usedBytes(p.user.orgId), quotaBytes)
     }
 }

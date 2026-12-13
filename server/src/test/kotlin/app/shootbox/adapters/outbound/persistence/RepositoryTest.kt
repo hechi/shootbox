@@ -59,6 +59,8 @@ class RepositoryTest {
         val activity = ExposedActivityRepository(p.db)
         val storageUsage = ExposedStorageUsageRepository(p.db)
         val branding = ExposedBrandingRepository(p.db)
+        val members = ExposedMemberRepository(p.db)
+        val invitations = ExposedInvitationRepository(p.db)
     }
 
     private fun withDb(
@@ -1153,6 +1155,7 @@ class RepositoryTest {
         watermark = n % 2 == 1,
         useBranding = true,
         notifyOnActivity = false,
+        guestsMayRegister = n % 3 == 0,
         expiresAt = if (n == 3) t0.plusSeconds(3600) else null,
         revokedAt = null,
         createdAt = t0.plusSeconds(n.toLong()),
@@ -2088,6 +2091,248 @@ class RepositoryTest {
             branding.find(org2) shouldBe first
             branding.find(org1) shouldBe second
             transaction(p.db) { OrgBranding.selectAll().count() } shouldBe 2L
+        }
+
+    // ---- people on a shoot ----
+
+    private val pat = "00000000-0000-4000-8000-0000000000c1"
+    private val ren = "00000000-0000-4000-8000-0000000000c2"
+
+    private fun person(
+        id: String,
+        email: String,
+        role: Role = Role.CLIENT,
+        scoped: Boolean = false,
+    ) = User(UserId(id), org1, email, "Person $email", role, "en", false, t0, scoped)
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `accounts keep their scope and role, are found by id, changed, and the team is listed without them`(
+        kind: DbKind,
+    ) = withDb(kind) {
+        users.create(user(), "hash")
+        users.create(person(pat, "pat@example.org"), "h")
+        users.create(person(ren, "ren@example.org", Role.COLLABORATOR, scoped = true), "h")
+        users.create(
+            user("00000000-0000-4000-8000-0000000000a2", "rey@rebels.example").copy(role = Role.COLLABORATOR),
+            "h",
+        )
+        users.findById(UserId(ren))!!.scoped shouldBe true
+        users.findById(UserId(pat))!!.scoped shouldBe false
+        users.findByIds(listOf(UserId(pat), UserId(ren), UserId("nobody"))).keys shouldBe
+            setOf(UserId(pat), UserId(ren))
+        users.findByIds(emptyList()) shouldBe emptyMap()
+        users.listTeam(org1).map { it.email } shouldContainExactly
+            listOf("han@rebels.example", "rey@rebels.example")
+        users.listTeam(org2) shouldBe emptyList()
+        users.update(users.findById(UserId(pat))!!.copy(role = Role.COLLABORATOR, scoped = true))
+        users.findById(UserId(pat))!!.let {
+            it.role shouldBe Role.COLLABORATOR
+            it.scoped shouldBe true
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `members are put once, change role, are listed oldest first and removed`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            val other = shoot()
+            shoots.create(s)
+            shoots.create(other)
+            users.create(person(pat, "pat@example.org"), "h")
+            users.create(person(ren, "ren@example.org", Role.COLLABORATOR, scoped = true), "h")
+            val share = app.shootbox.domain.ShareRole.CLIENT
+            val first = app.shootbox.application.ShootMember(s.id, UserId(pat), share, "Han Solo", t0)
+            val second =
+                app.shootbox.application.ShootMember(
+                    s.id,
+                    UserId(ren),
+                    app.shootbox.domain.ShareRole.COLLABORATOR,
+                    "Han Solo",
+                    t0.plusSeconds(5),
+                )
+            members.put(second)
+            members.put(first)
+            // already there: only the role changes
+            members.put(first.copy(role = app.shootbox.domain.ShareRole.COLLABORATOR))
+            members.list(s.id) shouldContainExactly
+                listOf(first.copy(role = app.shootbox.domain.ShareRole.COLLABORATOR), second)
+            members.find(s.id, UserId(pat))!!.role shouldBe app.shootbox.domain.ShareRole.COLLABORATOR
+            members.find(other.id, UserId(pat)) shouldBe null
+            members.put(app.shootbox.application.ShootMember(other.id, UserId(ren), share, "Han Solo", t0))
+            // only the shoots they work on, not those they review
+            members.collaboratorShoots(UserId(ren)) shouldBe setOf(s.id)
+            members.collaboratorShoots(UserId(pat)) shouldBe setOf(s.id)
+            members.remove(s.id, UserId(pat))
+            members.find(s.id, UserId(pat)) shouldBe null
+            members.collaboratorShoots(UserId(pat)) shouldBe emptySet()
+            members.list(s.id) shouldContainExactly listOf(second)
+            // a person is on a shoot once
+            shouldThrow<Exception> {
+                transaction(this.p.db) {
+                    ShootMembers.insert {
+                        it[shootId] = s.id.value
+                        it[userId] = ren
+                        it[role] = "client"
+                        it[addedBy] = "x"
+                        it[createdAt] = 1L
+                    }
+                }
+            }
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `invitations are stored, found by token, listed while open and changed`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+
+            fun invitation(
+                n: Int,
+                expires: Instant = t0.plusSeconds(1000),
+            ) = app.shootbox.application.Invitation(
+                id = "00000000-0000-4000-8000-%012d".format(7000 + n),
+                orgId = org1,
+                shootId = s.id,
+                email = "guest$n@example.org",
+                role = app.shootbox.domain.ShareRole.CLIENT,
+                tokenHash = "token-hash-$n",
+                invitedBy = "Han Solo",
+                invitedById = "00000000-0000-4000-8000-0000000000a1",
+                message = if (n == 1) "Welcome, zażółć 🙂" else null,
+                claimSessionId = if (n == 2) "00000000-0000-4000-8000-000000009501" else null,
+                createdAt = t0.plusSeconds(n.toLong()),
+                expiresAt = expires,
+                acceptedAt = null,
+                revokedAt = null,
+            )
+            val a = invitation(1)
+            val b = invitation(2)
+            val c = invitation(3)
+            val d = invitation(4, expires = t0.plusSeconds(10))
+            val e = invitation(5)
+            listOf(c, a, e, d, b).forEach { invitations.create(it) }
+            invitations.find(a.id) shouldBe a
+            invitations.find(b.id) shouldBe b
+            invitations.findByTokenHash("token-hash-3") shouldBe c
+            invitations.findByTokenHash("nope") shouldBe null
+            invitations.listOpen(s.id, t0.plusSeconds(100)).map { it.id } shouldContainExactly
+                listOf(a.id, b.id, c.id, e.id)
+            invitations.update(a.copy(acceptedAt = t0.plusSeconds(50)))
+            invitations.update(b.copy(revokedAt = t0.plusSeconds(50)))
+            invitations.update(c.copy(role = app.shootbox.domain.ShareRole.COLLABORATOR))
+            invitations.find(a.id)!!.acceptedAt shouldBe t0.plusSeconds(50)
+            invitations.find(b.id)!!.revokedAt shouldBe t0.plusSeconds(50)
+            invitations.listOpen(s.id, t0.plusSeconds(100)).map { it.id to it.role } shouldContainExactly
+                listOf(c.id to app.shootbox.domain.ShareRole.COLLABORATOR, e.id to app.shootbox.domain.ShareRole.CLIENT)
+            invitations.listOpen(shoot().also { shoots.create(it) }.id, t0) shouldBe emptyList()
+            shouldThrow<Exception> { invitations.create(invitation(9).copy(tokenHash = "token-hash-3")) }
+            // purging the shoot takes its people and invitations with it
+            shoots.purge(org1, s.id)
+            invitations.find(c.id) shouldBe null
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `guest sessions are listed for a shoot, claimed by an account and ended`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            val other = shoot()
+            shoots.create(s)
+            shoots.create(other)
+            users.create(person(pat, "pat@example.org"), "h")
+            val l = link(s.id, 1)
+            val o = link(other.id, 2)
+            shares.create(l)
+            shares.create(o)
+
+            fun session(
+                n: Int,
+                link: app.shootbox.application.ShareLink,
+                expires: Instant = t0.plusSeconds(1000),
+            ) = app.shootbox.application.GuestSession(
+                "00000000-0000-4000-8000-%012d".format(9600 + n),
+                link.id,
+                "session-hash-$n",
+                "Guest $n",
+                t0.plusSeconds(n.toLong()),
+                expires,
+            )
+            val a = session(1, l)
+            val b = session(2, l)
+            val gone = session(3, l, expires = t0.plusSeconds(5))
+            val elsewhere = session(4, o)
+            listOf(b, a, gone, elsewhere).forEach { shares.createSession(it) }
+            shares.listSessions(s.id, t0.plusSeconds(100)) shouldContainExactly listOf(a, b)
+            shares.findSessionById(a.id) shouldBe a
+            shares.findSessionById("nope") shouldBe null
+            shares.bindSession(a.id, pat)
+            shares.findSessionById(a.id)!!.userId shouldBe pat
+            shares.findSession("session-hash-1")!!.userId shouldBe pat
+            shares.findSessionById(b.id)!!.userId shouldBe null
+            shares.deleteSession(b.id)
+            shares.listSessions(s.id, t0.plusSeconds(100)).map { it.id } shouldContainExactly listOf(a.id)
+            shares.listSessions(other.id, t0.plusSeconds(100)).map { it.id } shouldContainExactly listOf(elsewhere.id)
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `what a guest marked and wrote goes to the account, and the newer of two marks stays`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            val a = newAsset(s.id, 1)
+            val b = newAsset(s.id, 2)
+            val c = newAsset(s.id, 3)
+            listOf(a, b, c).forEach { assets.create(it) }
+            val guest = "00000000-0000-4000-8000-0000000000b1"
+            val account = pat
+            // a: both marked, the guest later; b: both, the account later; c: only the guest
+            reviews.save(guest, rec(a, 1, 5, at = t0.plusSeconds(20)), 0) shouldBe true
+            reviews.save(account, rec(a, 1, 2, at = t0.plusSeconds(10)), 0) shouldBe true
+            reviews.save(guest, rec(b, 1, 1, at = t0.plusSeconds(10)), 0) shouldBe true
+            reviews.save(account, rec(b, 1, 4, at = t0.plusSeconds(20)), 0) shouldBe true
+            reviews.save(guest, rec(c, 1, 3, app.shootbox.domain.ColorLabel.RED, liked = true, at = t0), 0) shouldBe
+                true
+            reviews.moveActor(guest, account) shouldBe 3
+            reviews
+                .find(a.id, account)!!
+                .state.stars.value shouldBe 5
+            reviews
+                .find(b.id, account)!!
+                .state.stars.value shouldBe 4
+            reviews.find(c.id, account)!!.state.label shouldBe app.shootbox.domain.ColorLabel.RED
+            listOf(a, b, c).forEach { reviews.find(it.id, guest) shouldBe null }
+            // the photographer's view counts one person for each photo
+            reviews.rollups(listOf(a.id, b.id, c.id)).mapValues { it.value.ratedBy } shouldBe
+                mapOf(a.id to 1, b.id to 1, c.id to 1)
+            reviews.rollups(listOf(a.id)).getValue(a.id).stars shouldBe 5
+            reviews.moveActor(guest, account) shouldBe 0
+
+            comments.create(comment(a, 1))
+            comments.create(comment(b, 2).copy(author = author(id = "00000000-0000-4000-8000-0000000000b9")))
+            comments.moveAuthor(guest, account) shouldBe 1
+            comments.find(comment(a, 1).id)!!.author.id shouldBe account
+            comments.find(comment(b, 2).id)!!.author.id shouldBe "00000000-0000-4000-8000-0000000000b9"
+            val note =
+                app.shootbox.domain.Annotation(
+                    "00000000-0000-4000-8000-000000008601",
+                    a.id,
+                    1,
+                    author(),
+                    app.shootbox.domain.Shape(
+                        app.shootbox.domain.ShapeType.PIN,
+                        listOf(app.shootbox.domain.Point(0.5, 0.5)),
+                    ),
+                    null,
+                    null,
+                    t0,
+                )
+            annotations.create(note)
+            annotations.moveAuthor(guest, account) shouldBe 1
+            annotations.find(note.id)!!.author.id shouldBe account
         }
 }
 

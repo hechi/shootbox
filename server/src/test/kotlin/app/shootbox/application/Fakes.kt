@@ -60,6 +60,15 @@ class FakeUsers : UserRepository {
     ) {
         users[user.id] = Credentials(user, passwordHash)
     }
+
+    override fun update(user: User) {
+        users[user.id]?.let { users[user.id] = it.copy(user = user) }
+    }
+
+    override fun findByIds(ids: Collection<UserId>) = ids.mapNotNull { id -> users[id]?.user }.associateBy { it.id }
+
+    override fun listTeam(orgId: OrgId) =
+        users.values.map { it.user }.filter { it.orgId == orgId && it.role != Role.CLIENT && !it.scoped }
 }
 
 class FakeSessions : SessionRepository {
@@ -560,6 +569,23 @@ class FakeReviews(
             .sortedByDescending { it.record.updatedAt }
 
     override fun rebuildMissingSummaries() = 0
+
+    override fun moveActor(
+        from: String,
+        to: String,
+    ): Int {
+        val mine = rows.keys.filter { it.second == from }
+        mine.forEach { key ->
+            val record = rows.remove(key)!!
+            val other = rows[key.first to to]
+            if (other == null ||
+                (record.updatedAt ?: java.time.Instant.EPOCH) > (other.updatedAt ?: java.time.Instant.EPOCH)
+            ) {
+                rows[key.first to to] = record
+            }
+        }
+        return mine.size
+    }
 }
 
 class FakeShares : ShareRepository {
@@ -589,6 +615,27 @@ class FakeShares : ShareRepository {
     }
 
     override fun findSession(tokenHash: String) = sessions[tokenHash]
+
+    override fun findSessionById(id: String) = sessions.values.firstOrNull { it.id == id }
+
+    override fun listSessions(
+        shootId: ShootId,
+        now: Instant,
+    ) = sessions.values
+        .filter { s ->
+            s.expiresAt.isAfter(now) && links[s.shareId]?.shootId == shootId
+        }.sortedBy { it.createdAt }
+
+    override fun bindSession(
+        id: String,
+        userId: String,
+    ) {
+        sessions.entries.firstOrNull { it.value.id == id }?.let { sessions[it.key] = it.value.copy(userId = userId) }
+    }
+
+    override fun deleteSession(id: String) {
+        sessions.values.removeIf { it.id == id }
+    }
 
     override fun deleteExpiredSessions(now: Instant) =
         sessions.values
@@ -632,6 +679,15 @@ class FakeComments : CommentRepository {
 
     override fun countByAssets(assetIds: Collection<AssetId>) =
         assetIds.associateWith { countForAsset(it) }.filterValues { it > 0 }
+
+    override fun moveAuthor(
+        from: String,
+        to: String,
+    ): Int {
+        val mine = rows.values.filter { it.author.id == from }
+        mine.forEach { rows[it.id] = it.copy(author = it.author.copy(id = to)) }
+        return mine.size
+    }
 }
 
 class FakeAnnotations : AnnotationRepository {
@@ -651,6 +707,15 @@ class FakeAnnotations : AnnotationRepository {
     }
 
     override fun countForAsset(assetId: AssetId) = rows.values.count { it.assetId == assetId }
+
+    override fun moveAuthor(
+        from: String,
+        to: String,
+    ): Int {
+        val mine = rows.values.filter { it.author.id == from }
+        mine.forEach { rows[it.id] = it.copy(author = it.author.copy(id = to)) }
+        return mine.size
+    }
 }
 
 class FakeRevisions : RevisionRepository {

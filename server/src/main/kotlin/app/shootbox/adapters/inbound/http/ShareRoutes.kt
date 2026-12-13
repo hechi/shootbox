@@ -2,6 +2,7 @@
 package app.shootbox.adapters.inbound.http
 
 import app.shootbox.application.Change
+import app.shootbox.application.GuestAccountService
 import app.shootbox.application.GuestService
 import app.shootbox.application.ShareCreate
 import app.shootbox.application.ShareLink
@@ -45,6 +46,7 @@ data class ShareLinkDto(
     val watermark: Boolean,
     val useBranding: Boolean,
     val notifyOnActivity: Boolean,
+    val guestsMayRegister: Boolean,
     val expiresAt: String? = null,
     val revokedAt: String? = null,
     val createdAt: String,
@@ -61,6 +63,7 @@ private fun ShareLink.toDto(base: String) =
         watermark,
         useBranding,
         notifyOnActivity,
+        guestsMayRegister,
         expiresAt?.toString(),
         revokedAt?.toString(),
         createdAt.toString(),
@@ -86,6 +89,8 @@ data class ShareGuestDto(
     val clientName: String? = null,
     val coverAssetId: String? = null,
     val shootDate: String? = null,
+    val hasAccount: Boolean = false,
+    val guestsMayRegister: Boolean = false,
     val branding: LinkBrandingDto,
     val role: String,
     val permissions: ReviewToolsDto,
@@ -105,6 +110,7 @@ fun Route.shareRoutes(
     authn: Authn,
     shares: ShareService,
     guests: GuestService,
+    accounts: GuestAccountService,
     settings: HttpSettings,
 ) {
     get("/shoots/{shootId}/shares") {
@@ -131,14 +137,16 @@ fun Route.shareRoutes(
         shares.revoke(p, uuidOr404(call.parameters["shareId"], "share.not_found"))
         call.respond(HttpStatusCode.NoContent)
     }
-    publicShareRoutes(authn, guests, settings)
+    publicShareRoutes(authn, guests, accounts, settings)
 }
 
 private fun Route.publicShareRoutes(
     authn: Authn,
     guests: GuestService,
+    accounts: GuestAccountService,
     settings: HttpSettings,
 ) {
+    guestAccountRoutes(authn, accounts, settings)
     get("/share/{token}") {
         val info = guests.publicInfo(call.token(), call.remoteAddress(settings))
         call.response.header("Cache-Control", "no-store")
@@ -147,7 +155,7 @@ private fun Route.publicShareRoutes(
                 info.shootName,
                 info.mode.name.lowercase(),
                 info.passwordRequired,
-                false,
+                info.guestsMayRegister,
                 info.branding.theme.wire,
                 info.studioName,
                 info.branding.forLink().accentColor,
@@ -167,6 +175,8 @@ private fun Route.publicShareRoutes(
                 me.clientName,
                 me.coverAssetId,
                 me.shootDate?.toString(),
+                me.hasAccount,
+                me.guestsMayRegister,
                 me.branding.forLink(),
                 g.role.name.lowercase(),
                 g.tools.toDto(),
@@ -182,7 +192,14 @@ private fun Route.publicShareRoutes(
                 is JsonPrimitive -> el.takeIf { it.isString }?.content ?: invalid("password", "share.password.invalid")
                 else -> invalid("password", "share.password.invalid")
             }
-        val r = guests.openSession(call.token(), call.remoteAddress(settings), name, password)
+        val r =
+            guests.openSession(
+                call.token(),
+                call.remoteAddress(settings),
+                name,
+                password,
+                authn.optionalSession(call),
+            )
         call.response.header("Cache-Control", "no-store")
         call.respond(
             ShareSessionDto(
@@ -195,6 +212,38 @@ private fun Route.publicShareRoutes(
                 r.session.displayName,
             ),
         )
+    }
+}
+
+/** A guest becomes an account: a signed-in client claims the session, or the guest makes an account. */
+private fun Route.guestAccountRoutes(
+    authn: Authn,
+    accounts: GuestAccountService,
+    settings: HttpSettings,
+) {
+    post("/share/{token}/claim") {
+        val account = authn.principal(call)
+        val guest = authn.guest(call)
+        val user = accounts.claim(call.token(), call.remoteAddress(settings), guest, account)
+        call.response.header("Cache-Control", "no-store")
+        call.respond(user.toDto())
+    }
+    post("/share/{token}/register") {
+        val body = call.receive<JsonObject>()
+        val guest = authn.guest(call)
+        val text = { name: String -> (body[name] as? JsonPrimitive)?.takeIf { it.isString }?.content }
+        val (user, login) =
+            accounts.register(
+                call.token(),
+                call.remoteAddress(settings),
+                guest,
+                text("email"),
+                text("password"),
+                text("displayName"),
+            )
+        call.response.cookies.append(sessionCookie(login.token, settings))
+        call.response.header("Cache-Control", "no-store")
+        call.respond(HttpStatusCode.Created, user.toDto())
     }
 }
 
@@ -278,6 +327,7 @@ private fun parseCreate(body: JsonObject): ShareCreate {
             body.bool("useBranding", errors),
             body.bool("notifyOnActivity", errors),
             expires,
+            body.bool("guestsMayRegister", errors),
         )
     if (errors.isNotEmpty()) throw ValidationException(errors)
     return input
@@ -302,6 +352,7 @@ private fun parseUpdate(body: JsonObject): ShareUpdate {
             notifyOnActivity = body.bool("notifyOnActivity", errors),
             expiresAt = expires,
             revoked = body.bool("revoked", errors),
+            guestsMayRegister = body.bool("guestsMayRegister", errors),
         )
     if (errors.isNotEmpty()) throw ValidationException(errors)
     return update

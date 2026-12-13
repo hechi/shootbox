@@ -38,6 +38,7 @@ dependencies {
     implementation(libs.flyway.postgresql)
     implementation(libs.hikari)
     implementation(libs.bouncycastle)
+    implementation(libs.angus.mail)
     runtimeOnly(libs.sqlite.jdbc)
     runtimeOnly(libs.mariadb.jdbc)
     runtimeOnly(libs.postgres.jdbc)
@@ -48,6 +49,7 @@ dependencies {
     testImplementation(libs.ktor.server.test.host)
     testImplementation(libs.json.schema.validator)
     testImplementation(libs.jackson.yaml)
+    testImplementation(libs.greenmail)
     testImplementation(libs.testcontainers.mariadb)
     testImplementation(libs.testcontainers.postgresql)
 }

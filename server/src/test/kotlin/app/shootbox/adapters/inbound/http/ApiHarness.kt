@@ -160,10 +160,57 @@ class ApiHarness : AutoCloseable {
             ids,
             clock,
         )
+    val memberRepo =
+        app.shootbox.adapters.outbound.persistence
+            .ExposedMemberRepository(persistence.db)
+    val invitationRepo =
+        app.shootbox.adapters.outbound.persistence
+            .ExposedInvitationRepository(persistence.db)
+
+    /** Mail that is kept instead of sent. Set [RecordingMail.configured] to false to play a server without mail. */
+    val mail = RecordingMail()
+    val accountLimiter = InMemoryRateLimiter(max = 20, window = Duration.ofMinutes(15), clock = clock)
+    val authService =
+        AuthService(
+            users,
+            sessions,
+            hasher,
+            limiter,
+            ids,
+            audit,
+            clock,
+            shootsOf = { memberRepo.collaboratorShoots(it.id) },
+        )
+    private val shareService = ShareService(shareRepo, shootRepo, hasher, ids, audit, clock)
+    private val claims =
+        app.shootbox.application.GuestClaims(
+            shareRepo,
+            memberRepo,
+            users,
+            reviewRepo,
+            commentRepo,
+            annotationRepo,
+            audit,
+            ids,
+            clock,
+        )
+    private val guestService =
+        GuestService(
+            shareRepo,
+            shootRepo,
+            hasher,
+            shareLimiter,
+            ids,
+            audit,
+            clock,
+            studioNameOf = users::organizationName,
+            brandingOf = brandingService::forOrg,
+            members = memberRepo,
+        )
     val deps =
         Dependencies(
             health = CheckHealth(emptyList()),
-            auth = AuthService(users, sessions, hasher, limiter, ids, audit, clock),
+            auth = authService,
             shoots =
                 ShootService(
                     shootRepo,
@@ -245,18 +292,48 @@ class ApiHarness : AutoCloseable {
                     ids,
                     clock,
                 ),
-            shares = ShareService(shareRepo, shootRepo, hasher, ids, audit, clock),
-            guests =
-                GuestService(
-                    shareRepo,
-                    shootRepo,
+            shares = shareService,
+            guests = guestService,
+            guestAccounts =
+                app.shootbox.application.GuestAccountService(
+                    guestService,
+                    users,
+                    authService,
+                    claims,
                     hasher,
-                    shareLimiter,
+                    accountLimiter,
+                    ids,
+                    clock,
+                ),
+            members =
+                app.shootbox.application.MembershipService(
+                    memberRepo,
+                    invitationRepo,
+                    shootRepo,
+                    users,
+                    shareRepo,
+                    shareService,
+                    mail,
                     ids,
                     audit,
                     clock,
                     studioNameOf = users::organizationName,
-                    brandingOf = brandingService::forOrg,
+                ),
+            invitations =
+                app.shootbox.application.InvitationService(
+                    memberRepo,
+                    invitationRepo,
+                    shootRepo,
+                    users,
+                    shareRepo,
+                    authService,
+                    claims,
+                    hasher,
+                    accountLimiter,
+                    ids,
+                    audit,
+                    clock,
+                    studioNameOf = users::organizationName,
                 ),
             branding = brandingService,
             organizationName = users::organizationName,
@@ -322,6 +399,9 @@ class ApiHarness : AutoCloseable {
             deps.storageUsage,
             deps.shares,
             deps.guests,
+            deps.guestAccounts,
+            deps.members,
+            deps.invitations,
             deps.branding,
             deps.storage,
             "test",
