@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+/* inside the frame of the app: the sidebar and the page padding come from it */
 .page {
-  max-width: 1440px;
-  min-height: 100vh;
-  padding: 56px 100px 44px 80px;
+  max-width: 1100px;
+  padding: 18px 0 0;
 }
 
 .head {
@@ -30,16 +30,6 @@
   margin-top: 10px;
 }
 
-.back {
-  color: var(--text-4);
-  font-size: 15px;
-  line-height: 18px;
-}
-
-.back:hover {
-  color: var(--text);
-}
-
 .label {
   margin: 0 0 15px;
   color: #8a8a90;
@@ -60,7 +50,7 @@
 
 .themes {
   display: grid;
-  grid-template-columns: repeat(4, 300px);
+  grid-template-columns: repeat(4, 260px);
   gap: 20px;
 }
 
@@ -186,7 +176,7 @@
 
 .columns {
   display: grid;
-  grid-template-columns: 640px 620px;
+  grid-template-columns: 580px 520px;
 }
 
 .brightness {
@@ -199,12 +189,12 @@
 }
 
 .brightness label {
-  width: 220px;
+  width: 190px;
 }
 
 .brightness input[type="range"] {
   --fill: 50%;
-  width: 360px;
+  width: 300px;
   height: 20px;
   margin: 0;
   appearance: none;
@@ -249,7 +239,7 @@
 }
 
 .note {
-  max-width: 600px;
+  max-width: 520px;
   margin: 20px 0 0;
   color: #8a8a90;
   font-size: 13px;
@@ -406,6 +396,16 @@
 .swatch:has(input:focus-visible) {
   outline: 2px solid var(--text);
   outline-offset: 2px;
+}
+
+.field:last-child {
+  flex-wrap: wrap;
+  height: auto;
+}
+
+.field:last-child .hint {
+  flex-basis: 100%;
+  margin-top: 8px;
 }
 
 .hint {

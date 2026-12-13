@@ -5,7 +5,6 @@ import type { Branding, Theme } from "@/api/types";
 import { useT } from "@/i18n/provider";
 import { accentOf, changes, chosenAccent, draftOf, type Draft } from "@/lib/appearance";
 import { logoLines, themes } from "@/lib/brand";
-import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { SettingsLinks } from "../settings/SettingsLinks";
 import styles from "./Appearance.module.css";
@@ -56,9 +55,6 @@ export function Appearance({ branding }: { branding: Branding }) {
         </div>
         <nav className={styles.links}>
           <SettingsLinks current="appearance" />
-          <Link href="/" className={styles.back}>
-            {t("int.back")}
-          </Link>
         </nav>
       </header>
 

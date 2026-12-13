@@ -7,6 +7,11 @@ test("the photographer makes an API key, uses it and revokes it", async ({ page 
   await page.getByRole("link", { name: "Settings" }).click();
   await expect(page).toHaveURL(/\/settings\/integrations$/);
   await expect(page.getByRole("heading", { name: "Integrations", level: 1 })).toBeVisible();
+  // the sidebar stays, with Settings marked as the page we are on
+  await expect(page.getByRole("link", { name: "Settings" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   await expect(page.getByText(/shootbox login --server http:\/\/127\.0\.0\.1:\d+/)).toBeVisible();
 
   await page.getByRole("button", { name: "+ New key" }).click();

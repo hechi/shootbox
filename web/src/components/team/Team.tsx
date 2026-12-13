@@ -6,7 +6,6 @@ import type { MessageKey } from "@/i18n";
 import { useT } from "@/i18n/provider";
 import { avatarColor, formatDay } from "@/lib/people";
 import { inviteRoles, joinUrl, putTeamMember, rowAccess, teamErrorKey } from "@/lib/team";
-import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { SettingsLinks } from "../settings/SettingsLinks";
 import styles from "./Team.module.css";
@@ -93,9 +92,6 @@ export function Team({ initial }: { initial: TeamMember[] }) {
         </div>
         <nav className={styles.links}>
           <SettingsLinks current="team" />
-          <Link href="/" className={styles.back}>
-            {t("int.back")}
-          </Link>
         </nav>
       </header>
 

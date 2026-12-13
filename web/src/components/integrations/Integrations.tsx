@@ -4,7 +4,6 @@
 import type { ApiKey, ApiKeyCreated, ApiScope } from "@/api/types";
 import { useT } from "@/i18n/provider";
 import { cliLines, keyTime, labelMapping, scopeText, scopes } from "@/lib/integrations";
-import Link from "next/link";
 import { SettingsLinks } from "../settings/SettingsLinks";
 import { useRef, useState, type FormEvent } from "react";
 import styles from "./Integrations.module.css";
@@ -86,9 +85,6 @@ export function Integrations({
         </div>
         <nav className={styles.links}>
           <SettingsLinks current="integrations" />
-          <Link href="/" className={styles.back}>
-            {t("int.back")}
-          </Link>
         </nav>
       </header>
 

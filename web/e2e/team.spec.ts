@@ -10,7 +10,14 @@ test("the owner invites a team member, who joins, and then changes the role, dis
   await signIn(page);
   await page.goto("/settings/team");
   await expect(page.getByRole("heading", { name: "Team", level: 1 })).toBeVisible();
-  await expect(page.getByRole("listitem").first()).toContainText("Han Solo (you)");
+  // the sidebar stays, with Team marked as the page we are on
+  await expect(page.getByRole("link", { name: "Team" }).first()).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(page.getByRole("main").getByRole("listitem").first()).toContainText(
+    "Han Solo (you)",
+  );
 
   // no mail server in the test: the address is shown to pass on
   await page.getByLabel("Email address").fill("ahsoka@rebels.example");
@@ -21,7 +28,10 @@ test("the owner invites a team member, who joins, and then changes the role, dis
   );
   const address = (await note.locator("code").textContent())!;
   expect(address).toMatch(/\/join\/[A-Za-z0-9_-]+$/);
-  const row = page.getByRole("listitem").filter({ hasText: "ahsoka@rebels.example" });
+  const row = page
+    .getByRole("main")
+    .getByRole("listitem")
+    .filter({ hasText: "ahsoka@rebels.example" });
   await expect(row).toContainText("invited, runs out");
   // an address that has an account is refused with a reason
   await page.getByLabel("Email address").fill("han@rebels.example");
@@ -49,7 +59,7 @@ test("the owner invites a team member, who joins, and then changes the role, dis
 
   // the owner sees them as active, makes them an admin, disables and enables them
   await page.reload();
-  const person = page.getByRole("listitem").filter({ hasText: "Ahsoka T." });
+  const person = page.getByRole("main").getByRole("listitem").filter({ hasText: "Ahsoka T." });
   await expect(person).toContainText("Active");
   const role = person.getByLabel("Role: Ahsoka T.");
   const changed = page.waitForResponse((r) => r.request().method() === "PATCH" && r.ok());

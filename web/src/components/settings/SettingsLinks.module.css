@@ -6,6 +6,10 @@
   line-height: 18px;
 }
 
+.link:last-child {
+  margin-right: 0;
+}
+
 .link:hover,
 .current {
   color: var(--text);

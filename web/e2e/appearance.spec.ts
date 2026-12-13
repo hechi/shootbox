@@ -15,6 +15,10 @@ test("the photographer changes the look of the galleries, and clients see it", a
   await signIn(page);
   await page.goto("/settings/appearance");
   await expect(page.getByRole("heading", { level: 1, name: "Appearance" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Settings" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   await expect(page.getByRole("radio", { name: "Dark" })).toBeChecked();
   await expect(page.getByLabel("Studio name")).toHaveValue("Rebel Photo");
 

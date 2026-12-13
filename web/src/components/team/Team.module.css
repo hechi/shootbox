@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+/* inside the frame of the app: the sidebar and the page padding come from it */
 .page {
-  max-width: 1440px;
-  min-height: 100vh;
-  padding: 56px 100px 44px 80px;
+  max-width: 1100px;
+  padding: 18px 0 0;
 }
 
 .head {
@@ -28,16 +28,6 @@
 .links {
   display: flex;
   margin-top: 10px;
-}
-
-.back {
-  color: var(--text-4);
-  font-size: 15px;
-  line-height: 18px;
-}
-
-.back:hover {
-  color: var(--text);
 }
 
 .invite {
@@ -137,7 +127,7 @@
 
 .person {
   display: grid;
-  grid-template-columns: 32px 140px 384px 244px 274px 1fr;
+  grid-template-columns: 32px 160px 212px 200px 160px 1fr;
   align-items: center;
   gap: 16px;
   min-height: 56px;

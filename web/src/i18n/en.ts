@@ -394,7 +394,6 @@ export const en = {
   "int.title": "Integrations",
   "int.subtitle":
     "Sync ratings, color labels, flags and revisions with your editor through the API and CLI.",
-  "int.back": "‹ Shoots",
   "int.tabs": "Integrations",
   "int.tab.keys": "API keys",
   "int.tab.cli": "CLI",
@@ -409,8 +408,7 @@ export const en = {
   "int.keys.lastUsed": "Last used",
   "int.keys.never": "never",
   "int.keys.none": "No keys yet. Make one for the command line or a plugin.",
-  "int.keys.note":
-    "Keys are shown once. Revoke any key at any time. Every call is written to the audit log.",
+  "int.keys.note": "Keys are shown once. Revoke any key at any time. Every call is logged.",
   "int.keys.revoke": "Revoke",
   "int.keys.revokeNamed": "Revoke {name}",
   "int.keys.revokeFailed": "The key was not revoked. Try again.",

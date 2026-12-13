@@ -5,7 +5,7 @@ import { useT } from "@/i18n/provider";
 import Link from "next/link";
 import styles from "./SettingsLinks.module.css";
 
-/** The pages under Settings, next to the way back to the shoots. */
+/** The pages under Settings. The way back to the shoots is the sidebar. */
 export function SettingsLinks({ current }: { current: "integrations" | "appearance" | "team" }) {
   const t = useT();
   return (
