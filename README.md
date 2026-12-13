@@ -117,7 +117,7 @@ cd web    && pnpm e2e                              # build the server (installDi
 cd cli    && go vet ./... && go test -race ./...
 ```
 
-CI runs all of this, an end-to-end test of the command line client and of the web app against a real server, and a Docker smoke test.
+CI runs all of this, a secrets scan (gitleaks), an end-to-end test of the command line client and of the web app against a real server, and a Docker smoke test.
 
 ### For contributors and AI agents
 

@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Settings for gitleaks (https://github.com/gitleaks/gitleaks). The default rules stay on.
+# Only values that are known to be made up are allowed here. Never add a real secret to this list.
+title = "ShootBox"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "A made-up invitation link in a component test"
+paths = ['''web/src/components/team/Team\.test\.tsx''']
+regexes = ['''http://api:8080/join/abcdefghijklmnop''']

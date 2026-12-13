@@ -36,7 +36,7 @@ To try your change in a browser, use `deploy/docker-compose.dev.yml` (see the [R
 - Keep the layers: `domain` has no framework, database or IO imports. Adapters implement ports.
 - Database changes are Flyway migrations. Never edit one that was applied. They must run on SQLite, MariaDB and PostgreSQL.
 - Validate input at the HTTP boundary. Use parameterized queries only.
-- No secrets in code, logs or tests. Test and development passwords must be marked as such.
+- No secrets in code, logs or tests. Test and development passwords must be marked as such. CI scans every commit with [gitleaks](https://github.com/gitleaks/gitleaks); run `gitleaks git .` yourself before you push if you have it installed. A made-up value that the scan wrongly flags goes into `.gitleaks.toml`, a real one never does: remove it and rotate it.
 - No telemetry and no third-party trackers.
 - New files get an SPDX header: `AGPL-3.0-only` for `server/` and `web/`, `MIT` for `cli/`, `sdk/` and `plugins/`.
 - Strings in the web UI are message keys in `web/src/i18n/en.ts`.
