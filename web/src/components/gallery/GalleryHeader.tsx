@@ -17,6 +17,7 @@ export function GalleryHeader({
   mode,
   tools,
   sharePreset,
+  shareView,
   hasFiles = true,
 }: {
   t: Translate;
@@ -28,6 +29,8 @@ export function GalleryHeader({
   tools: ReviewTools;
   /** For design checks: open the share dialog with this link. */
   sharePreset?: ShareLink;
+  /** For design checks: the part of the share dialog to open. */
+  shareView?: "people" | "link";
   /** Without files there is nothing to download. */
   hasFiles?: boolean;
 }) {
@@ -66,6 +69,7 @@ export function GalleryHeader({
           className={`${styles.button} ${styles.share}`}
           initialOpen={Boolean(sharePreset)}
           preset={sharePreset}
+          initialView={shareView}
         />
         {hasFiles ? (
           <a

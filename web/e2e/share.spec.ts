@@ -19,6 +19,11 @@ test("the photographer shares the gallery: link, tools, password and end date", 
   await signIn(page);
   await page.goto(`/shoots/${env("SHOOTBOX_E2E_GALLERY")}`);
   await page.getByRole("button", { name: "Share", exact: true }).click();
+  // the people come first; the settings of the link are one click away
+  await page
+    .getByRole("dialog", { name: "Share shoot" })
+    .getByRole("button", { name: "Link settings" })
+    .click();
   const dialog = page.getByRole("dialog", { name: "Share gallery" });
   const url = dialog.getByLabel("Link to the gallery");
   await expect(url).toHaveValue(/\/s\/[A-Za-z0-9_-]{16,}$/);
@@ -72,6 +77,10 @@ test("the photographer shares the gallery: link, tools, password and end date", 
   await dialog.getByRole("button", { name: "Done" }).click();
   await page.reload();
   await page.getByRole("button", { name: "Share", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Share shoot" })
+    .getByRole("button", { name: "Link settings" })
+    .click();
   const again = page.getByRole("dialog", { name: "Share gallery" });
   await expect(again.getByRole("switch", { name: "Downloads" })).toBeChecked();
   await expect(again.getByLabel("Expires")).toHaveValue("2999-01-30");

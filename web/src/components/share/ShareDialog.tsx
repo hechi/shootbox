@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 "use client";
 
-import type { ReviewTools, ShareLink, ShootMode } from "@/api/types";
+import type { Member, ReviewTools, ShareLink, ShootMode } from "@/api/types";
 import { useT } from "@/i18n/provider";
 import {
   activeClientLink,
@@ -11,14 +11,21 @@ import {
   toolChange,
   toolOn,
   toolRows,
+  type ToolRow,
 } from "@/lib/share";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { PeopleView } from "./PeopleView";
 import styles from "./ShareDialog.module.css";
 
 type Load = { kind: "loading" } | { kind: "failed" } | { kind: "ready"; link: ShareLink | null };
 
-/** The Share button of the gallery and the dialog it opens (screen 06). */
+type View = "people" | "link";
+
+/**
+ * The Share button of the gallery and the dialog it opens: the people who have access, with an invitation and the
+ * switches for the clients' tools (screen 17), and from there the settings of the link (screen 06).
+ */
 export function ShareButton({
   shootId,
   mode,
@@ -26,6 +33,8 @@ export function ShareButton({
   className,
   initialOpen = false,
   preset,
+  initialView = "people",
+  people,
 }: {
   shootId: string;
   mode: ShootMode;
@@ -34,6 +43,10 @@ export function ShareButton({
   initialOpen?: boolean;
   /** A link to start from, for design checks. */
   preset?: ShareLink;
+  /** The part of the dialog to start with, for design checks. */
+  initialView?: View;
+  /** The people to start from, for design checks. */
+  people?: Member[];
 }) {
   const t = useT();
   const [open, setOpen] = useState(initialOpen);
@@ -49,6 +62,8 @@ export function ShareButton({
           tools={tools}
           onClose={() => setOpen(false)}
           preset={preset}
+          initialView={initialView}
+          people={people}
         />
       ) : null}
     </>
@@ -61,12 +76,16 @@ function ShareDialog({
   tools: initialTools,
   onClose,
   preset,
+  initialView,
+  people,
 }: {
   shootId: string;
   mode: ShootMode;
   tools: ReviewTools;
   onClose: () => void;
   preset?: ShareLink;
+  initialView: View;
+  people?: Member[];
 }) {
   const t = useT();
   const router = useRouter();
@@ -81,6 +100,7 @@ function ShareDialog({
   const [error, setError] = useState<string | null>(null);
   const [password, setPassword] = useState("");
   const [origin, setOrigin] = useState("");
+  const [view, setView] = useState<View>(initialView);
   const changed = useRef(false);
 
   useEffect(() => {
@@ -89,19 +109,24 @@ function ShareDialog({
     setOrigin(window.location.origin);
   }, []);
 
-  useEffect(() => {
-    if (preset) return;
-    let alive = true;
+  /** Reads the links of the shoot and takes the one clients use. `alive` stops it when the dialog is gone. */
+  const loadLink = (alive: () => boolean = () => true) =>
     fetch(`/v1/shoots/${shootId}/shares`)
       .then(async (res) => {
         if (!res.ok) throw new Error(String(res.status));
         const body = (await res.json()) as { items: ShareLink[] };
-        if (alive) setLoad({ kind: "ready", link: activeClientLink(body.items) ?? null });
+        if (alive()) setLoad({ kind: "ready", link: activeClientLink(body.items) ?? null });
       })
-      .catch(() => alive && setLoad({ kind: "failed" }));
+      .catch(() => alive() && setLoad({ kind: "failed" }));
+
+  useEffect(() => {
+    if (preset) return;
+    let alive = true;
+    void loadLink(() => alive);
     return () => {
       alive = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadLink only depends on the shoot
   }, [shootId, preset]);
 
   const send = async (url: string, method: string, body: object): Promise<Response | null> => {
@@ -150,7 +175,15 @@ function ShareDialog({
     if (!res) setMode(before);
   };
 
-  const switchTool = async (row: (typeof toolRows)[number], on: boolean) => {
+  /** "Guests may create an account" moves at once and goes back if the server says no. */
+  const switchRegister = async (on: boolean) => {
+    if (!link) return;
+    const before = link;
+    setLoad({ kind: "ready", link: { ...link, guestsMayRegister: on } });
+    if (!(await patchLink({ guestsMayRegister: on }))) setLoad({ kind: "ready", link: before });
+  };
+
+  const switchTool = async (row: ToolRow, on: boolean) => {
     if (!link) return;
     const change = toolChange(row, on, shootTools);
     const before = { link, shootTools };
@@ -212,164 +245,195 @@ function ShareDialog({
       <button type="button" className={styles.x} onClick={close} aria-label={t("share.close")}>
         ×
       </button>
-      <h2 id="share-title" className={styles.title}>
-        {t("share.title")}
-      </h2>
-      <p className={styles.subtitle}>
-        {t(link?.passwordProtected ? "share.subtitlePassword" : "share.subtitle")}
-      </p>
-
-      {load.kind === "loading" ? <p className={styles.status}>{t("share.loading")}</p> : null}
-      {load.kind === "failed" ? (
-        <p className={styles.status} role="alert">
-          {t("share.loadFailed")}
-        </p>
-      ) : null}
-      {load.kind === "ready" && !link ? (
-        <div className={styles.empty}>
-          <p className={styles.status}>{t("share.none")}</p>
-          <button type="button" className={styles.primary} onClick={make}>
-            {t("share.make")}
-          </button>
-        </div>
-      ) : null}
-
-      {link ? (
+      {view === "people" ? (
+        <PeopleView
+          shootId={shootId}
+          link={link}
+          shootTools={shootTools}
+          copied={copied === "yes"}
+          onCopy={copy}
+          onMake={make}
+          onSwitchTool={switchTool}
+          onRegister={switchRegister}
+          onLinkSettings={() => setView("link")}
+          onDone={close}
+          onChanged={() => {
+            changed.current = true;
+          }}
+          onLinkMayHaveChanged={() => void loadLink()}
+          preset={people}
+        />
+      ) : (
         <>
-          <div className={styles.linkRow}>
-            <input
-              ref={urlField}
-              autoFocus
-              className={styles.url}
-              readOnly
-              value={publicUrl(link, origin)}
-              aria-label={t("share.link")}
-              onFocus={(e) => e.currentTarget.select()}
-            />
-            <button type="button" className={styles.copy} onClick={copy}>
-              {copied === "yes" ? t("share.copied") : t("share.copy")}
-            </button>
-          </div>
-          {copied === "failed" ? <p className={styles.hint}>{t("share.copyFailed")}</p> : null}
+          <button type="button" className={styles.back} onClick={() => setView("people")}>
+            {t("people.back")}
+          </button>
+          <h2 id="share-title" className={styles.title}>
+            {t("share.title")}
+          </h2>
+          <p className={styles.subtitle}>
+            {t(link?.passwordProtected ? "share.subtitlePassword" : "share.subtitle")}
+          </p>
 
-          <h3 className={styles.label}>{t("share.mode")}</h3>
-          <div className={styles.modes} role="radiogroup" aria-label={t("share.mode")}>
-            {(["collaboration", "presentation"] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                role="radio"
-                aria-checked={mode === m}
-                className={`${styles.mode} ${mode === m ? styles.modeOn : ""}`}
-                onClick={() => chooseMode(m)}
-              >
-                <span className={styles.modeTitle}>{t(`new.mode.${m}`)}</span>
-                <span className={styles.modeText}>{t(`share.mode.${m}.text`)}</span>
+          {load.kind === "loading" ? <p className={styles.status}>{t("share.loading")}</p> : null}
+          {load.kind === "failed" ? (
+            <p className={styles.status} role="alert">
+              {t("share.loadFailed")}
+            </p>
+          ) : null}
+          {load.kind === "ready" && !link ? (
+            <div className={styles.empty}>
+              <p className={styles.status}>{t("share.none")}</p>
+              <button type="button" className={styles.primary} onClick={make}>
+                {t("share.make")}
               </button>
-            ))}
-          </div>
+            </div>
+          ) : null}
 
-          <h3 className={styles.label}>{t("share.tools")}</h3>
-          <div className={`${styles.grid} ${styles.tools}`}>
-            {toolRows.map((row) => (
-              <label key={row.key} className={styles.row}>
-                <span>{t(`share.tool.${row.key}`)}</span>
+          {link ? (
+            <>
+              <div className={styles.linkRow}>
                 <input
-                  type="checkbox"
-                  role="switch"
-                  className={styles.toggle}
-                  checked={toolOn(row, link, shootTools)}
-                  onChange={(e) => switchTool(row, e.currentTarget.checked)}
+                  ref={urlField}
+                  autoFocus
+                  className={styles.url}
+                  readOnly
+                  value={publicUrl(link, origin)}
+                  aria-label={t("share.link")}
+                  onFocus={(e) => e.currentTarget.select()}
                 />
-              </label>
-            ))}
-          </div>
+                <button type="button" className={styles.copy} onClick={copy}>
+                  {copied === "yes" ? t("share.copied") : t("share.copy")}
+                </button>
+              </div>
+              {copied === "failed" ? <p className={styles.hint}>{t("share.copyFailed")}</p> : null}
 
-          <h3 className={`${styles.label} ${styles.labelSecurity}`}>{t("share.security")}</h3>
-          <div className={styles.grid}>
-            <div className={styles.field}>
-              <label htmlFor="share-password">{t("share.password")}</label>
-              <input
-                id="share-password"
-                type="password"
-                className={styles.input}
-                value={password}
-                placeholder={
-                  link.passwordProtected ? t("share.passwordSet") : t("share.passwordNone")
-                }
-                autoComplete="new-password"
-                maxLength={256}
-                onChange={(e) => setPassword(e.currentTarget.value)}
-                onBlur={savePassword}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    void savePassword();
-                  }
-                }}
-              />
-              {link.passwordProtected ? (
-                <button
-                  type="button"
-                  className={styles.link}
-                  onClick={() => patchLink({ password: null })}
-                >
-                  {t("share.passwordRemove")}
-                </button>
-              ) : null}
-            </div>
-            <div className={styles.field}>
-              <label htmlFor="share-expires">{t("share.expires")}</label>
-              <input
-                id="share-expires"
-                type="date"
-                className={styles.input}
-                value={dateValue(link.expiresAt)}
-                onChange={(e) => patchLink({ expiresAt: expiryOf(e.currentTarget.value) })}
-              />
-              {link.expiresAt ? (
-                <button
-                  type="button"
-                  className={styles.link}
-                  onClick={() => patchLink({ expiresAt: null })}
-                >
-                  {t("share.expiresClear")}
-                </button>
-              ) : null}
-            </div>
-            {(["watermark", "branding", "notify"] as const).map((k) => {
-              const usable = k === "branding";
-              return (
-                <label key={k} className={styles.row} title={usable ? undefined : t("share.later")}>
-                  <span>{t(`share.${k}`)}</span>
+              <h3 className={styles.label}>{t("share.mode")}</h3>
+              <div className={styles.modes} role="radiogroup" aria-label={t("share.mode")}>
+                {(["collaboration", "presentation"] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    role="radio"
+                    aria-checked={mode === m}
+                    className={`${styles.mode} ${mode === m ? styles.modeOn : ""}`}
+                    onClick={() => chooseMode(m)}
+                  >
+                    <span className={styles.modeTitle}>{t(`new.mode.${m}`)}</span>
+                    <span className={styles.modeText}>{t(`share.mode.${m}.text`)}</span>
+                  </button>
+                ))}
+              </div>
+
+              <h3 className={styles.label}>{t("share.tools")}</h3>
+              <div className={`${styles.grid} ${styles.tools}`}>
+                {toolRows.map((row) => (
+                  <label key={row.key} className={styles.row}>
+                    <span>{t(`share.tool.${row.key}`)}</span>
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      className={styles.toggle}
+                      checked={toolOn(row, link, shootTools)}
+                      onChange={(e) => switchTool(row, e.currentTarget.checked)}
+                    />
+                  </label>
+                ))}
+              </div>
+
+              <h3 className={`${styles.label} ${styles.labelSecurity}`}>{t("share.security")}</h3>
+              <div className={styles.grid}>
+                <div className={styles.field}>
+                  <label htmlFor="share-password">{t("share.password")}</label>
                   <input
-                    type="checkbox"
-                    role="switch"
-                    className={styles.toggle}
-                    checked={
-                      k === "watermark"
-                        ? Boolean(link.watermark)
-                        : k === "branding"
-                          ? link.useBranding !== false
-                          : link.notifyOnActivity !== false
+                    id="share-password"
+                    type="password"
+                    className={styles.input}
+                    value={password}
+                    placeholder={
+                      link.passwordProtected ? t("share.passwordSet") : t("share.passwordNone")
                     }
-                    disabled={!usable}
-                    readOnly={!usable}
-                    onChange={usable ? (e) => switchBranding(e.currentTarget.checked) : undefined}
+                    autoComplete="new-password"
+                    maxLength={256}
+                    onChange={(e) => setPassword(e.currentTarget.value)}
+                    onBlur={savePassword}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        void savePassword();
+                      }
+                    }}
                   />
-                </label>
-              );
-            })}
-          </div>
-        </>
-      ) : null}
+                  {link.passwordProtected ? (
+                    <button
+                      type="button"
+                      className={styles.link}
+                      onClick={() => patchLink({ password: null })}
+                    >
+                      {t("share.passwordRemove")}
+                    </button>
+                  ) : null}
+                </div>
+                <div className={styles.field}>
+                  <label htmlFor="share-expires">{t("share.expires")}</label>
+                  <input
+                    id="share-expires"
+                    type="date"
+                    className={styles.input}
+                    value={dateValue(link.expiresAt)}
+                    onChange={(e) => patchLink({ expiresAt: expiryOf(e.currentTarget.value) })}
+                  />
+                  {link.expiresAt ? (
+                    <button
+                      type="button"
+                      className={styles.link}
+                      onClick={() => patchLink({ expiresAt: null })}
+                    >
+                      {t("share.expiresClear")}
+                    </button>
+                  ) : null}
+                </div>
+                {(["watermark", "branding", "notify"] as const).map((k) => {
+                  const usable = k === "branding";
+                  return (
+                    <label
+                      key={k}
+                      className={styles.row}
+                      title={usable ? undefined : t("share.later")}
+                    >
+                      <span>{t(`share.${k}`)}</span>
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        className={styles.toggle}
+                        checked={
+                          k === "watermark"
+                            ? Boolean(link.watermark)
+                            : k === "branding"
+                              ? link.useBranding !== false
+                              : link.notifyOnActivity !== false
+                        }
+                        disabled={!usable}
+                        readOnly={!usable}
+                        onChange={
+                          usable ? (e) => switchBranding(e.currentTarget.checked) : undefined
+                        }
+                      />
+                    </label>
+                  );
+                })}
+              </div>
+            </>
+          ) : null}
 
-      <p className={styles.error} role="alert">
-        {error}
-      </p>
-      <button type="button" className={`${styles.primary} ${styles.done}`} onClick={close}>
-        {t("share.done")}
-      </button>
+          <p className={styles.error} role="alert">
+            {error}
+          </p>
+          <button type="button" className={`${styles.primary} ${styles.done}`} onClick={close}>
+            {t("share.done")}
+          </button>
+        </>
+      )}
     </dialog>
   );
 }

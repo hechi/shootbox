@@ -21,10 +21,12 @@ export function Gallery({
   gradients,
   initialSelected,
   sharePreset,
+  shareView,
 }: {
   t: Translate;
   shoot: { id: string; name: string; badge: Badge | null; mode: ShootMode; tools: ReviewTools };
   sharePreset?: ShareLink;
+  shareView?: "people" | "link";
   query: GalleryQuery;
   /** The query of the first page, for loading more. */
   apiQuery: string;
@@ -47,6 +49,7 @@ export function Gallery({
           mode={shoot.mode}
           tools={shoot.tools}
           sharePreset={sharePreset}
+          shareView={shareView}
           hasFiles={(page.counts?.all ?? page.items.length) > 0}
         />
         <div className={styles.body}>

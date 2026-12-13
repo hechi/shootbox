@@ -27,6 +27,8 @@ function server(links: ShareLink[], patched: Partial<ShareLink> = {}) {
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       calls.push([url, init]);
+      if (url.endsWith("/members"))
+        return new Response(JSON.stringify({ items: [] }), { status: 200 });
       if (url.endsWith("/shares") && (!init || init.method === undefined)) {
         return new Response(JSON.stringify({ items: links }), { status: 200 });
       }
@@ -43,7 +45,7 @@ function server(links: ShareLink[], patched: Partial<ShareLink> = {}) {
 const open = async () => {
   render(
     <I18nProvider locale="en" messages={en}>
-      <ShareButton shootId="s1" mode="collaboration" tools={{}} />
+      <ShareButton initialView="link" shootId="s1" mode="collaboration" tools={{}} />
     </I18nProvider>,
   );
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Share" })));
@@ -96,7 +98,12 @@ describe("ShareDialog", () => {
     });
     render(
       <I18nProvider locale="en" messages={en}>
-        <ShareButton shootId="s1" mode="collaboration" tools={{ downloads: false }} />
+        <ShareButton
+          initialView="link"
+          shootId="s1"
+          mode="collaboration"
+          tools={{ downloads: false }}
+        />
       </I18nProvider>,
     );
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Share" })));
@@ -194,5 +201,46 @@ describe("ShareDialog", () => {
     await act(async () => fireEvent.click(branding));
     expect(branding.checked).toBe(false);
     expect(screen.getByRole("alert").textContent).toBe("That change was not saved. Try again.");
+  });
+
+  it("starts with the people, goes to the settings of the link and back", async () => {
+    const calls = server([shareFixture.link]);
+    render(
+      <I18nProvider locale="en" messages={en}>
+        <ShareButton shootId="s1" mode="collaboration" tools={{}} />
+      </I18nProvider>,
+    );
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Share" })));
+    expect(await screen.findByRole("heading", { name: "Share shoot" })).toBeTruthy();
+    expect(calls.some(([url]) => url === "/v1/shoots/s1/members")).toBe(true);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Link settings" })));
+    expect(await screen.findByRole("heading", { name: "Share gallery" })).toBeTruthy();
+    expect(screen.getByLabelText("Link to the gallery")).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "‹ People" })));
+    expect(await screen.findByRole("heading", { name: "Share shoot" })).toBeTruthy();
+  });
+
+  it("lets guests make an account from the people view, and takes it back when that fails", async () => {
+    const calls = server([shareFixture.link], { guestsMayRegister: true });
+    render(
+      <I18nProvider locale="en" messages={en}>
+        <ShareButton shootId="s1" mode="collaboration" tools={{}} />
+      </I18nProvider>,
+    );
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Share" })));
+    const guests = (await screen.findByRole("switch", {
+      name: "Guests may create an account",
+    })) as HTMLInputElement;
+    expect(guests.checked).toBe(false);
+    await act(async () => fireEvent.click(guests));
+    expect(calls.at(-1)?.[0]).toBe("/v1/shares/l1");
+    expect(JSON.parse(String(calls.at(-1)?.[1]?.body))).toEqual({ guestsMayRegister: true });
+    expect(guests.checked).toBe(true);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}", { status: 500 })),
+    );
+    await act(async () => fireEvent.click(guests));
+    expect(guests.checked).toBe(true);
   });
 });

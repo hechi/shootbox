@@ -14,18 +14,28 @@ export const toolRows: { key: ToolKey; tools: (keyof ReviewTools)[] }[] = [
   { key: "downloads", tools: ["downloads"] },
 ];
 
+/** Several tools of the API that one switch stands for. */
+export type ToolRow = { tools: (keyof ReviewTools)[] };
+
+/** The four switches of the people dialog (screen 17), which groups the tools more coarsely. */
+export const peopleToolRows: {
+  key: "starsLabels" | "heartsComments" | "annotations" | "downloads";
+  tools: (keyof ReviewTools)[];
+}[] = [
+  { key: "starsLabels", tools: ["stars", "colorLabels"] },
+  { key: "heartsComments", tools: ["likes", "comments"] },
+  { key: "annotations", tools: ["annotations"] },
+  { key: "downloads", tools: ["downloads"] },
+];
+
 /** A tool is on for clients when both the link and the shoot allow it. */
-export function toolOn(
-  row: (typeof toolRows)[number],
-  link: ShareLink,
-  shoot: ReviewTools,
-): boolean {
+export function toolOn(row: ToolRow, link: ShareLink, shoot: ReviewTools): boolean {
   return row.tools.every((k) => link.permissions[k] !== false && shoot[k] !== false);
 }
 
 /** What to change to switch a tool: the link's permission, and the shoot's when the shoot has it off. */
 export function toolChange(
-  row: (typeof toolRows)[number],
+  row: ToolRow,
   on: boolean,
   shoot: ReviewTools,
 ): { link: ReviewTools; shoot: ReviewTools | null } {

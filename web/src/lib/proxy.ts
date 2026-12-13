@@ -20,6 +20,9 @@ const passed = [
 /** The cookie that holds a client's share session. Only the /g/v1 proxy turns it into `X-Share-Session`. */
 export const GUEST_COOKIE = "sb_guest";
 
+/** The cookie of a signed-in account. A client who is signed in opens share links as that account. */
+export const ACCOUNT_COOKIE = "sb_session";
+
 /** Reads one cookie from a Cookie header. */
 export function cookieValue(header: string | null, name: string): string | undefined {
   if (!header) return undefined;

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { apiBase } from "@/api/server";
-import { GUEST_COOKIE, forwardHeaders, sameOrigin } from "@/lib/proxy";
+import { ACCOUNT_COOKIE, GUEST_COOKIE, cookieValue, forwardHeaders, sameOrigin } from "@/lib/proxy";
 import type { NextRequest } from "next/server";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +17,10 @@ export async function POST(req: NextRequest, context: { params: Promise<{ token:
   }
   const { token } = await context.params;
   const headers = forwardHeaders(req.headers);
+  // only the account's cookie goes on: a client who is signed in gets a session that is their account
+  const account = cookieValue(req.headers.get("cookie"), ACCOUNT_COOKIE);
   headers.delete("cookie");
+  if (account) headers.set("cookie", `${ACCOUNT_COOKIE}=${account}`);
   headers.delete("x-share-session");
   headers.set("content-type", "application/json");
   let res: Response;

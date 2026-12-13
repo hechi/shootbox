@@ -1,0 +1,241 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.wrap {
+  /* the rows run 20 px wider than the dialog's text, and the dialog is 24 px short at the foot */
+  margin: 0 -20px -16px 0;
+}
+
+.invite {
+  display: grid;
+  grid-template-columns: 440px 220px 168px;
+  gap: 16px;
+  margin-top: 28px;
+}
+
+.email,
+.select {
+  box-sizing: border-box;
+  height: 52px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--surface-strong);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 15px;
+}
+
+.email::placeholder {
+  color: var(--text-4);
+}
+
+.select:disabled {
+  opacity: 0.7;
+}
+
+.send {
+  height: 52px;
+  border: 0;
+  border-radius: 26px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.send:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.note {
+  margin: 12px 0 0;
+  color: var(--text-3);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.problem {
+  margin: 12px 0 0;
+  color: var(--no);
+  font-size: 14px;
+}
+
+.handLink {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.handLink code {
+  padding: 4px 8px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--surface-active);
+  color: var(--text-2);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.linkButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-family: inherit;
+  font-size: inherit;
+  cursor: pointer;
+}
+
+.linkButton:hover {
+  text-decoration: underline;
+}
+
+.heading {
+  margin: 32px 0 13px;
+  color: var(--heading-quiet);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 1.5px;
+  line-height: 13px;
+  text-transform: uppercase;
+}
+
+.people {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.person {
+  display: grid;
+  grid-template-columns: 32px 380px minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  min-height: 56px;
+  padding: 0 16px;
+  border-radius: 12px;
+  background: var(--surface-active);
+}
+
+.avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+
+.who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 12px;
+  min-width: 0;
+  font-size: 15px;
+  line-height: 18px;
+}
+
+.name {
+  color: var(--text);
+}
+
+.detail {
+  color: var(--text-2);
+}
+
+.role,
+.roleSelect {
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 32px;
+}
+
+.roleSelect {
+  cursor: pointer;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: 266px 1fr;
+  gap: 54px;
+}
+
+.columns .heading {
+  margin: 32px 0 21px;
+}
+
+.switchRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 26px;
+  margin-bottom: 10px;
+  color: var(--text);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.switchRow:has(:disabled) {
+  cursor: default;
+}
+
+.linkHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.linkActions {
+  display: flex;
+  gap: 20px;
+  font-size: 13px;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: 100px auto;
+  row-gap: 10px;
+  margin: 0 0 10px;
+  font-size: 15px;
+  line-height: 26px;
+}
+
+.facts dt,
+.facts dd {
+  margin: 0;
+}
+
+.noLink {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  color: var(--text-3);
+  font-size: 15px;
+}
+
+.noLink p {
+  margin: 0;
+}
+
+.guestRow {
+  width: 306px;
+}
+
+.done {
+  display: block;
+  width: 140px;
+  height: 44px;
+  margin: 4px 0 0 auto;
+  border-radius: 22px;
+}

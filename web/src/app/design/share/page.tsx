@@ -13,6 +13,7 @@ export default async function DesignShare() {
       t={t}
       shoot={{ ...f.shoot, mode: "collaboration", tools: { annotations: true } }}
       sharePreset={shareFixture.link}
+      shareView="link"
       query={{ filter: { kind: "all" }, sort: "name" }}
       apiQuery=""
       page={f.page}

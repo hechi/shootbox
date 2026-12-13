@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { guestGet } from "@/api/guest";
-import { ApiError } from "@/api/server";
+import { ApiError, apiBase } from "@/api/server";
 import type { AssetPage, ShareGuest, SharePublic } from "@/api/types";
 import { BrandScope } from "@/components/brand/BrandScope";
 import { ClientGallery } from "@/components/client/ClientGallery";
 import { ClientHeader } from "@/components/client/ClientHeader";
+import { AutoJoin } from "@/components/client/AutoJoin";
 import { GuestJoin } from "@/components/client/GuestJoin";
 import { Presentation } from "@/components/presentation/Presentation";
 import { getT } from "@/i18n/server";
 import { defaultAccent } from "@/lib/brand";
 import { assetQuery, parseGalleryQuery } from "@/lib/gallery";
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
@@ -33,6 +35,18 @@ async function guestOf(token: string): Promise<ShareGuest | null> {
   }
 }
 
+/** Whether a client with an account is signed in in this browser: they open the link as that account. */
+async function signedInClient(): Promise<boolean> {
+  const cookie = (await cookies()).toString();
+  if (!cookie.includes("sb_session=")) return false;
+  try {
+    const res = await fetch(`${apiBase()}/v1/me`, { headers: { cookie }, cache: "no-store" });
+    return res.ok && ((await res.json()) as { role?: string }).role === "client";
+  } catch {
+    return false;
+  }
+}
+
 export default async function SharePage({ params, searchParams }: Props) {
   const { token } = await params;
   if (!tokenShape.test(token)) notFound();
@@ -48,14 +62,21 @@ export default async function SharePage({ params, searchParams }: Props) {
   }
   const guest = await guestOf(token);
   if (!guest) {
+    const join = (
+      <GuestJoin
+        token={token}
+        studioName={info.studioName}
+        shootName={info.shootName}
+        passwordRequired={info.passwordRequired}
+      />
+    );
     return (
       <BrandScope theme={info.theme} accent={info.accentColor ?? defaultAccent[info.theme]}>
-        <GuestJoin
-          token={token}
-          studioName={info.studioName}
-          shootName={info.shootName}
-          passwordRequired={info.passwordRequired}
-        />
+        {!info.passwordRequired && (await signedInClient()) ? (
+          <AutoJoin token={token} fallback={join} />
+        ) : (
+          join
+        )}
       </BrandScope>
     );
   }

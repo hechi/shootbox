@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type {
+  Member,
   Branding,
   ActivityEvent,
   Annotation,
@@ -676,3 +677,46 @@ export function phoneClientPage(page: AssetPage): AssetPage {
     })),
   };
 }
+
+/** The data of the reference screen 17: Han, Rey, Leia with an account, and Lando as a guest. */
+export const peopleFixture: Member[] = [
+  {
+    id: "u1",
+    kind: "team",
+    role: "owner",
+    displayName: "Han Solo",
+    email: "han@rebels.example",
+    isYou: true,
+    hasAccount: true,
+    isGuest: false,
+  },
+  {
+    id: "u2",
+    kind: "team",
+    role: "collaborator",
+    displayName: "Rey P.",
+    email: "rey@rebels.example",
+    isYou: false,
+    hasAccount: true,
+    isGuest: false,
+  },
+  {
+    id: "u3",
+    kind: "member",
+    role: "client",
+    displayName: "Leia O.",
+    email: "leia@alderaan.example",
+    isYou: false,
+    hasAccount: true,
+    isGuest: false,
+  },
+  {
+    id: "g1",
+    kind: "guest",
+    role: "client",
+    displayName: "Lando C.",
+    isYou: false,
+    hasAccount: false,
+    isGuest: true,
+  },
+];
