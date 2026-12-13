@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type {
+  Inbox,
   TeamMember,
   Member,
   Branding,
@@ -766,3 +767,66 @@ export const teamFixture: TeamMember[] = [
     expiresAt: "2026-12-27T10:00:00Z",
   },
 ];
+
+/** The data of the reference screen 21: four comments and a selection. */
+export const inboxFixture: { inbox: Inbox; now: string } = {
+  now: "2026-12-14T12:00:00Z",
+  inbox: {
+    counts: { all: 5, comments: 4, selections: 1 },
+    items: [
+      {
+        id: "i1",
+        kind: "comment",
+        actor: "Lando C.",
+        shootId: "s1",
+        shootName: "Summer campaign",
+        assetId: "a1",
+        assetName: "IMG_0406",
+        text: "Can we crop tighter on the left?",
+        at: "2026-12-14T11:46:00Z",
+      },
+      {
+        id: "i2",
+        kind: "selection",
+        actor: "Leia O.",
+        shootId: "s1",
+        shootName: "Summer campaign",
+        files: 12,
+        at: "2026-12-14T10:00:00Z",
+      },
+      {
+        id: "i3",
+        kind: "comment",
+        actor: "Leia O.",
+        shootId: "s1",
+        shootName: "Summer campaign",
+        assetId: "a2",
+        assetName: "IMG_0412",
+        text: "Love this one, can it be warmer?",
+        at: "2026-12-13T12:00:00Z",
+      },
+      {
+        id: "i4",
+        kind: "comment",
+        actor: "Naboo Couture",
+        shootId: "s2",
+        shootName: "Autumn lookbook",
+        assetId: "a3",
+        assetName: "IMG_0091",
+        text: "Remove the sign here",
+        at: "2026-12-13T09:00:00Z",
+      },
+      {
+        id: "i5",
+        kind: "comment",
+        actor: "Skywalker family",
+        shootId: "s3",
+        shootName: "Skywalker wedding",
+        assetId: "a4",
+        assetName: "IMG_0150",
+        text: "Can we get this one in black and white too?",
+        at: "2026-12-12T12:00:00Z",
+      },
+    ],
+  },
+};

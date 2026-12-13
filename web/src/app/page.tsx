@@ -28,7 +28,13 @@ export default async function ShootsPage({ searchParams }: { searchParams: Searc
     live: s.stats?.live ?? false,
   }));
   return (
-    <AppShell t={shell.t} active="shoots" unread={shell.unread} storage={shell.storage}>
+    <AppShell
+      t={shell.t}
+      active="shoots"
+      unread={shell.unread}
+      inbox={shell.inbox}
+      storage={shell.storage}
+    >
       <Dashboard
         t={shell.t}
         shoots={shoots}

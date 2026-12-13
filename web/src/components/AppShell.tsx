@@ -9,18 +9,20 @@ export function AppShell({
   t,
   active,
   unread,
+  inbox,
   storage,
   children,
 }: {
   t: Translate;
   active: NavKey;
   unread?: number;
+  inbox?: number;
   storage?: StorageMeter;
   children: ReactNode;
 }) {
   return (
     <div className={styles.shell}>
-      <Sidebar t={t} active={active} unread={unread} storage={storage} />
+      <Sidebar t={t} active={active} unread={unread} inbox={inbox} storage={storage} />
       <main className={styles.main}>{children}</main>
     </div>
   );

@@ -101,3 +101,19 @@ describe("Sidebar", () => {
     expect(screen.getByText("2 GB used")).toBeTruthy();
   });
 });
+
+describe("Sidebar inbox", () => {
+  it("links the inbox and shows how many things wait", () => {
+    render(<Sidebar t={t} active="inbox" unread={2} inbox={5} />);
+    const link = screen.getByRole("link", { name: /Inbox/ });
+    expect(link.getAttribute("href")).toBe("/inbox");
+    expect(link.getAttribute("aria-current")).toBe("page");
+    expect(screen.getByLabelText("5 open").textContent).toBe("5");
+    expect(screen.getByLabelText("2 unread").textContent).toBe("2");
+  });
+
+  it("shows no number when nothing waits", () => {
+    render(<Sidebar t={t} active="shoots" inbox={0} />);
+    expect(screen.queryByLabelText(/open/)).toBeNull();
+  });
+});

@@ -21,7 +21,13 @@ export default async function ActivityPage({ searchParams }: Props) {
   ]);
   const modes = Object.fromEntries(shoots.items.map((s) => [s.id, s.mode]));
   return (
-    <AppShell t={shell.t} active="activity" unread={shell.unread} storage={shell.storage}>
+    <AppShell
+      t={shell.t}
+      active="activity"
+      unread={shell.unread}
+      inbox={shell.inbox}
+      storage={shell.storage}
+    >
       <ActivityFeed page={page} filter={filter} modes={modes} />
     </AppShell>
   );

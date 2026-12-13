@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { ApiError, apiGet } from "@/api/server";
-import type { EventPage, StorageUsage } from "@/api/types";
+import type { EventPage, Inbox, StorageUsage } from "@/api/types";
 import { getT } from "@/i18n/server";
 
 async function optional<T>(path: string): Promise<T | undefined> {
@@ -13,12 +13,13 @@ async function optional<T>(path: string): Promise<T | undefined> {
   }
 }
 
-/** What the frame of every screen needs: the texts, the unread count and the storage meter. */
+/** What the frame of every screen needs: the texts, the unread count, what waits in the inbox and the storage meter. */
 export async function getShell() {
-  const [t, storage, activity] = await Promise.all([
+  const [t, storage, activity, inbox] = await Promise.all([
     getT(),
     optional<StorageUsage>("/org/storage"),
     optional<EventPage>("/activity?limit=1"),
+    optional<Inbox>("/inbox?limit=1"),
   ]);
-  return { t, storage, unread: activity?.unread ?? 0 };
+  return { t, storage, unread: activity?.unread ?? 0, inbox: inbox?.counts.all ?? 0 };
 }

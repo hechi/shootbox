@@ -10,6 +10,7 @@ import app.shootbox.adapters.outbound.persistence.ExposedApiKeyRepository
 import app.shootbox.adapters.outbound.persistence.ExposedAssetRepository
 import app.shootbox.adapters.outbound.persistence.ExposedAuditLog
 import app.shootbox.adapters.outbound.persistence.ExposedCommentRepository
+import app.shootbox.adapters.outbound.persistence.ExposedInboxRepository
 import app.shootbox.adapters.outbound.persistence.ExposedJobQueue
 import app.shootbox.adapters.outbound.persistence.ExposedRenditionRepository
 import app.shootbox.adapters.outbound.persistence.ExposedReviewRepository
@@ -34,6 +35,7 @@ import app.shootbox.application.AuthService
 import app.shootbox.application.CheckHealth
 import app.shootbox.application.CommentService
 import app.shootbox.application.GuestService
+import app.shootbox.application.InboxService
 import app.shootbox.application.LiveService
 import app.shootbox.application.MediaAccess
 import app.shootbox.application.MediaProcessing
@@ -272,6 +274,7 @@ class ApiHarness : AutoCloseable {
                     commentLimiter,
                 ),
             activity = ActivityService(activityRepo, clock),
+            inbox = InboxService(ExposedInboxRepository(persistence.db), audit, ids, clock),
             live =
                 LiveService(
                     activityRepo,
@@ -419,6 +422,7 @@ class ApiHarness : AutoCloseable {
             deps.annotations,
             deps.revisions,
             deps.activity,
+            deps.inbox,
             deps.live,
             deps.viewers,
             deps.storageUsage,

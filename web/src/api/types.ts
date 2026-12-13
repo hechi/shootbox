@@ -40,3 +40,5 @@ export type User = Schemas["User"];
 export type TeamMember = Schemas["TeamMember"];
 export type TeamInviteResult = Schemas["TeamInviteResult"];
 export type TeamInvitationInfo = Schemas["TeamInvitationInfo"];
+export type Inbox = Schemas["Inbox"];
+export type InboxItem = Schemas["InboxItem"];

@@ -1765,6 +1765,59 @@ paths:
           $ref: "#/components/responses/Error"
         "204":
           description: Marked.
+  /inbox:
+    get:
+      tags: [Events]
+      operationId: getInbox
+      security:
+        - sessionCookie: []
+        - apiKey: []
+      summary: What needs an answer
+      description: |
+        Team members. Client comments that nobody has resolved, and selections that clients sent and nobody has dealt with, newest first. A collaborator who is on some shoots only sees those. `counts` are for everything open, whatever `kind` is. Resolve a comment with `updateComment`, and deal with a selection with `finishInboxSelection`.
+      parameters:
+        - name: kind
+          in: query
+          schema:
+            type: string
+            enum: [comment, selection]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 100
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: The open items.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Inbox"
+  /inbox/{entryId}/done:
+    post:
+      tags: [Events]
+      operationId: finishInboxSelection
+      security:
+        - sessionCookie: []
+        - apiKey: []
+      summary: Take a selection out of the inbox
+      description: |
+        `entryId` is the `id` of a selection in the inbox. Everyone on the team stops seeing it there; it stays in the activity feed. Doing it twice is fine. Comments are not handled here: they leave the inbox when they are resolved. A comment's id or an unknown one is 404 `inbox.entry_not_found`.
+      parameters:
+        - name: entryId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Id"
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "204":
+          description: Done.
   /shoots/{shootId}/activity:
     get:
       tags: [Events]
@@ -3369,6 +3422,54 @@ components:
               kind:
                 type: string
                 enum: [team, client]
+    Inbox:
+      type: object
+      required: [items, counts]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/InboxItem"
+        counts:
+          type: object
+          required: [all, comments, selections]
+          properties:
+            all:
+              type: integer
+            comments:
+              type: integer
+            selections:
+              type: integer
+    InboxItem:
+      type: object
+      required: [id, kind, actor, shootId, shootName, at]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        kind:
+          type: string
+          enum: [comment, selection]
+        actor:
+          type: string
+          description: The name of the client.
+        shootId:
+          $ref: "#/components/schemas/Id"
+        shootName:
+          type: string
+        assetId:
+          $ref: "#/components/schemas/Id"
+        assetName:
+          type: string
+          description: The file name, for a comment.
+        text:
+          type: string
+          description: The comment, for a comment.
+        files:
+          type: integer
+          description: How many files the selection holds, for a selection.
+        at:
+          type: string
+          format: date-time
     EventPage:
       type: object
       required: [items]

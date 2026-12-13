@@ -5,6 +5,7 @@ import app.shootbox.application.AssetFilter
 import app.shootbox.application.AssetPageKey
 import app.shootbox.application.AssetSort
 import app.shootbox.application.AuditEntry
+import app.shootbox.application.Finished
 import app.shootbox.application.PageKey
 import app.shootbox.application.ShootFilter
 import app.shootbox.application.StoredSession
@@ -62,6 +63,7 @@ class RepositoryTest {
         val members = ExposedMemberRepository(p.db)
         val invitations = ExposedInvitationRepository(p.db)
         val teamInvitations = ExposedTeamInvitationRepository(p.db)
+        val inbox = ExposedInboxRepository(p.db)
     }
 
     private fun withDb(
@@ -2396,6 +2398,79 @@ class RepositoryTest {
             teamInvitations.listOpen(org1, t0.plusSeconds(100)).map { it.id } shouldContainExactly listOf(c.id)
             teamInvitations.find(a.id)!!.acceptedAt shouldBe t0.plusSeconds(50)
             shouldThrow<Exception> { teamInvitations.create(invitation(9).copy(tokenHash = "team-token-3")) }
+        }
+
+    // ---- the inbox ----
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `the inbox holds open client comments and selections that nobody dealt with`(kind: DbKind) =
+        withDb(kind) {
+            val s1 = shoot("Summer")
+            val s2 = shoot("Autumn")
+            val other = shoot("Other", org = org2)
+            listOf(s1, s2, other).forEach { shoots.create(it) }
+            val a1 = newAsset(s1.id, 1)
+            val a2 = newAsset(s2.id, 2)
+            val a3 = newAsset(other.id, 3)
+            listOf(a1, a2, a3).forEach { assets.create(it) }
+            val team =
+                author(app.shootbox.domain.AuthorKind.USER, "00000000-0000-4000-8000-0000000000a1", "Han Solo", false)
+            listOf(
+                comment(a1, 1, "first"),
+                comment(a1, 2, "answered").copy(resolved = true),
+                comment(a1, 3, "ours").copy(author = team),
+                comment(a2, 4, "second"),
+                comment(a3, 5, "elsewhere"),
+            ).forEach { comments.create(it) }
+
+            fun selection(
+                n: Int,
+                shoot: Shoot,
+                org: OrgId = org1,
+            ) = AuditEntry(
+                "00000000-0000-4000-8000-%012d".format(9000 + n),
+                org,
+                shoot.id,
+                "Leia O.",
+                "selection.sent",
+                mapOf("files" to "${n * 10}"),
+                t0.plusSeconds(n.toLong()),
+                "00000000-0000-4000-8000-0000000000b1",
+                app.shootbox.application.ActorKind.CLIENT,
+            )
+            listOf(selection(1, s1), selection(2, s2), selection(3, other, org2)).forEach { audit.record(it) }
+            audit.record(selection(4, s1).copy(id = "00000000-0000-4000-8000-000000009999", action = "guest.joined"))
+
+            inbox.openComments(org1, null, 10).map { it.text } shouldContainExactly listOf("second", "first")
+            inbox.openComments(org1, null, 10).first().let {
+                it.author shouldBe "Lando C."
+                it.assetName shouldBe a2.filename
+                it.shootName shouldBe "Autumn"
+                it.at shouldBe t0.plusSeconds(4)
+            }
+            inbox.openComments(org1, null, 1).map { it.text } shouldContainExactly listOf("second")
+            inbox.openComments(org1, setOf(s1.id), 10).map { it.text } shouldContainExactly listOf("first")
+            inbox.countOpenComments(org1, null) shouldBe 2
+            inbox.countOpenComments(org1, setOf(s2.id)) shouldBe 1
+            inbox.countOpenComments(org2, null) shouldBe 1
+
+            inbox.openSelections(org1, null, 10).map { it.files } shouldContainExactly listOf(20, 10)
+            inbox.openSelections(org1, null, 10).first().let {
+                it.client shouldBe "Leia O."
+                it.shootName shouldBe "Autumn"
+            }
+            inbox.countOpenSelections(org1, setOf(s1.id)) shouldBe 1
+            inbox.countOpenSelections(org2, null) shouldBe 1
+
+            val one = selection(1, s1).id
+            inbox.finish(org1, setOf(s2.id), one, "u", t0) shouldBe Finished.NOT_FOUND
+            inbox.finish(org2, null, one, "u", t0) shouldBe Finished.NOT_FOUND
+            inbox.finish(org1, null, "00000000-0000-4000-8000-000000009999", "u", t0) shouldBe Finished.NOT_FOUND
+            inbox.finish(org1, null, one, "u", t0) shouldBe Finished.DONE
+            inbox.finish(org1, null, one, "v", t0.plusSeconds(5)) shouldBe Finished.ALREADY
+            inbox.openSelections(org1, null, 10).map { it.files } shouldContainExactly listOf(20)
+            inbox.countOpenSelections(org1, null) shouldBe 1
         }
 }
 

@@ -134,6 +134,14 @@ object AuditLogs : Table("audit_log") {
     override val primaryKey = PrimaryKey(id)
 }
 
+object InboxDone : Table("inbox_done") {
+    val entryId = varchar("entry_id", 36)
+    val orgId = varchar("org_id", 36)
+    val doneBy = varchar("done_by", 36)
+    val doneAt = long("done_at")
+    override val primaryKey = PrimaryKey(entryId)
+}
+
 object ActivityReads : Table("activity_reads") {
     val readerId = varchar("reader_id", 36)
     val readAt = long("read_at")

@@ -10,7 +10,7 @@ export type NavKey =
 /** Where each entry leads. An entry without an address is not built yet. */
 const items: { key: NavKey; label: MessageKey; href?: string }[] = [
   { key: "shoots", label: "nav.shoots", href: "/" },
-  { key: "inbox", label: "nav.inbox" },
+  { key: "inbox", label: "nav.inbox", href: "/inbox" },
   { key: "collections", label: "nav.collections" },
   { key: "activity", label: "nav.activity", href: "/activity" },
   { key: "archive", label: "nav.archive" },
@@ -24,11 +24,14 @@ export function Sidebar({
   t,
   active,
   unread = 0,
+  inbox = 0,
   storage,
 }: {
   t: Translate;
   active: NavKey;
   unread?: number;
+  /** Comments and selections waiting for an answer. */
+  inbox?: number;
   storage?: StorageMeter;
 }) {
   return (
@@ -43,10 +46,14 @@ export function Sidebar({
         <ul className={styles.nav}>
           {items.map((item) => {
             const current = item.key === active;
+            const count = item.key === "activity" ? unread : item.key === "inbox" ? inbox : 0;
             const badge =
-              item.key === "activity" && unread > 0 ? (
-                <span className={styles.badge} aria-label={t("nav.unread", { count: unread })}>
-                  {unread}
+              count > 0 ? (
+                <span
+                  className={styles.badge}
+                  aria-label={t(item.key === "inbox" ? "nav.open" : "nav.unread", { count })}
+                >
+                  {count}
                 </span>
               ) : null;
             return (

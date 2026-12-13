@@ -1040,6 +1040,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What needs an answer
+         * @description Team members. Client comments that nobody has resolved, and selections that clients sent and nobody has dealt with, newest first. A collaborator who is on some shoots only sees those. `counts` are for everything open, whatever `kind` is. Resolve a comment with `updateComment`, and deal with a selection with `finishInboxSelection`.
+         */
+        get: operations["getInbox"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inbox/{entryId}/done": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take a selection out of the inbox
+         * @description `entryId` is the `id` of a selection in the inbox. Everyone on the team stops seeing it there; it stays in the activity feed. Doing it twice is fine. Comments are not handled here: they leave the inbox when they are resolved. A comment's id or an unknown one is 404 `inbox.entry_not_found`.
+         */
+        post: operations["finishInboxSelection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/shoots/{shootId}/activity": {
         parameters: {
             query?: never;
@@ -1917,6 +1957,32 @@ export interface components {
                 /** @enum {string} */
                 kind: "team" | "client";
             }[];
+        };
+        Inbox: {
+            items: components["schemas"]["InboxItem"][];
+            counts: {
+                all: number;
+                comments: number;
+                selections: number;
+            };
+        };
+        InboxItem: {
+            id: components["schemas"]["Id"];
+            /** @enum {string} */
+            kind: "comment" | "selection";
+            /** @description The name of the client. */
+            actor: string;
+            shootId: components["schemas"]["Id"];
+            shootName: string;
+            assetId?: components["schemas"]["Id"];
+            /** @description The file name, for a comment. */
+            assetName?: string;
+            /** @description The comment, for a comment. */
+            text?: string;
+            /** @description How many files the selection holds, for a selection. */
+            files?: number;
+            /** Format: date-time */
+            at: string;
         };
         EventPage: {
             items: components["schemas"]["Event"][];
@@ -3753,6 +3819,51 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Marked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    getInbox: {
+        parameters: {
+            query?: {
+                kind?: "comment" | "selection";
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The open items. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Inbox"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    finishInboxSelection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entryId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
             204: {
                 headers: {
                     [name: string]: unknown;

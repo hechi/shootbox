@@ -18,6 +18,7 @@ import app.shootbox.adapters.outbound.persistence.ExposedAssetRepository
 import app.shootbox.adapters.outbound.persistence.ExposedAuditLog
 import app.shootbox.adapters.outbound.persistence.ExposedBrandingRepository
 import app.shootbox.adapters.outbound.persistence.ExposedCommentRepository
+import app.shootbox.adapters.outbound.persistence.ExposedInboxRepository
 import app.shootbox.adapters.outbound.persistence.ExposedInvitationRepository
 import app.shootbox.adapters.outbound.persistence.ExposedJobQueue
 import app.shootbox.adapters.outbound.persistence.ExposedMemberRepository
@@ -52,6 +53,7 @@ import app.shootbox.application.GuestAccountService
 import app.shootbox.application.GuestClaims
 import app.shootbox.application.GuestService
 import app.shootbox.application.IdGenerator
+import app.shootbox.application.InboxService
 import app.shootbox.application.InvitationService
 import app.shootbox.application.LiveService
 import app.shootbox.application.MediaAccess
@@ -146,6 +148,7 @@ private class Repos(
     val renditions = ExposedRenditionRepository(db)
     val jobs = ExposedJobQueue(db)
     val activity = ExposedActivityRepository(db)
+    val inbox = ExposedInboxRepository(db)
     val storageUsage = ExposedStorageUsageRepository(db)
     val apiKeys = ExposedApiKeyRepository(db)
     val branding = ExposedBrandingRepository(db)
@@ -299,6 +302,7 @@ private fun assemble(
                 AnnotationService(r.annotations, r.assets, r.shoots, r.revisions, audit, ids, clock, limiters.comment),
             revisions = RevisionService(r.revisions, r.assets, r.shoots, r.comments, uploads, audit, ids, clock),
             activity = ActivityService(r.activity, clock),
+            inbox = InboxService(r.inbox, audit, ids, clock),
             live = LiveService(r.activity, live, r.assets, r.shoots, viewers = viewerRegistry),
             viewers = ViewerService(viewerRegistry, r.assets, r.shoots),
             storageUsage = StorageUsageService(r.storageUsage, config.storageQuotaBytes),
