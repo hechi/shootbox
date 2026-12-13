@@ -72,9 +72,9 @@ A Kotlin/Ktor server with hexagonal layering (`domain`, `application`, adapters 
 | `plugins/` | Darktable (Lua) and LightCraft plugins (not built yet) | MIT |
 | `api/` | `openapi.yaml`, the API source of truth | AGPL-3.0 |
 | `deploy/` | Docker Compose files and smoke test | AGPL-3.0 |
-| `references/` | Design exports and the figcraft file | n/a |
+| `references/` | Design exports and the figcraft file | CC BY 4.0, see `references/README.md` |
 
-The root `LICENSE` (AGPL-3.0) covers everything except the directories with their own `LICENSE` (MIT).
+The root `LICENSE` (AGPL-3.0) covers everything except the directories with their own `LICENSE` (MIT) and `references/` (CC BY 4.0). `sdk/` and `plugins/` are empty placeholders for now: there are no generated SDKs and no Darktable plugin yet. Use the command line client for Darktable.
 
 ### Running on a server
 

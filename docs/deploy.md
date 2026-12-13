@@ -120,7 +120,7 @@ The server updates its database when it starts (Flyway). Back up first: there is
 
 ## Publishing the images
 
-CI builds both images on every change and runs `smoke.sh` against them. When a tag `vX.Y.Z` is pushed, it also pushes `ghcr.io/<owner>/shootbox-server` and `ghcr.io/<owner>/shootbox-web` with the tags `X.Y.Z`, `X.Y` and `latest`. Until then, use the dev file or build the images yourself (`docker build server -t ...`, `docker build web -t ...`) and set `SHOOTBOX_IMAGE_PREFIX` and `SHOOTBOX_VERSION` to match.
+CI builds both images on every change and runs `smoke.sh` against them. When a tag `vX.Y.Z` is pushed, it also pushes `ghcr.io/hechi/shootbox-server` and `ghcr.io/hechi/shootbox-web` with the tags `X.Y.Z`, `X.Y` and `latest`. Until then, use the dev file or build the images yourself (`docker build server -t ...`, `docker build web -t ...`) and set `SHOOTBOX_IMAGE_PREFIX` and `SHOOTBOX_VERSION` to match.
 
 ## When something is wrong
 
