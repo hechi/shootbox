@@ -19,6 +19,7 @@ export default async function DesignGallery() {
       activity={f.activity}
       gradients={f.gradients}
       initialSelected={f.selected}
+      canArchive
     />
   );
 }

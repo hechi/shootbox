@@ -3,6 +3,7 @@ import type { ActivityEvent, AssetPage, ReviewTools, ShareLink, ShootMode } from
 import type { Translate } from "@/i18n";
 import { gallerySearch, type GalleryQuery } from "@/lib/gallery";
 import type { Badge } from "@/lib/shootCard";
+import { ArchiveShoot } from "@/components/archive/ArchiveShoot";
 import { AssetGrid } from "./AssetGrid";
 import { FilterPanel } from "./FilterPanel";
 import styles from "./Gallery.module.css";
@@ -22,6 +23,7 @@ export function Gallery({
   initialSelected,
   sharePreset,
   shareView,
+  canArchive = false,
 }: {
   t: Translate;
   shoot: { id: string; name: string; badge: Badge | null; mode: ShootMode; tools: ReviewTools };
@@ -35,6 +37,8 @@ export function Gallery({
   activity: ActivityEvent[];
   gradients?: Record<string, [string, string]>;
   initialSelected?: string;
+  /** The person may archive the shoot, and it is not archived yet. */
+  canArchive?: boolean;
 }) {
   const filtered = query.filter.kind !== "all";
   return (
@@ -59,6 +63,7 @@ export function Gallery({
             query={query}
             counts={page.counts}
             activity={activity}
+            archive={canArchive ? <ArchiveShoot shootId={shoot.id} /> : undefined}
           />
           <main className={styles.main}>
             <AssetGrid

@@ -1,0 +1,229 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.title {
+  margin: 2px 0 0;
+  font-size: 36px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  line-height: 44px;
+}
+
+.subtitle {
+  margin: 4px 0 0;
+  color: var(--text-4);
+  font-size: 14px;
+  line-height: 17px;
+}
+
+.problem {
+  margin: 14px 0 0;
+  color: var(--no);
+  font-size: 14px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 1100px;
+  margin: 34px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.entry {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  min-height: 80px;
+  padding: 16px 24px;
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.cover {
+  position: relative;
+  flex: none;
+  width: 64px;
+  height: 48px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--surface-active);
+}
+
+.image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.what {
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.context {
+  margin-top: 8px;
+  color: var(--text-4);
+  font-size: 13px;
+  line-height: 16px;
+  white-space: pre;
+}
+
+.actions,
+.confirm {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  align-items: center;
+}
+
+.confirmText {
+  max-width: 340px;
+  color: var(--text-3);
+  font-size: 13px;
+  line-height: 16px;
+}
+
+.secondary,
+.danger {
+  display: grid;
+  min-width: 96px;
+  height: 32px;
+  padding: 0 18px;
+  place-items: center;
+  border: 0;
+  border-radius: 16px;
+  background: var(--surface-strong);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.red {
+  min-width: 160px;
+  color: var(--no);
+}
+
+.danger {
+  background: var(--no);
+  color: #fff;
+}
+
+.secondary:hover,
+.danger:hover {
+  filter: brightness(1.1);
+}
+
+.secondary:disabled,
+.danger:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.empty {
+  margin-top: 64px;
+  color: var(--text-4);
+}
+
+.moreRow {
+  max-width: 1100px;
+  margin: 24px 0 0;
+  text-align: center;
+}
+
+.more {
+  height: 44px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.note {
+  max-width: 1100px;
+  margin: 28px 0 0;
+  color: var(--text-4);
+  font-size: 13px;
+  line-height: 16px;
+}
+
+/* In the gallery: the quiet button above the news card. */
+.quiet {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-4);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 17px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.quiet:hover {
+  color: var(--text);
+}
+
+.ask {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.askText {
+  margin: 0;
+  color: var(--text-3);
+  font-size: 13px;
+  line-height: 16px;
+}
+
+.askButtons {
+  display: flex;
+  gap: 8px;
+}
+
+.yes,
+.no {
+  height: 28px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 14px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.yes {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.no {
+  background: var(--surface-strong);
+  color: var(--text);
+}
+
+.yes:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

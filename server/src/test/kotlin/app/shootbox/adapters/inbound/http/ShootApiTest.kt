@@ -177,6 +177,36 @@ class ShootApiTest {
         }
 
     @Test
+    fun `an archived shoot is listed apart, and only an owner or admin brings it back`() =
+        apiTest {
+            val owner = token("han")
+            val rey = token("rey")
+            create(owner, "Kept")
+            val old = create(owner, "Old job")
+            call(delete, "/shoots/$old", cookie = owner).status.value shouldBe 204
+
+            fun names(r: String) = parse(r).items().map { it.str("name") }
+            names(call(get, "/shoots", cookie = owner).bodyAsText()) shouldContainExactly listOf("Kept")
+            val archived = call(get, "/shoots?status=archived", cookie = owner)
+            names(archived.bodyAsText()) shouldContainExactly listOf("Old job")
+            parse(archived.bodyAsText())
+                .items()
+                .single()
+                .str("updatedAt")!!
+                .startsWith("20") shouldBe true
+            // a collaborator may not bring it back, nor change its status in any other way
+            call(patch, "/shoots/$old", """{"status":"collaborating"}""", cookie = rey).status.value shouldBe 403
+            names(call(get, "/shoots?status=archived", cookie = owner).bodyAsText()) shouldContainExactly
+                listOf("Old job")
+            // the owner restores it: it is back in the list and out of the archive
+            val back = call(patch, "/shoots/$old", """{"status":"collaborating"}""", cookie = owner)
+            back.status.value shouldBe 200
+            parse(back.bodyAsText()).str("status") shouldBe "collaborating"
+            names(call(get, "/shoots", cookie = owner).bodyAsText()) shouldContainExactly listOf("Old job", "Kept")
+            names(call(get, "/shoots?status=archived", cookie = owner).bodyAsText()) shouldBe emptyList()
+        }
+
+    @Test
     fun `purge deletes the shoot for good and needs an explicit true`() =
         apiTest {
             val owner = token("han")

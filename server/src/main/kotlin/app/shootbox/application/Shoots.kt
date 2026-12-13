@@ -125,7 +125,7 @@ class ShootService(
         if (!Policy.canManageShoots(p.user.role)) forbidden()
         if (!p.allowsShoot(id)) notFound("shoot.not_found")
         val current = shoots.find(p.user.orgId, id) ?: notFound("shoot.not_found")
-        if (c.status == ShootStatus.ARCHIVED && !Policy.canArchiveShoots(p.user.role)) forbidden()
+        requireMayChangeStatus(p, current.shoot.status, c.status)
         val next =
             current.shoot.copy(
                 name = c.name?.let(Shoot::cleanName) ?: current.shoot.name,
@@ -141,6 +141,16 @@ class ShootService(
         shoots.update(next)
         record(p, id, "shoot.updated", changedFields(current.shoot, next))
         return ShootView(next, current.assetCount)
+    }
+
+    /** Archiving a shoot and bringing it back are the same decision. */
+    private fun requireMayChangeStatus(
+        p: Principal,
+        from: ShootStatus,
+        to: ShootStatus?,
+    ) {
+        val leavesArchive = from == ShootStatus.ARCHIVED && to != null && to != ShootStatus.ARCHIVED
+        if ((to == ShootStatus.ARCHIVED || leavesArchive) && !Policy.canArchiveShoots(p.user.role)) forbidden()
     }
 
     fun archive(

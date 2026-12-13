@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type {
+  ShootPage,
   Inbox,
   TeamMember,
   Member,
@@ -829,4 +830,35 @@ export const inboxFixture: { inbox: Inbox; now: string } = {
       },
     ],
   },
+};
+
+/** The data of the reference screen 22: four archived shoots. */
+export const archiveFixture: { page: ShootPage; covers: Record<string, string> } = {
+  page: {
+    items: [
+      ["a1", "Skywalker wedding", "Private client", 312, "2026-11-03T12:00:00Z", "presentation"],
+      [
+        "a2",
+        "Food truck festival",
+        "Mos Eisley Eats",
+        124,
+        "2026-10-18T12:00:00Z",
+        "collaboration",
+      ],
+      ["a3", "Spring lookbook", "Naboo Couture", 86, "2026-09-02T12:00:00Z", "collaboration"],
+      ["a4", "Mos Espa portraits", "Tatooine Sports", 41, "2026-06-14T12:00:00Z", "collaboration"],
+    ].map(([id, name, clientName, assetCount, updatedAt, mode]) => ({
+      id: id as string,
+      name: name as string,
+      clientName: clientName as string,
+      mode: mode as "collaboration" | "presentation",
+      status: "archived" as const,
+      assetCount: assetCount as number,
+      enabledTools: {},
+      createdAt: "2026-01-10T12:00:00Z",
+      updatedAt: updatedAt as string,
+    })),
+    nextCursor: null,
+  },
+  covers: { a1: "#2e2e34", a2: "#34343a", a3: "#2b2b31", a4: "#34343a" },
 };

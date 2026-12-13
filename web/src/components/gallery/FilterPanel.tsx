@@ -13,6 +13,7 @@ import {
   type GalleryQuery,
 } from "@/lib/gallery";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import styles from "./FilterPanel.module.css";
 import { ViewToggles } from "./GalleryView";
 
@@ -42,12 +43,15 @@ export function FilterPanel({
   query,
   counts,
   activity,
+  archive,
 }: {
   t: Translate;
   shootId: string;
   query: GalleryQuery;
   counts: AssetCounts | undefined;
   activity: ActivityEvent[];
+  /** The button that archives the shoot, for those who may. */
+  archive?: ReactNode;
 }) {
   return (
     <aside className={styles.panel}>
@@ -91,6 +95,8 @@ export function FilterPanel({
 
       <h2 className={styles.heading}>{t("gallery.view")}</h2>
       <ViewToggles />
+
+      {archive ? <div className={styles.archive}>{archive}</div> : null}
 
       <section className={styles.live} aria-label={t("gallery.live")}>
         <h2 className={styles.liveTitle}>{t("gallery.live")}</h2>

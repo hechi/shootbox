@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { ApiError, apiGet } from "@/api/server";
-import type { AssetPage, EventPage, Shoot, ViewerList } from "@/api/types";
+import type { AssetPage, EventPage, Shoot, User, ViewerList } from "@/api/types";
 import { Gallery } from "@/components/gallery/Gallery";
 import { LiveRefresh } from "@/components/gallery/LiveRefresh";
 import { getT } from "@/i18n/server";
+import { mayArchive } from "@/lib/archive";
 import { assetQuery, parseGalleryQuery } from "@/lib/gallery";
 import { badgeOf } from "@/lib/shootCard";
 import type { Metadata } from "next";
@@ -37,12 +38,13 @@ export default async function ShootPage({ params, searchParams }: Props) {
   if (!uuid.test(shootId)) notFound();
   const query = parseGalleryQuery(await searchParams);
   const api = assetQuery(query);
-  const [t, shoot, page, viewers, activity] = await Promise.all([
+  const [t, shoot, page, viewers, activity, me] = await Promise.all([
     getT(),
     load<Shoot>(`/shoots/${shootId}`),
     load<AssetPage>(`/shoots/${shootId}/assets?${api}`),
     load<ViewerList>(`/shoots/${shootId}/viewers`),
     load<EventPage>(`/shoots/${shootId}/activity?actor=clients&limit=2`),
+    load<User>("/me"),
   ]);
   return (
     <>
@@ -60,6 +62,7 @@ export default async function ShootPage({ params, searchParams }: Props) {
         page={page}
         viewers={viewers.items.map((v) => v.name)}
         activity={activity.items}
+        canArchive={mayArchive(me.role) && shoot.status !== "archived"}
       />
       <LiveRefresh shootId={shoot.id} />
     </>

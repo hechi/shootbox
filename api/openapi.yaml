@@ -293,6 +293,8 @@ paths:
       tags: [Shoots]
       operationId: updateShoot
       summary: Update a shoot
+      description: |
+        Setting `status` to `archived`, or changing the status of an archived shoot (bringing it back), is for the owner and admins only (403 otherwise). The server does not keep the status a shoot had before it was archived: the caller chooses it.
       requestBody:
         required: true
         content:
