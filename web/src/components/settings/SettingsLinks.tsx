@@ -6,11 +6,11 @@ import Link from "next/link";
 import styles from "./SettingsLinks.module.css";
 
 /** The pages under Settings, next to the way back to the shoots. */
-export function SettingsLinks({ current }: { current: "integrations" | "appearance" }) {
+export function SettingsLinks({ current }: { current: "integrations" | "appearance" | "team" }) {
   const t = useT();
   return (
     <>
-      {(["integrations", "appearance"] as const).map((page) => (
+      {(["integrations", "appearance", "team"] as const).map((page) => (
         <Link
           key={page}
           href={`/settings/${page}`}

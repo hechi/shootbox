@@ -1166,6 +1166,101 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/org/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The people who work in the organization
+         * @description Owners, admins and collaborators of the organization, the disabled ones too, and the invitations nobody accepted
+         *     yet. Everyone on the team may read it. People invited to single shoots are not here (see the members of a shoot).
+         */
+        get: operations["listTeam"];
+        put?: never;
+        /**
+         * Invite somebody to the team by email
+         * @description Owners invite admins and collaborators, admins invite collaborators. Not for API keys, nor for people invited to
+         *     single shoots. The invitation is good for 14 days. With mail set up (`SHOOTBOX_SMTP_HOST`) it goes out by email,
+         *     else the answer holds `acceptUrl` to pass on by hand. An address that has an account is a 409.
+         */
+        post: operations["inviteTeamMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/members/{memberId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                memberId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Withdraw an invitation to the team
+         * @description Only for an invitation nobody accepted. A person who has joined is disabled instead (422 `team.use_disable`).
+         */
+        delete: operations["withdrawTeamInvitation"];
+        options?: never;
+        head?: never;
+        /**
+         * Change the role of a team member, or disable or enable them
+         * @description Owners change admins and collaborators and may disable or enable them; admins do that for collaborators only.
+         *     Nobody changes an owner or themselves. A disabled person cannot sign in and their sessions and API keys stop
+         *     working at once; their work stays. Nothing is deleted.
+         */
+        patch: operations["updateTeamMember"];
+        trace?: never;
+    };
+    "/team-invitations/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What an invitation to the team is for
+         * @description Public, for the page that opens from the email. Rate limited. A used, withdrawn or old invitation is 410.
+         */
+        get: operations["getTeamInvitation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/team-invitations/{token}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept an invitation to the team
+         * @description Makes the account (display name and a password of 12 characters or more) and signs it in. Rate limited.
+         */
+        post: operations["acceptTeamInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/org/storage": {
         parameters: {
             query?: never;
@@ -1867,6 +1962,43 @@ export interface components {
             url: string;
             events: string[];
             shootId?: components["schemas"]["Id"];
+        };
+        TeamMember: {
+            /** @description The id of the user, or of the invitation while its status is `invited`. */
+            id: components["schemas"]["Id"];
+            displayName: string;
+            /** Format: email */
+            email: string;
+            role: components["schemas"]["Role"];
+            /** @enum {string} */
+            status: "active" | "disabled" | "invited";
+            isYou?: boolean;
+            createdAt?: components["schemas"]["Timestamp"];
+            /** @description When a waiting invitation runs out. */
+            expiresAt?: components["schemas"]["Timestamp"];
+        };
+        TeamInvite: {
+            /** Format: email */
+            email: string;
+            /** @enum {string} */
+            role: "admin" | "collaborator";
+        };
+        TeamInviteResult: {
+            member: components["schemas"]["TeamMember"];
+            emailSent: boolean;
+            /**
+             * Format: uri
+             * @description Only when no email was sent. Whoever has it can join the team, so it goes to the invited person only.
+             */
+            acceptUrl?: string;
+        };
+        TeamInvitationInfo: {
+            studioName?: string;
+            /** @enum {string} */
+            role: "admin" | "collaborator";
+            /** Format: email */
+            email: string;
+            invitedBy?: string;
         };
         Branding: {
             /** @description The name shown to clients. In a response it is the name of the organization while none was chosen. */
@@ -3845,6 +3977,158 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LabelMapping"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    listTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The team. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["TeamMember"][];
+                    };
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    inviteTeamMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeamInvite"];
+            };
+        };
+        responses: {
+            /** @description Invited. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamInviteResult"];
+                };
+            };
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    withdrawTeamInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                memberId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Withdrawn. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    updateTeamMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                memberId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    role?: "admin" | "collaborator";
+                    disabled?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamMember"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    getTeamInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: components["parameters"]["InvitationToken"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invitation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamInvitationInfo"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    acceptTeamInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: components["parameters"]["InvitationToken"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationAccept"];
+            };
+        };
+        responses: {
+            /** @description Accepted. The session cookie is set. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
                 };
             };
             "4XX": components["responses"]["Error"];

@@ -1,0 +1,218 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.page {
+  max-width: 1440px;
+  min-height: 100vh;
+  padding: 56px 100px 44px 80px;
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.title {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 39px;
+}
+
+.subtitle {
+  margin: 9px 0 0;
+  color: var(--text-4);
+  font-size: 15px;
+  line-height: 18px;
+}
+
+.links {
+  display: flex;
+  margin-top: 10px;
+}
+
+.back {
+  color: var(--text-4);
+  font-size: 15px;
+  line-height: 18px;
+}
+
+.back:hover {
+  color: var(--text);
+}
+
+.invite {
+  display: grid;
+  grid-template-columns: 440px 220px 168px;
+  gap: 16px;
+  margin-top: 42px;
+}
+
+.email,
+.select {
+  box-sizing: border-box;
+  height: 52px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 12px;
+  background: #2c2c32;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 15px;
+}
+
+.select {
+  padding: 0 16px;
+}
+
+.email::placeholder {
+  color: #8a8a90;
+}
+
+.send {
+  height: 52px;
+  border: 0;
+  border-radius: 26px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.send:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.problem {
+  margin: 12px 0 0;
+  color: var(--no);
+  font-size: 14px;
+}
+
+.note {
+  margin: 12px 0 0;
+  color: var(--text-3);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.handLink {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.handLink code {
+  padding: 4px 8px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--surface-active);
+  color: var(--text-2);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.label {
+  margin: 36px 0 13px;
+  color: #8a8a90;
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 1.5px;
+  line-height: 13px;
+  text-transform: uppercase;
+}
+
+.people {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.person {
+  display: grid;
+  grid-template-columns: 32px 140px 384px 244px 274px 1fr;
+  align-items: center;
+  gap: 16px;
+  min-height: 56px;
+  padding: 0 16px;
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: 15px;
+  line-height: 18px;
+}
+
+.off {
+  opacity: 0.6;
+}
+
+.avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+
+.name {
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.email2 {
+  overflow: hidden;
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.role,
+.roleSelect {
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 32px;
+}
+
+.roleSelect {
+  width: 160px;
+  margin-left: -4px;
+  cursor: pointer;
+}
+
+.status,
+.statusOff {
+  color: #8a8a90;
+  font-size: 13px;
+}
+
+.statusOff {
+  color: var(--no);
+}
+
+.action {
+  justify-self: end;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #8a8a90;
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.action:hover {
+  color: var(--text);
+}
+
+.enable {
+  color: var(--accent);
+}

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type {
+  TeamMember,
   Member,
   Branding,
   ActivityEvent,
@@ -718,5 +719,50 @@ export const peopleFixture: Member[] = [
     isYou: false,
     hasAccount: false,
     isGuest: true,
+  },
+];
+
+/** The data of the reference screen 20: Han (owner, you), Poe (admin), Rey, Finn (disabled) and a waiting invitation. */
+export const teamFixture: TeamMember[] = [
+  {
+    id: "t1",
+    displayName: "Han Solo",
+    email: "han@rebels.example",
+    role: "owner",
+    status: "active",
+    isYou: true,
+  },
+  {
+    id: "t2",
+    displayName: "Poe D.",
+    email: "poe@rebels.example",
+    role: "admin",
+    status: "active",
+    isYou: false,
+  },
+  {
+    id: "t3",
+    displayName: "Rey P.",
+    email: "rey@rebels.example",
+    role: "collaborator",
+    status: "active",
+    isYou: false,
+  },
+  {
+    id: "t4",
+    displayName: "Finn T.",
+    email: "finn@rebels.example",
+    role: "collaborator",
+    status: "disabled",
+    isYou: false,
+  },
+  {
+    id: "t5",
+    displayName: "luke@rebels.example",
+    email: "luke@rebels.example",
+    role: "collaborator",
+    status: "invited",
+    isYou: false,
+    expiresAt: "2026-12-27T10:00:00Z",
   },
 ];
