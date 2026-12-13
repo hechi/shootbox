@@ -9,6 +9,7 @@ import type {
   Comment,
   Flag,
   ReviewTools,
+  Revision,
   Shape,
   Theme,
 } from "@/api/types";
@@ -21,6 +22,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { Annotations } from "./Annotations";
+import { VersionBar } from "./VersionBar";
 import { VideoStage } from "./VideoStage";
 import styles from "./Lightbox.module.css";
 
@@ -97,6 +99,7 @@ export function Lightbox({
   initialVideo,
   canvasBrightness = 50,
   showColorProfile = true,
+  revisions,
 }: {
   mode: "staff" | "guest";
   /** "/v1" for the photographer, "/g/v1" on a share link. */
@@ -125,6 +128,8 @@ export function Lightbox({
   canvasBrightness?: number;
   /** Show the ICC profile of the file in the proofing theme. */
   showColorProfile?: boolean;
+  /** The versions a client may see, newest first. Given, a client gets the version bar of screen 26. */
+  revisions?: Revision[];
 }) {
   const t = useT();
   const router = useRouter();
@@ -145,6 +150,7 @@ export function Lightbox({
   const videoRef = useRef<HTMLVideoElement>(null);
   const [timeMs, setTimeMs] = useState(initialVideo?.timeMs ?? 0);
   const [selection, setSelection] = useState<Range | null>(initialVideo?.selection ?? null);
+  const [viewed, setViewed] = useState<number | null>(null);
   const isVideo = asset.kind === "video";
   const proof = theme === "light-gray";
 
@@ -157,12 +163,13 @@ export function Lightbox({
     setAnnotations(initialAnnotations);
     setMine([]);
     setError(null);
+    setViewed(null);
     if (!initialVideo) {
       setTimeMs(0);
       setSelection(null);
     }
     /* eslint-enable react-hooks/set-state-in-effect */
-  }, [asset, mode, initialComments, initialAnnotations, initialVideo]);
+  }, [asset, mode, initialComments, initialAnnotations, initialVideo, revisions]);
 
   useEffect(() => {
     const raw = localStorage.getItem("sb.proof.brightness");
@@ -306,7 +313,8 @@ export function Lightbox({
   const aspect = aspectOf(asset);
   const gradient = gradients?.[asset.id];
   const media = (kind: string) =>
-    `${api}/assets/${asset.id}/renditions/${kind}${revisionQuery(asset)}`;
+    `${api}/assets/${asset.id}/renditions/${kind}${viewed ? `?revision=${viewed}` : revisionQuery(asset)}`;
+  const versionBar = !isVideo && revisions && revisions.length > 0;
   const canDraw = tools.annotations !== false && !proof;
 
   return (
@@ -464,7 +472,20 @@ export function Lightbox({
         </div>
       ) : null}
 
-      <nav className={styles.strip} aria-label={t("lightbox.strip")}>
+      <nav
+        className={`${styles.strip} ${versionBar ? styles.hasVersions : ""}`}
+        aria-label={t("lightbox.strip")}
+      >
+        {versionBar ? (
+          <VersionBar
+            api={api}
+            assetId={asset.id}
+            revisions={revisions}
+            viewed={viewed}
+            onView={setViewed}
+            canApprove={tools.approvals !== false}
+          />
+        ) : null}
         {isVideo ? <h2 className={styles.stripTitle}>{t("video.clips")}</h2> : null}
         <div className={styles.thumbs}>
           {strip.map((s) => {

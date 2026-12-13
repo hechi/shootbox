@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { guestGet } from "@/api/guest";
 import { ApiError } from "@/api/server";
-import type { ShareGuest } from "@/api/types";
+import type { Revision, ShareGuest } from "@/api/types";
 import { BrandScope } from "@/components/brand/BrandScope";
 import { LiveRefresh } from "@/components/gallery/LiveRefresh";
 import { Lightbox } from "@/components/lightbox/Lightbox";
@@ -51,6 +51,13 @@ export default async function GuestLightbox({ params, searchParams }: Props) {
     if (e instanceof ApiError && (e.status === 404 || e.status === 403)) notFound();
     throw e;
   }
+  // the versions this client may see: for the bar under a photo
+  const revisions =
+    data.asset.kind === "photo"
+      ? await guestGet<{ items: Revision[] }>(`/assets/${assetId}/revisions`)
+          .then((r) => r.items)
+          .catch(() => undefined)
+      : undefined;
   const href = (id: string) => `/s/${token}/a/${id}${search}`;
   const n = data.neighbours;
   const look = guest.branding;
@@ -74,6 +81,7 @@ export default async function GuestLightbox({ params, searchParams }: Props) {
         closeHref={`/s/${token}${search}`}
         tools={tools}
         canDownload={tools.downloads === true}
+        revisions={revisions}
       />
     </BrandScope>
   );

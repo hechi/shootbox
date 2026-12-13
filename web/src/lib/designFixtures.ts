@@ -933,3 +933,23 @@ export const collectionFixture: {
     covers: Object.fromEntries(rows.map(([, , colour, assetId]) => [assetId!, colour!])),
   };
 })();
+
+/** The two versions of the photo of screen 26, as a client sees them: the second waits for approval. */
+export const clientVersionsFixture: Revision[] = [
+  {
+    number: 2,
+    state: "ready",
+    status: "awaiting-approval",
+    approved: false,
+    createdBy: "Han S.",
+    createdAt: "2026-12-12T10:00:00Z",
+  },
+  {
+    number: 1,
+    state: "ready",
+    status: "changes-requested",
+    approved: false,
+    createdBy: "Han S.",
+    createdAt: "2026-12-10T10:00:00Z",
+  },
+];

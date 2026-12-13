@@ -1231,3 +1231,137 @@ button.option:hover {
     margin-top: 16px;
   }
 }
+
+/* ---- client version bar (screen 26): under the photo, above the files ---- */
+.hasVersions {
+  flex-wrap: wrap;
+  align-content: flex-start;
+  margin-top: 8px;
+  row-gap: 10px;
+}
+
+.versionBar {
+  display: flex;
+  flex: 0 0 100%;
+  align-items: center;
+  gap: 12px;
+  height: 36px;
+  padding: 0 8px 0 16px;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 17px;
+}
+
+.versionName {
+  min-width: 100px;
+  font-weight: 600;
+}
+
+.pills {
+  display: flex;
+  gap: 8px;
+  margin-left: 6px;
+}
+
+.pill {
+  height: 24px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--surface-active);
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 16px;
+  cursor: pointer;
+}
+
+.pillOn {
+  background: var(--text);
+  color: var(--surface);
+  font-weight: 600;
+}
+
+.chip {
+  flex: none;
+  height: 24px;
+  white-space: nowrap;
+  padding: 0 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 24px;
+}
+
+.chipWaiting {
+  background: #3a3418;
+  color: #f2b600;
+}
+
+.chipApproved {
+  background: #1f3d26;
+  color: #6fd183;
+}
+
+.chipOld {
+  background: var(--surface-active);
+  color: var(--text-4);
+}
+
+.versionError {
+  color: #ff8a80;
+  font-size: 13px;
+}
+
+.approve {
+  height: 28px;
+  margin-left: auto;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--accent);
+  color: var(--surface);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 17px;
+  cursor: pointer;
+}
+
+.approve:disabled {
+  background: var(--surface-active);
+  color: var(--text-3);
+  cursor: default;
+}
+
+.proof .hasVersions {
+  margin-top: 0;
+}
+
+.proof .versionBar {
+  background: #e8e8e8;
+  color: #1a1a1a;
+}
+
+@media (max-width: 640px) {
+  .hasVersions,
+  .proof .hasVersions {
+    display: block;
+    padding: 12px 20px 0;
+  }
+
+  .hasVersions .thumbs {
+    display: none;
+  }
+
+  .versionBar {
+    flex-wrap: wrap;
+    height: auto;
+    padding: 10px 12px;
+  }
+
+  .approve {
+    margin-left: 0;
+  }
+}

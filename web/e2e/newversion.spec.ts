@@ -46,6 +46,24 @@ test("a client who has a photo open sees the new version of it when it is ready,
     timeout: 30_000,
   });
 
+  // the bar under the photo: the client goes back to version 1, which cannot be approved, and approves version 2
+  await expect(client.getByText("Version 2 of 2")).toBeVisible();
+  await expect(
+    client.getByRole("status").filter({ hasText: "Waiting for your approval" }),
+  ).toBeVisible();
+  await client.getByRole("button", { name: "Show version 1" }).click();
+  await expect(photo).toHaveAttribute("src", /renditions\/preview\?revision=1$/);
+  await expect(client.getByText("Version 1 of 2")).toBeVisible();
+  await expect(client.getByRole("button", { name: /^Approve version/ })).toHaveCount(0);
+  await client.getByRole("button", { name: "Show version 2" }).click();
+  await expect(photo).toHaveAttribute("src", /renditions\/preview\?revision=2$/);
+  await client.getByRole("button", { name: "Approve version 2" }).click();
+  await expect(client.getByRole("button", { name: "Approved ✓" })).toBeDisabled();
+  const revisions = await page.request.get(`/v1/assets/${asset}/revisions`);
+  const two = ((await revisions.json()) as { items: { number: number; approved: boolean }[] })
+    .items;
+  expect(two.find((r) => r.number === 2)?.approved).toBe(true);
+
   // a comment goes to the new version
   await client.getByRole("textbox", { name: "Add a comment" }).fill("Better, thank you.");
   await client.keyboard.press("Enter");

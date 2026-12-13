@@ -379,4 +379,39 @@ describe("Lightbox on a phone", () => {
     fireEvent.touchEnd(stage, { changedTouches: [{ clientX: 50 }] });
     expect(push).not.toHaveBeenCalled();
   });
+
+  it("with versions, shows the bar and the picture of the version chosen", () => {
+    const revisions = [
+      {
+        number: 2,
+        state: "ready",
+        status: "awaiting-approval",
+        approved: false,
+        createdBy: "H",
+        createdAt: "x",
+      },
+      {
+        number: 1,
+        state: "ready",
+        status: "awaiting-approval",
+        approved: false,
+        createdBy: "H",
+        createdAt: "x",
+      },
+    ] as const;
+    const { container } = show({ mode: "guest", api: "/g/v1", revisions: [...revisions] });
+    expect(screen.getByText("Version 2 of 2")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show version 1" }));
+    const img = container.querySelector("img[alt^='Photo']") as HTMLImageElement;
+    expect(img.getAttribute("src")).toBe("/g/v1/assets/a6/renditions/preview?revision=1");
+    fireEvent.click(screen.getByRole("button", { name: "Show version 2" }));
+    expect(
+      (container.querySelector("img[alt^='Photo']") as HTMLImageElement).getAttribute("src"),
+    ).toBe("/g/v1/assets/a6/renditions/preview");
+  });
+
+  it("without versions there is no bar", () => {
+    show({ mode: "guest", api: "/g/v1" });
+    expect(screen.queryByText(/Version \d of/)).toBeNull();
+  });
 });
