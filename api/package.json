@@ -4,7 +4,7 @@
   "license": "AGPL-3.0-only",
   "scripts": {
     "lint": "redocly lint openapi.yaml",
-    "test": "node --test test/"
+    "test": "node --test"
   },
   "devDependencies": {
     "@redocly/cli": "^2.0.0",
