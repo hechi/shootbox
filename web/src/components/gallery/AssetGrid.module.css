@@ -9,7 +9,33 @@
 }
 
 .cell {
+  position: relative;
   min-width: 0;
+}
+
+.collect {
+  position: absolute;
+  top: 8px;
+  left: 212px;
+  display: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(14 14 16 / 80%);
+  color: #fff;
+  font-family: inherit;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.cellSelected .collect,
+.cell:hover .collect,
+.cell:focus-within .collect {
+  display: grid;
 }
 
 .tile {

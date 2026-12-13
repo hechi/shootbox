@@ -37,7 +37,7 @@ test("the photographer makes a shoot with files and a password, and finds it on 
   // the files go up and the gallery opens
   await expect(page).toHaveURL(/\/shoots\/[0-9a-f-]{36}$/, { timeout: 30_000 });
   await expect(page.getByRole("heading", { name: "E2E New Shoot", level: 1 })).toBeVisible();
-  const tiles = page.getByRole("list", { name: "Files" }).getByRole("button");
+  const tiles = page.getByRole("list", { name: "Files" }).locator("button[data-asset]");
   await expect(tiles).toHaveCount(2);
   await expect(tiles.nth(0)).toHaveAccessibleName(/^IMG_0401\.jpg/);
 

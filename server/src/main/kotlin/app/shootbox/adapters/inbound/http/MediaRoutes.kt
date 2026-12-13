@@ -2,6 +2,7 @@
 package app.shootbox.adapters.inbound.http
 
 import app.shootbox.application.AppException
+import app.shootbox.application.ArchiveEntry
 import app.shootbox.application.FailureKind
 import app.shootbox.application.MediaAccess
 import app.shootbox.application.MediaFile
@@ -172,10 +173,15 @@ internal fun zipName(shootName: String): String {
 private fun OutputStream.writeZip(
     archive: ShootArchive,
     storage: ObjectStorage,
+) = writeZip(archive.entries, storage)
+
+internal fun OutputStream.writeZip(
+    entries: List<ArchiveEntry>,
+    storage: ObjectStorage,
 ) {
     ZipOutputStream(this).use { zip ->
         zip.setLevel(Deflater.NO_COMPRESSION)
-        for (e in archive.entries) {
+        for (e in entries) {
             val input = runCatching { storage.open(e.key) }.getOrNull() ?: continue
             input.use {
                 zip.putNextEntry(ZipEntry(e.name))

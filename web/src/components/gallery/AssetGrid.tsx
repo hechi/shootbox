@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 "use client";
 
-import type { Asset, AssetPage } from "@/api/types";
+import type { Asset, AssetPage, Collection } from "@/api/types";
+import { AddToCollection } from "@/components/collections/AddToCollection";
+import type { Box } from "@/lib/collections";
 import { useT } from "@/i18n/provider";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
@@ -44,6 +46,8 @@ export function AssetGrid({
   openBase,
   openSearch = "",
   initialSelected,
+  canCollect = false,
+  collectPreset,
 }: {
   shootId: string;
   page: AssetPage;
@@ -56,6 +60,10 @@ export function AssetGrid({
   openSearch?: string;
   /** The file selected at first. */
   initialSelected?: string;
+  /** The person may add files to collections. */
+  canCollect?: boolean;
+  /** For design checks: open the menu of this file at first, with this data. */
+  collectPreset?: { assetId: string; collections: Collection[]; memberOf: string[] };
 }) {
   const t = useT();
   const { view } = useGalleryView();
@@ -64,6 +72,20 @@ export function AssetGrid({
   const [loading, setLoading] = useState(false);
   const [selected, setSelected] = useState<string | null>(initialSelected ?? null);
   const list = useRef<HTMLUListElement>(null);
+  const [collecting, setCollecting] = useState<{
+    assetId: string;
+    tile: Box;
+    preset?: { collections: Collection[]; memberOf: string[] };
+  } | null>(null);
+
+  // For design checks: the menu of one file is open from the start, with fixed data.
+  useEffect(() => {
+    if (!collectPreset) return;
+    const el = list.current?.querySelector<HTMLElement>(`[data-asset="${collectPreset.assetId}"]`);
+    if (!el) return;
+    const { assetId, collections, memberOf } = collectPreset;
+    setCollecting({ assetId, tile: el.getBoundingClientRect(), preset: { collections, memberOf } });
+  }, [collectPreset]);
 
   // A new first page (other filter, or live news) starts the list again.
   useEffect(() => {
@@ -137,9 +159,27 @@ export function AssetGrid({
             gradient={gradients?.[asset.id]}
             onSelect={() => setSelected(asset.id)}
             onOpen={() => open(asset.id)}
+            onCollect={
+              canCollect
+                ? (tile) => {
+                    const r = tile.getBoundingClientRect();
+                    setSelected(asset.id);
+                    setCollecting({ assetId: asset.id, tile: r });
+                  }
+                : undefined
+            }
           />
         ))}
       </ul>
+      {collecting ? (
+        <AddToCollection
+          key={collecting.assetId}
+          assetId={collecting.assetId}
+          tile={collecting.tile}
+          preset={collecting.preset}
+          onClose={() => setCollecting(null)}
+        />
+      ) : null}
       {cursor ? (
         <p className={styles.more}>
           <button type="button" className={styles.moreButton} onClick={loadMore} disabled={loading}>

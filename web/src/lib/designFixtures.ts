@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type {
+  Collection,
+  CollectionAsset,
   ShootPage,
   Inbox,
   TeamMember,
@@ -862,3 +864,72 @@ export const archiveFixture: { page: ShootPage; covers: Record<string, string> }
   },
   covers: { a1: "#2e2e34", a2: "#34343a", a3: "#2b2b31", a4: "#34343a" },
 };
+
+const coll = (
+  id: string,
+  name: string,
+  photoCount: number,
+  shootCount: number,
+  updatedAt: string,
+): Collection => ({
+  id,
+  name,
+  photoCount,
+  shootCount,
+  coverAssetIds: [],
+  createdAt: "2026-01-10T12:00:00Z",
+  updatedAt,
+});
+
+/** The data of the reference screens 23 to 25: five collections. */
+export const collectionsFixture: {
+  now: string;
+  items: Collection[];
+  covers: Record<string, string[]>;
+} = {
+  now: "2026-12-14T12:00:00Z",
+  items: [
+    coll("c1", "Portfolio 2026", 48, 9, "2026-12-12T12:00:00Z"),
+    coll("c2", "Weddings, best of", 36, 6, "2026-11-20T12:00:00Z"),
+    coll("c3", "Food and festivals", 24, 4, "2026-11-01T12:00:00Z"),
+    coll("c4", "Fashion lookbooks", 18, 3, "2026-10-12T12:00:00Z"),
+    coll("c5", "Portraits", 31, 5, "2026-09-02T12:00:00Z"),
+  ],
+  covers: {
+    c1: ["#c0392b", "#e8834a", "#2a9d8f", "#8e6b8a"],
+    c2: ["#f0c27b", "#e9a8a0", "#7fb8d8", "#b7c86a"],
+    c3: ["#2a9d8f", "#e8834a", "#c0392b", "#f0c27b"],
+    c4: ["#8e6b8a", "#7fb8d8", "#e9a8a0", "#2a9d8f"],
+    c5: ["#b7c86a", "#c0392b", "#8e6b8a", "#e8834a"],
+  },
+};
+
+/** The photos of the first collection, with the colours of their pictures. */
+export const collectionFixture: {
+  collection: Collection;
+  photos: CollectionAsset[];
+  covers: Record<string, string>;
+} = (() => {
+  const rows: [string, string, string, string][] = [
+    ["IMG_0401.jpg", "Summer campaign", "#c0392b", "p1"],
+    ["IMG_0188.jpg", "Skywalker wedding", "#e8834a", "p2"],
+    ["IMG_0912.jpg", "Food truck festival", "#2a9d8f", "p3"],
+    ["IMG_0057.jpg", "Spring lookbook", "#8e6b8a", "p4"],
+    ["IMG_0405.jpg", "Summer campaign", "#f0c27b", "p5"],
+    ["IMG_0233.jpg", "Mos Espa portraits", "#7fb8d8", "p6"],
+    ["IMG_0301.jpg", "Skywalker wedding", "#e9a8a0", "p7"],
+    ["IMG_0644.jpg", "Autumn lookbook", "#b7c86a", "p8"],
+  ];
+  return {
+    collection: coll("c1", "Portfolio 2026", 48, 9, "2026-12-12T12:00:00Z"),
+    photos: rows.map(([filename, shootName, , assetId], i) => ({
+      assetId: assetId!,
+      filename: filename!,
+      kind: "photo" as const,
+      shootId: `s${i}`,
+      shootName: shootName!,
+      addedAt: "2026-12-12T12:00:00Z",
+    })),
+    covers: Object.fromEntries(rows.map(([, , colour, assetId]) => [assetId!, colour!])),
+  };
+})();

@@ -14,7 +14,7 @@ const loaded = (page: Page, name: RegExp | string) =>
 test("the photographer goes through the files, marks, comments and draws", async ({ page }) => {
   await signIn(page);
   await page.goto(`/shoots/${env("SHOOTBOX_E2E_GALLERY")}?sort=name`);
-  await page.getByRole("list", { name: "Files" }).getByRole("button").first().dblclick();
+  await page.getByRole("list", { name: "Files" }).locator("button[data-asset]").first().dblclick();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/IMG_0401\.jpg\s*1 \/ 3/);
   await loaded(page, "Photo IMG_0401.jpg");
 
@@ -82,7 +82,7 @@ test("a client opens a photo, marks it and comments, and the photographer sees i
   const team = await browser.newPage();
   await signIn(team);
   await team.goto(`/shoots/${env("SHOOTBOX_E2E_CLIENT")}`);
-  await team.getByRole("list", { name: "Files" }).getByRole("button").nth(2).dblclick();
+  await team.getByRole("list", { name: "Files" }).locator("button[data-asset]").nth(2).dblclick();
   await expect(team.getByText("This one for the poster.")).toBeVisible();
   await expect(team.getByText("Chewie", { exact: true })).toBeVisible();
   await team.close();

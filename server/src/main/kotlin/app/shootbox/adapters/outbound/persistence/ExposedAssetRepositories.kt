@@ -362,6 +362,7 @@ class ExposedAssetRepository(
         transaction(db) {
             ReviewSummaries.deleteWhere { assetId eq id.value }
             ReviewStates.deleteWhere { assetId eq id.value }
+            CollectionItems.deleteWhere { assetId eq id.value }
             Comments.deleteWhere { assetId eq id.value }
             Annotations.deleteWhere { assetId eq id.value }
             Revisions.deleteWhere { assetId eq id.value }

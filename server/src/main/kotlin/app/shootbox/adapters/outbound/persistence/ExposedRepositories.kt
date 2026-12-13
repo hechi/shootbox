@@ -393,6 +393,7 @@ class ExposedShootRepository(
             ShareLinks.deleteWhere { shootId inSubQuery owned }
             ReviewSummaries.deleteWhere { assetId inSubQuery assets }
             ReviewStates.deleteWhere { assetId inSubQuery assets }
+            CollectionItems.deleteWhere { assetId inSubQuery assets }
             Comments.deleteWhere { assetId inSubQuery assets }
             Annotations.deleteWhere { assetId inSubQuery assets }
             Revisions.deleteWhere { assetId inSubQuery assets }

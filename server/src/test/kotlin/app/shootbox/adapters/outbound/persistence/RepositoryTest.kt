@@ -5,8 +5,10 @@ import app.shootbox.application.AssetFilter
 import app.shootbox.application.AssetPageKey
 import app.shootbox.application.AssetSort
 import app.shootbox.application.AuditEntry
+import app.shootbox.application.CollectionPhotoKey
 import app.shootbox.application.Finished
 import app.shootbox.application.PageKey
+import app.shootbox.application.PhotoCollection
 import app.shootbox.application.ShootFilter
 import app.shootbox.application.StoredSession
 import app.shootbox.application.Upload
@@ -64,6 +66,8 @@ class RepositoryTest {
         val invitations = ExposedInvitationRepository(p.db)
         val teamInvitations = ExposedTeamInvitationRepository(p.db)
         val inbox = ExposedInboxRepository(p.db)
+        val collections = ExposedCollectionRepository(p.db)
+        val collectionItems = ExposedCollectionItemRepository(p.db)
     }
 
     private fun withDb(
@@ -2472,6 +2476,198 @@ class RepositoryTest {
             inbox.openSelections(org1, null, 10).map { it.files } shouldContainExactly listOf(20)
             inbox.countOpenSelections(org1, null) shouldBe 1
         }
+
+    // ---- collections ----
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `collections belong to an organization, have unique names and can be renamed and deleted`(kind: DbKind) =
+        withDb(kind) {
+            val c = PhotoCollection("00000000-0000-4000-8000-000000009001", org1, "Best", "u", t0, t0)
+            val d =
+                PhotoCollection(
+                    "00000000-0000-4000-8000-000000009002",
+                    org1,
+                    "More",
+                    "u",
+                    t0.plusSeconds(1),
+                    t0.plusSeconds(1),
+                )
+            collections.create(c)
+            collections.create(d)
+            collections.find(org1, c.id) shouldBe c
+            collections.find(org2, c.id) shouldBe null
+            collections.nameTaken(org1, "BEST") shouldBe true
+            collections.nameTaken(org1, "best", exceptId = c.id) shouldBe false
+            collections.nameTaken(org2, "Best") shouldBe false
+            shouldThrow<Exception> {
+                collections.create(c.copy(id = "00000000-0000-4000-8000-000000009003", name = "best"))
+            }
+            collections.list(org1).map { it.collection.name } shouldContainExactly listOf("More", "Best")
+            collections.list(org2) shouldBe emptyList()
+            collections.rename(c.copy(name = "Better", updatedAt = t0.plusSeconds(70)))
+            collections.find(org1, c.id)!!.name shouldBe "Better"
+            collections.nameTaken(org1, "best") shouldBe false
+            collections.list(org1).map { it.collection.name } shouldContainExactly listOf("Better", "More")
+            collections.delete(org2, c.id)
+            collections.find(org1, c.id)!!.name shouldBe "Better"
+            collections.delete(org1, c.id)
+            collections.find(org1, c.id) shouldBe null
+            collections.find(org1, d.id) shouldNotBe null
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `collections hold photos of different shoots, count them and find them again`(kind: DbKind) =
+        withDb(kind) {
+            val s1 = shoot("Summer")
+            val s2 = shoot("Autumn")
+            val other = shoot("Other", org = org2)
+            listOf(s1, s2, other).forEach { shoots.create(it) }
+            val a1 = newAsset(s1.id, 1)
+            val a2 = newAsset(s1.id, 2)
+            val b1 = newAsset(s2.id, 3, kind = app.shootbox.domain.AssetKind.VIDEO, name = "CLIP_3.mp4")
+            val busy = newAsset(s2.id, 4).copy(state = app.shootbox.domain.AssetState.PROCESSING)
+            val x1 = newAsset(other.id, 5)
+            listOf(a1, a2, b1, busy, x1).forEach { assets.create(it) }
+            val c = PhotoCollection("00000000-0000-4000-8000-000000009001", org1, "Best", "u", t0, t0)
+            val d =
+                PhotoCollection(
+                    "00000000-0000-4000-8000-000000009002",
+                    org1,
+                    "More",
+                    "u",
+                    t0.plusSeconds(1),
+                    t0.plusSeconds(1),
+                )
+            collections.create(c)
+            collections.create(d)
+            collectionItems.existing(org1, listOf(a1.id.value, x1.id.value, "nope")) shouldBe setOf(a1.id.value)
+            collectionItems.addPhotos(
+                c.id,
+                listOf(a1.id.value, b1.id.value, busy.id.value),
+                t0.plusSeconds(10),
+            ) shouldBe
+                3
+            collectionItems.addPhotos(c.id, listOf(a1.id.value, a2.id.value), t0.plusSeconds(20)) shouldBe 1
+            collectionItems.addPhotos(c.id, listOf(a1.id.value), t0.plusSeconds(30)) shouldBe 0
+
+            val sum = collections.summary(org1, c.id)!!
+            sum.photoCount shouldBe 4
+            sum.shootCount shouldBe 2
+            // the cover has the newest photos that are ready
+            sum.coverAssetIds.first() shouldBe a2.id
+            sum.coverAssetIds.toSet() shouldBe setOf(a1.id, a2.id, b1.id)
+            sum.collection.updatedAt shouldBe t0.plusSeconds(20)
+            collections.summary(org2, c.id) shouldBe null
+            collections.list(org1).map { it.collection.name } shouldContainExactly listOf("Best", "More")
+            collections.list(org2) shouldBe emptyList()
+
+            val page = collectionItems.photos(c.id, null, 2)
+            page.map { it.assetId } shouldContainExactly listOf(a2.id, page[1].assetId)
+            page[0].let {
+                it.filename shouldBe a2.filename
+                it.shootName shouldBe "Summer"
+                it.addedAt shouldBe t0.plusSeconds(20)
+            }
+            val rest =
+                collectionItems.photos(
+                    c.id,
+                    CollectionPhotoKey(page.last().addedAt, page.last().assetId.value),
+                    10,
+                )
+            (page.map { it.assetId } + rest.map { it.assetId }).toSet() shouldBe setOf(a1.id, a2.id, b1.id, busy.id)
+            rest.size shouldBe 2
+
+            collectionItems.containing(org1, a1.id.value).map { it.name } shouldContainExactly listOf("Best")
+            collectionItems.containing(org2, a1.id.value) shouldBe emptyList()
+            collectionItems.addPhotos(d.id, listOf(a1.id.value), t0.plusSeconds(40))
+            collectionItems.containing(org1, a1.id.value).map { it.name } shouldContainExactly listOf("Best", "More")
+
+            collectionItems.removePhoto(c.id, a1.id.value, t0.plusSeconds(50)) shouldBe true
+            collectionItems.removePhoto(c.id, a1.id.value, t0.plusSeconds(60)) shouldBe false
+            collections.summary(org1, c.id)!!.photoCount shouldBe 3
+
+            collections.delete(org1, c.id)
+            collections.find(org1, c.id) shouldBe null
+            collectionItems.photos(c.id, null, 10) shouldBe emptyList()
+            // the files stay, and so does the other collection
+            assets.findById(a1.id) shouldNotBe null
+            collections.summary(org1, d.id)!!.photoCount shouldBe 1
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `the proofing files of a collection are the previews of photos and the 720p of clips that are ready`(
+        kind: DbKind,
+    ) = withDb(kind) {
+        val s1 = shoot("Summer")
+        shoots.create(s1)
+        val photo = newAsset(s1.id, 1)
+        val clip = newAsset(s1.id, 2, kind = app.shootbox.domain.AssetKind.VIDEO, name = "CLIP_2.mp4")
+        val noPreview = newAsset(s1.id, 3)
+        val busy = newAsset(s1.id, 4).copy(state = app.shootbox.domain.AssetState.PROCESSING)
+        listOf(photo, clip, noPreview, busy).forEach { assets.create(it) }
+
+        fun rendition(
+            a: app.shootbox.domain.Asset,
+            k: app.shootbox.application.RenditionKind,
+            key: String,
+            revision: Int = 1,
+        ) = app.shootbox.application.Rendition(a.id, revision, k, key, 10, 10, "image/jpeg", 5, null)
+        val kinds = app.shootbox.application.RenditionKind.entries
+        renditions.replace(
+            photo.id,
+            1,
+            listOf(
+                rendition(photo, kinds.first { it.wire == "thumb" }, "t/photo"),
+                rendition(
+                    photo,
+                    kinds.first {
+                        it.wire ==
+                            "preview"
+                    },
+                    "p/photo",
+                ),
+            ),
+            t0,
+        )
+        renditions.replace(
+            clip.id,
+            1,
+            listOf(
+                rendition(clip, kinds.first { it.wire == "poster" }, "po/clip"),
+                rendition(
+                    clip,
+                    kinds.first {
+                        it.wire ==
+                            "video-720p"
+                    },
+                    "v/clip",
+                ),
+            ),
+            t0,
+        )
+        renditions.replace(
+            noPreview.id,
+            1,
+            listOf(rendition(noPreview, kinds.first { it.wire == "thumb" }, "t/none")),
+            t0,
+        )
+        renditions.replace(busy.id, 1, listOf(rendition(busy, kinds.first { it.wire == "preview" }, "p/busy")), t0)
+        val c = PhotoCollection("00000000-0000-4000-8000-000000009001", org1, "Best", "u", t0, t0)
+        collections.create(c)
+        collectionItems.addPhotos(
+            c.id,
+            listOf(photo.id.value, clip.id.value, noPreview.id.value, busy.id.value),
+            t0.plusSeconds(5),
+        )
+        collectionItems.proofFiles(c.id).map { Triple(it.filename, it.kind, it.key) }.toSet() shouldBe
+            setOf(
+                Triple(photo.filename, app.shootbox.domain.AssetKind.PHOTO, "p/photo"),
+                Triple("CLIP_2.mp4", app.shootbox.domain.AssetKind.VIDEO, "v/clip"),
+            )
+    }
 }
 
 private infix fun Any?.shouldNotBe(other: Any?) {

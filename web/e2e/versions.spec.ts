@@ -12,7 +12,7 @@ test("the photographer uploads a new version that answers the client's comment",
   await signIn(page);
   // IMG_0403 of the client shoot has Chewie's comment from the lightbox test
   await page.goto(`/shoots/${env("SHOOTBOX_E2E_CLIENT")}`);
-  await page.getByRole("list", { name: "Files" }).getByRole("button").nth(2).dblclick();
+  await page.getByRole("list", { name: "Files" }).locator("button[data-asset]").nth(2).dblclick();
   await page.getByRole("link", { name: "Versions" }).click();
   await expect(page.getByRole("heading", { name: "IMG_0403.jpg", level: 1 })).toBeVisible();
   await expect(page.getByText("V1 latest")).toBeVisible();

@@ -2,7 +2,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { env, signIn } from "./login";
 
-const tiles = (page: Page) => page.getByRole("list", { name: "Files" }).getByRole("button");
+const tiles = (page: Page) =>
+  page.getByRole("list", { name: "Files" }).locator("button[data-asset]");
 
 test("the gallery shows the files with their marks, filters and sorts them", async ({ page }) => {
   await signIn(page);

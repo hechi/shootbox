@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { ActivityEvent, AssetPage, ReviewTools, ShareLink, ShootMode } from "@/api/types";
+import type {
+  ActivityEvent,
+  AssetPage,
+  Collection,
+  ReviewTools,
+  ShareLink,
+  ShootMode,
+} from "@/api/types";
 import type { Translate } from "@/i18n";
 import { gallerySearch, type GalleryQuery } from "@/lib/gallery";
 import type { Badge } from "@/lib/shootCard";
@@ -24,6 +31,8 @@ export function Gallery({
   sharePreset,
   shareView,
   canArchive = false,
+  canCollect = false,
+  collectPreset,
 }: {
   t: Translate;
   shoot: { id: string; name: string; badge: Badge | null; mode: ShootMode; tools: ReviewTools };
@@ -39,6 +48,10 @@ export function Gallery({
   initialSelected?: string;
   /** The person may archive the shoot, and it is not archived yet. */
   canArchive?: boolean;
+  /** The person may add files to collections. */
+  canCollect?: boolean;
+  /** For design checks: the add menu of one file is open, with this data. */
+  collectPreset?: { assetId: string; collections: Collection[]; memberOf: string[] };
 }) {
   const filtered = query.filter.kind !== "all";
   return (
@@ -72,6 +85,8 @@ export function Gallery({
               query={apiQuery}
               gradients={gradients}
               initialSelected={initialSelected}
+              canCollect={canCollect}
+              collectPreset={collectPreset}
               openBase={`/shoots/${shoot.id}/a/`}
               openSearch={gallerySearch(query)}
               emptyText={t(filtered ? "gallery.none" : "gallery.empty")}

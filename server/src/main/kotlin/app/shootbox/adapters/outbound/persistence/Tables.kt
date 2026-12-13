@@ -134,6 +134,24 @@ object AuditLogs : Table("audit_log") {
     override val primaryKey = PrimaryKey(id)
 }
 
+object Collections : Table("collections") {
+    val id = varchar("id", 36)
+    val orgId = varchar("org_id", 36)
+    val name = varchar("name", 100)
+    val nameKey = varchar("name_key", 100)
+    val createdBy = varchar("created_by", 36)
+    val createdAt = long("created_at")
+    val updatedAt = long("updated_at")
+    override val primaryKey = PrimaryKey(id)
+}
+
+object CollectionItems : Table("collection_items") {
+    val collectionId = varchar("collection_id", 36)
+    val assetId = varchar("asset_id", 36)
+    val addedAt = long("added_at")
+    override val primaryKey = PrimaryKey(collectionId, assetId)
+}
+
 object InboxDone : Table("inbox_done") {
     val entryId = varchar("entry_id", 36)
     val orgId = varchar("org_id", 36)

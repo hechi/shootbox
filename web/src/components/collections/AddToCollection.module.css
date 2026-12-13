@@ -1,0 +1,148 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.menu {
+  position: fixed;
+  z-index: 30;
+  box-sizing: border-box;
+  width: 280px;
+  max-height: calc(100vh - 32px);
+  padding: 16px 16px 12px;
+  overflow-y: auto;
+  border-radius: 14px;
+  background: var(--surface-menu, #26262b);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 40%);
+}
+
+.title {
+  margin: 0 0 6px;
+  color: var(--heading-quiet);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  line-height: 15px;
+  text-transform: uppercase;
+}
+
+.quiet {
+  margin: 12px 0;
+  color: var(--text-4);
+  font-size: 13px;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  width: 100%;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.row:hover .name {
+  text-decoration: underline;
+}
+
+.row:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.in .name {
+  font-weight: 600;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.count {
+  width: 24px;
+  color: var(--text-4);
+  font-size: 13px;
+  text-align: left;
+}
+
+.check {
+  width: 20px;
+  padding-left: 4px;
+  color: var(--accent);
+  font-weight: 700;
+  text-align: left;
+}
+
+.problem {
+  margin: 6px 0 0;
+  color: var(--no);
+  font-size: 13px;
+}
+
+.divider {
+  height: 1px;
+  margin: 6px 0 8px;
+  background: var(--surface-strong);
+}
+
+.new {
+  display: block;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.form {
+  display: flex;
+  gap: 8px;
+}
+
+.input {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--surface-strong);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+}
+
+.go {
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.go:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

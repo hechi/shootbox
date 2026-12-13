@@ -9,6 +9,8 @@ import app.shootbox.adapters.outbound.persistence.ExposedAnnotationRepository
 import app.shootbox.adapters.outbound.persistence.ExposedApiKeyRepository
 import app.shootbox.adapters.outbound.persistence.ExposedAssetRepository
 import app.shootbox.adapters.outbound.persistence.ExposedAuditLog
+import app.shootbox.adapters.outbound.persistence.ExposedCollectionItemRepository
+import app.shootbox.adapters.outbound.persistence.ExposedCollectionRepository
 import app.shootbox.adapters.outbound.persistence.ExposedCommentRepository
 import app.shootbox.adapters.outbound.persistence.ExposedInboxRepository
 import app.shootbox.adapters.outbound.persistence.ExposedJobQueue
@@ -33,6 +35,7 @@ import app.shootbox.application.ApiKeyService
 import app.shootbox.application.AssetService
 import app.shootbox.application.AuthService
 import app.shootbox.application.CheckHealth
+import app.shootbox.application.CollectionService
 import app.shootbox.application.CommentService
 import app.shootbox.application.GuestService
 import app.shootbox.application.InboxService
@@ -275,6 +278,14 @@ class ApiHarness : AutoCloseable {
                 ),
             activity = ActivityService(activityRepo, clock),
             inbox = InboxService(ExposedInboxRepository(persistence.db), audit, ids, clock),
+            collections =
+                CollectionService(
+                    ExposedCollectionRepository(persistence.db),
+                    ExposedCollectionItemRepository(persistence.db),
+                    audit,
+                    ids,
+                    clock,
+                ),
             live =
                 LiveService(
                     activityRepo,
@@ -423,6 +434,7 @@ class ApiHarness : AutoCloseable {
             deps.revisions,
             deps.activity,
             deps.inbox,
+            deps.collections,
             deps.live,
             deps.viewers,
             deps.storageUsage,

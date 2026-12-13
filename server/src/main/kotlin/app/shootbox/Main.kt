@@ -17,6 +17,8 @@ import app.shootbox.adapters.outbound.persistence.ExposedApiKeyRepository
 import app.shootbox.adapters.outbound.persistence.ExposedAssetRepository
 import app.shootbox.adapters.outbound.persistence.ExposedAuditLog
 import app.shootbox.adapters.outbound.persistence.ExposedBrandingRepository
+import app.shootbox.adapters.outbound.persistence.ExposedCollectionItemRepository
+import app.shootbox.adapters.outbound.persistence.ExposedCollectionRepository
 import app.shootbox.adapters.outbound.persistence.ExposedCommentRepository
 import app.shootbox.adapters.outbound.persistence.ExposedInboxRepository
 import app.shootbox.adapters.outbound.persistence.ExposedInvitationRepository
@@ -48,6 +50,7 @@ import app.shootbox.application.AuthService
 import app.shootbox.application.BootstrapOwner
 import app.shootbox.application.BrandingService
 import app.shootbox.application.CheckHealth
+import app.shootbox.application.CollectionService
 import app.shootbox.application.CommentService
 import app.shootbox.application.GuestAccountService
 import app.shootbox.application.GuestClaims
@@ -149,6 +152,8 @@ private class Repos(
     val jobs = ExposedJobQueue(db)
     val activity = ExposedActivityRepository(db)
     val inbox = ExposedInboxRepository(db)
+    val collections = ExposedCollectionRepository(db)
+    val collectionItems = ExposedCollectionItemRepository(db)
     val storageUsage = ExposedStorageUsageRepository(db)
     val apiKeys = ExposedApiKeyRepository(db)
     val branding = ExposedBrandingRepository(db)
@@ -303,6 +308,7 @@ private fun assemble(
             revisions = RevisionService(r.revisions, r.assets, r.shoots, r.comments, uploads, audit, ids, clock),
             activity = ActivityService(r.activity, clock),
             inbox = InboxService(r.inbox, audit, ids, clock),
+            collections = CollectionService(r.collections, r.collectionItems, audit, ids, clock),
             live = LiveService(r.activity, live, r.assets, r.shoots, viewers = viewerRegistry),
             viewers = ViewerService(viewerRegistry, r.assets, r.shoots),
             storageUsage = StorageUsageService(r.storageUsage, config.storageQuotaBytes),

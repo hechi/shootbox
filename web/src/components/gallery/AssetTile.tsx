@@ -15,6 +15,7 @@ export function AssetTile({
   gradient,
   onSelect,
   onOpen,
+  onCollect,
 }: {
   t: Translate;
   asset: Asset;
@@ -25,6 +26,8 @@ export function AssetTile({
   gradient?: [string, string];
   onSelect: () => void;
   onOpen?: () => void;
+  /** Opens the "add to collection" menu of this file, next to its picture. */
+  onCollect?: (tile: HTMLElement) => void;
 }) {
   const review = asset.review;
   const label = review?.label ?? null;
@@ -46,7 +49,7 @@ export function AssetTile({
     .filter(Boolean)
     .join(", ");
   return (
-    <li className={styles.cell}>
+    <li className={`${styles.cell} ${selected ? styles.cellSelected : ""}`}>
       <button
         type="button"
         className={`${styles.tile} ${selected ? styles.selected : ""}`}
@@ -94,6 +97,19 @@ export function AssetTile({
           </span>
         ) : null}
       </button>
+      {onCollect ? (
+        <button
+          type="button"
+          className={styles.collect}
+          aria-label={t("collect.button", { file: asset.filename })}
+          onClick={(e) => {
+            const tile = e.currentTarget.parentElement?.querySelector<HTMLElement>("[data-asset]");
+            if (tile) onCollect(tile);
+          }}
+        >
+          +
+        </button>
+      ) : null}
       {view.names || view.ratings ? (
         <div className={styles.caption} aria-hidden="true">
           <span className={styles.name}>{view.names ? asset.filename : null}</span>

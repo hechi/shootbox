@@ -179,7 +179,10 @@ export interface paths {
         delete: operations["archiveShoot"];
         options?: never;
         head?: never;
-        /** Update a shoot */
+        /**
+         * Update a shoot
+         * @description Setting `status` to `archived`, or changing the status of an archived shoot (bringing it back), is for the owner and admins only (403 otherwise). The server does not keep the status a shoot had before it was archived: the caller chooses it.
+         */
         patch: operations["updateShoot"];
         trace?: never;
     };
@@ -1034,6 +1037,144 @@ export interface paths {
         put?: never;
         /** Mark everything up to now as read */
         post: operations["markActivityRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/collections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the collections
+         * @description Team members who see every shoot. A collaborator who is on single shoots only gets 403. Most recently changed first.
+         */
+        get: operations["listCollections"];
+        put?: never;
+        /**
+         * Make a collection
+         * @description The name is 1 to 100 characters. Names are unique in the organization, whatever the case (409 `collection.name_taken`).
+         */
+        post: operations["createCollection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/collections/{collectionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collectionId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** One collection */
+        get: operations["getCollection"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a collection
+         * @description The photos stay in their shoots.
+         */
+        delete: operations["deleteCollection"];
+        options?: never;
+        head?: never;
+        /** Rename a collection */
+        patch: operations["renameCollection"];
+        trace?: never;
+    };
+    "/collections/{collectionId}/assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collectionId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The photos of a collection
+         * @description Most recently added first.
+         */
+        get: operations["listCollectionAssets"];
+        put?: never;
+        /**
+         * Add photos to a collection
+         * @description Up to 100 files of the organization, from any shoot. Files that are in the collection already are skipped. An unknown file is 404 `asset.not_found` and nothing is added.
+         */
+        post: operations["addCollectionAssets"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/collections/{collectionId}/assets/{assetId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collectionId: components["schemas"]["Id"];
+                assetId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Take a photo out of a collection
+         * @description The photo stays in its shoot. Doing it twice is fine.
+         */
+        delete: operations["removeCollectionAsset"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/collections/{collectionId}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collectionId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Download a collection as a ZIP
+         * @description The proofing files, not the originals: the preview of each photo as JPG and the 720p version of each clip as MP4. Files that are not ready are left out. An empty collection is 404 `collection.no_files`.
+         */
+        get: operations["downloadCollection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assets/{assetId}/collections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assetId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        /** The collections a file is in */
+        get: operations["listAssetCollections"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1957,6 +2098,25 @@ export interface components {
                 /** @enum {string} */
                 kind: "team" | "client";
             }[];
+        };
+        Collection: {
+            id: components["schemas"]["Id"];
+            name: string;
+            photoCount: number;
+            /** @description From how many shoots the photos come. */
+            shootCount: number;
+            /** @description The newest photos that are ready, for the picture of the collection. */
+            coverAssetIds: components["schemas"]["Id"][];
+            createdAt: components["schemas"]["Timestamp"];
+            updatedAt: components["schemas"]["Timestamp"];
+        };
+        CollectionAsset: {
+            assetId: components["schemas"]["Id"];
+            filename: string;
+            kind: components["schemas"]["AssetKind"];
+            shootId: components["schemas"]["Id"];
+            shootName: string;
+            addedAt: components["schemas"]["Timestamp"];
         };
         Inbox: {
             items: components["schemas"]["InboxItem"][];
@@ -3824,6 +3984,264 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    listCollections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The collections. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Collection"][];
+                    };
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    createCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Made. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Collection"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    getCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collectionId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The collection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Collection"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    deleteCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collectionId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    renameCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collectionId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Renamed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Collection"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    listCollectionAssets: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from `nextCursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                collectionId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of photos. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["CollectionAsset"][];
+                        nextCursor?: string | null;
+                    };
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    addCollectionAssets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collectionId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    assetIds: components["schemas"]["Id"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Added. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description How many were not in the collection yet. */
+                        added: number;
+                    };
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    removeCollectionAsset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collectionId: components["schemas"]["Id"];
+                assetId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Taken out. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    downloadCollection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                collectionId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ZIP. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    listAssetCollections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assetId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The collections, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: components["schemas"]["Id"];
+                            name: string;
+                        }[];
+                    };
+                };
             };
             "4XX": components["responses"]["Error"];
         };

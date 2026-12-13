@@ -11,7 +11,7 @@ export type NavKey =
 const items: { key: NavKey; label: MessageKey; href?: string }[] = [
   { key: "shoots", label: "nav.shoots", href: "/" },
   { key: "inbox", label: "nav.inbox", href: "/inbox" },
-  { key: "collections", label: "nav.collections" },
+  { key: "collections", label: "nav.collections", href: "/collections" },
   { key: "activity", label: "nav.activity", href: "/activity" },
   { key: "archive", label: "nav.archive", href: "/archive" },
   { key: "team", label: "nav.team", href: "/settings/team" },

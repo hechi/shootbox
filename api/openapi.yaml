@@ -52,6 +52,8 @@ tags:
     description: Signed downloads and delivery sets.
   - name: Integrations
     description: Pull and push for editors, webhooks and mapping.
+  - name: Collections
+    description: Sets of photos picked from different shoots.
   - name: Settings
     description: Branding and themes.
   - name: Privacy
@@ -1767,6 +1769,283 @@ paths:
           $ref: "#/components/responses/Error"
         "204":
           description: Marked.
+  /collections:
+    get:
+      tags: [Collections]
+      operationId: listCollections
+      security:
+        - sessionCookie: []
+        - apiKey: []
+      summary: List the collections
+      description: |
+        Team members who see every shoot. A collaborator who is on single shoots only gets 403. Most recently changed first.
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: The collections.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Collection"
+    post:
+      tags: [Collections]
+      operationId: createCollection
+      security:
+        - sessionCookie: []
+        - apiKey: []
+      summary: Make a collection
+      description: |
+        The name is 1 to 100 characters. Names are unique in the organization, whatever the case (409 `collection.name_taken`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "201":
+          description: Made.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Collection"
+  /collections/{collectionId}:
+    parameters:
+      - name: collectionId
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/Id"
+    get:
+      tags: [Collections]
+      operationId: getCollection
+      security:
+        - sessionCookie: []
+        - apiKey: []
+      summary: One collection
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: The collection.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Collection"
+    patch:
+      tags: [Collections]
+      operationId: renameCollection
+      security:
+        - sessionCookie: []
+        - apiKey: []
+      summary: Rename a collection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: Renamed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Collection"
+    delete:
+      tags: [Collections]
+      operationId: deleteCollection
+      security:
+        - sessionCookie: []
+        - apiKey: []
+      summary: Delete a collection
+      description: The photos stay in their shoots.
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "204":
+          description: Deleted.
+  /collections/{collectionId}/assets:
+    parameters:
+      - name: collectionId
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/Id"
+    get:
+      tags: [Collections]
+      operationId: listCollectionAssets
+      security:
+        - sessionCookie: []
+        - apiKey: []
+      summary: The photos of a collection
+      description: Most recently added first.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: A page of photos.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CollectionAsset"
+                  nextCursor:
+                    type: [string, "null"]
+    post:
+      tags: [Collections]
+      operationId: addCollectionAssets
+      security:
+        - sessionCookie: []
+        - apiKey: []
+      summary: Add photos to a collection
+      description: |
+        Up to 100 files of the organization, from any shoot. Files that are in the collection already are skipped. An unknown file is 404 `asset.not_found` and nothing is added.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [assetIds]
+              properties:
+                assetIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    $ref: "#/components/schemas/Id"
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: Added.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [added]
+                properties:
+                  added:
+                    type: integer
+                    description: How many were not in the collection yet.
+  /collections/{collectionId}/assets/{assetId}:
+    parameters:
+      - name: collectionId
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/Id"
+      - name: assetId
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/Id"
+    delete:
+      tags: [Collections]
+      operationId: removeCollectionAsset
+      security:
+        - sessionCookie: []
+        - apiKey: []
+      summary: Take a photo out of a collection
+      description: The photo stays in its shoot. Doing it twice is fine.
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "204":
+          description: Taken out.
+  /collections/{collectionId}/download:
+    parameters:
+      - name: collectionId
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/Id"
+    get:
+      tags: [Collections]
+      operationId: downloadCollection
+      security:
+        - sessionCookie: []
+        - apiKey: []
+      summary: Download a collection as a ZIP
+      description: |
+        The proofing files, not the originals: the preview of each photo as JPG and the 720p version of each clip as MP4. Files that are not ready are left out. An empty collection is 404 `collection.no_files`.
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: The ZIP.
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+  /assets/{assetId}/collections:
+    parameters:
+      - name: assetId
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/Id"
+    get:
+      tags: [Collections]
+      operationId: listAssetCollections
+      security:
+        - sessionCookie: []
+        - apiKey: []
+      summary: The collections a file is in
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: The collections, by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name]
+                      properties:
+                        id:
+                          $ref: "#/components/schemas/Id"
+                        name:
+                          type: string
   /inbox:
     get:
       tags: [Events]
@@ -3424,6 +3703,45 @@ components:
               kind:
                 type: string
                 enum: [team, client]
+    Collection:
+      type: object
+      required: [id, name, photoCount, shootCount, coverAssetIds, createdAt, updatedAt]
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        name:
+          type: string
+        photoCount:
+          type: integer
+        shootCount:
+          type: integer
+          description: From how many shoots the photos come.
+        coverAssetIds:
+          type: array
+          maxItems: 4
+          description: The newest photos that are ready, for the picture of the collection.
+          items:
+            $ref: "#/components/schemas/Id"
+        createdAt:
+          $ref: "#/components/schemas/Timestamp"
+        updatedAt:
+          $ref: "#/components/schemas/Timestamp"
+    CollectionAsset:
+      type: object
+      required: [assetId, filename, kind, shootId, shootName, addedAt]
+      properties:
+        assetId:
+          $ref: "#/components/schemas/Id"
+        filename:
+          type: string
+        kind:
+          $ref: "#/components/schemas/AssetKind"
+        shootId:
+          $ref: "#/components/schemas/Id"
+        shootName:
+          type: string
+        addedAt:
+          $ref: "#/components/schemas/Timestamp"
     Inbox:
       type: object
       required: [items, counts]
