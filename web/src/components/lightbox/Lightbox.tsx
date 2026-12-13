@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 "use client";
 
+import { revisionQuery } from "@/lib/media";
 import type {
   Annotation,
   Asset,
@@ -304,7 +305,8 @@ export function Lightbox({
       : t("video.commentAt", { time: formatDuration(selection?.startMs ?? timeMs) });
   const aspect = aspectOf(asset);
   const gradient = gradients?.[asset.id];
-  const media = (kind: string) => `${api}/assets/${asset.id}/renditions/${kind}`;
+  const media = (kind: string) =>
+    `${api}/assets/${asset.id}/renditions/${kind}${revisionQuery(asset)}`;
   const canDraw = tools.annotations !== false && !proof;
 
   return (

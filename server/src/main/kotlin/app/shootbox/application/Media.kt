@@ -182,7 +182,14 @@ class MediaProcessing(
         if (ready.number >= asset.currentRevision) assets.update(asset.atRevision(ready).copy(state = AssetState.READY))
         if (ready.state == RevisionState.READY) shoots.setCoverIfMissing(asset.shootId, asset.id)
         val resolved = comments.resolveByRevision(ready.resolvesCommentIds, asset.id, ready.number)
-        audit(asset, "asset.processed", mapOf("revision" to ready.number.toString()))
+        // A new version that clients may see is news to the clients who have the shoot open, from the moment it is
+        // ready (the news of its start came before there was anything to see).
+        val forClients = ready.number > 1 && ready.visibleToClient
+        audit(
+            asset,
+            "asset.processed",
+            mapOf("revision" to ready.number.toString(), "forClients" to forClients.toString()),
+        )
         if (resolved >
             0
         ) {

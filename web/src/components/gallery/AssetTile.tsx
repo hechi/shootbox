@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { revisionQuery } from "@/lib/media";
 import type { Asset } from "@/api/types";
 import type { Translate } from "@/i18n";
 import { formatDuration, starsText } from "@/lib/gallery";
@@ -68,7 +69,7 @@ export function AssetTile({
           // eslint-disable-next-line @next/next/no-img-element -- the address is a redirect to a signed link
           <img
             className={styles.image}
-            src={`/v1/assets/${asset.id}/renditions/thumb`}
+            src={`/v1/assets/${asset.id}/renditions/thumb${revisionQuery(asset)}`}
             alt=""
             loading="lazy"
           />

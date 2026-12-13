@@ -42,4 +42,37 @@ describe("AssetTile", () => {
     expect(onCollect).toHaveBeenCalledTimes(1);
     expect((onCollect.mock.calls[0]![0] as HTMLElement).getAttribute("data-asset")).toBe("a1");
   });
+
+  it("asks for the picture of the current version, so a new version shows at once", () => {
+    const { container, rerender } = render(
+      <ul>
+        <AssetTile
+          t={t}
+          asset={{ ...asset, currentRevision: 3 }}
+          view={view}
+          selected={false}
+          focusable
+          onSelect={() => {}}
+        />
+      </ul>,
+    );
+    expect(container.querySelector("img")?.getAttribute("src")).toBe(
+      "/v1/assets/a1/renditions/thumb?revision=3",
+    );
+    rerender(
+      <ul>
+        <AssetTile
+          t={t}
+          asset={{ ...asset, currentRevision: 4 }}
+          view={view}
+          selected={false}
+          focusable
+          onSelect={() => {}}
+        />
+      </ul>,
+    );
+    expect(container.querySelector("img")?.getAttribute("src")).toBe(
+      "/v1/assets/a1/renditions/thumb?revision=4",
+    );
+  });
 });

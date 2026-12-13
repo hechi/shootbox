@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 "use client";
 
+import { revisionQuery } from "@/lib/media";
 import type { Asset, ColorLabel, ReviewTools } from "@/api/types";
 import type { Translate } from "@/i18n";
 import { trayLabels, type Marks } from "@/lib/clientGallery";
@@ -82,7 +83,7 @@ export function ClientTile({
           // eslint-disable-next-line @next/next/no-img-element -- the address is a redirect to a signed link
           <img
             className={styles.image}
-            src={`/g/v1/assets/${asset.id}/renditions/thumb`}
+            src={`/g/v1/assets/${asset.id}/renditions/thumb${revisionQuery(asset)}`}
             alt=""
             loading="lazy"
           />

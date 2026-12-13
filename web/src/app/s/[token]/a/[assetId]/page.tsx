@@ -3,6 +3,7 @@ import { guestGet } from "@/api/guest";
 import { ApiError } from "@/api/server";
 import type { ShareGuest } from "@/api/types";
 import { BrandScope } from "@/components/brand/BrandScope";
+import { LiveRefresh } from "@/components/gallery/LiveRefresh";
 import { Lightbox } from "@/components/lightbox/Lightbox";
 import { assetQuery, parseGalleryQuery } from "@/lib/gallery";
 import { lightboxData } from "@/lib/lightboxData";
@@ -55,6 +56,7 @@ export default async function GuestLightbox({ params, searchParams }: Props) {
   const look = guest.branding;
   return (
     <BrandScope theme={look.theme} accent={look.accentColor}>
+      <LiveRefresh shootId={guest.shootId} base="/g/v1" />
       <Lightbox
         theme={look.theme}
         canvasBrightness={look.proofingCanvasBrightness}

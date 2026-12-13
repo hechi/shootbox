@@ -6,6 +6,7 @@ import { BrandScope } from "@/components/brand/BrandScope";
 import { ClientGallery } from "@/components/client/ClientGallery";
 import { ClientHeader } from "@/components/client/ClientHeader";
 import { AutoJoin } from "@/components/client/AutoJoin";
+import { LiveRefresh } from "@/components/gallery/LiveRefresh";
 import { GuestJoin } from "@/components/client/GuestJoin";
 import { Presentation } from "@/components/presentation/Presentation";
 import { getT } from "@/i18n/server";
@@ -86,6 +87,7 @@ export default async function SharePage({ params, searchParams }: Props) {
   const look = guest.branding;
   const scoped = (children: ReactNode) => (
     <BrandScope theme={look.theme} accent={look.accentColor}>
+      <LiveRefresh shootId={guest.shootId} base="/g/v1" />
       {children}
     </BrandScope>
   );

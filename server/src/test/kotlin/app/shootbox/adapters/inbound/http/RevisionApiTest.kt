@@ -393,6 +393,32 @@ class RevisionApiTest {
                 201
         }
 
+    @Test
+    fun `the address of a picture leads to the new version at once, and a named version may be kept`() =
+        apiTest {
+            val w = world()
+            val guest = join(w, "Leia O.")
+            val address = "/assets/${w.asset}/renditions/preview"
+
+            fun HttpResponse.rev() = headers[HttpHeaders.Location]!!.substringAfter("rev=").substringBefore("&")
+            for (who in listOf(mapOf("Cookie" to "$SESSION_COOKIE=${w.t}"), guest)) {
+                val before = call(get, address, headers = who)
+                before.status.value shouldBe 302
+                before.rev() shouldBe "1"
+                // a browser that keeps this answer would show the old picture after the upload
+                before.headers[HttpHeaders.CacheControl] shouldBe "private, no-cache"
+            }
+            addRevision(w.t, w.asset, TestFiles.jpeg(800, 500))
+            for (who in listOf(mapOf("Cookie" to "$SESSION_COOKIE=${w.t}"), guest)) {
+                call(get, address, headers = who).rev() shouldBe "2"
+            }
+            // a named version cannot change: its answer may be kept for five minutes
+            call(get, "$address?revision=1", headers = guest).let {
+                it.rev() shouldBe "1"
+                it.headers[HttpHeaders.CacheControl] shouldBe "private, max-age=300"
+            }
+        }
+
     // ---- bad requests ----
 
     @Test

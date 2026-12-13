@@ -175,12 +175,45 @@ class EventApiTest {
             val leia = join(w, "Leia O.")
             stream(w.shoot, headers = leia) { events ->
                 call(post, "/assets/${w.photos[0]}/comments", """{"body":"team talk"}""", cookie = w.t)
+                // a version that clients do not see is no news to them, whatever the photographer says
+                addRevision(w.t, w.photos[0], extra = ""","visibleToClient":false,"notifyClient":true""")
+                // one that they see, without a word to them: their page may show it, the news does not mention it
                 addRevision(w.t, w.photos[1], extra = ""","notifyClient":false""")
                 addRevision(w.t, w.photos[2], extra = ""","notifyClient":true,"label":"Retouched"""")
+                val silent = events.frame()
+                silent["event"] shouldBe "asset.processed"
+                silent.json().str("data", "revision") shouldBe "2"
+                val told = events.frame()
+                told["event"] shouldBe "revision.created"
+                told.json().str("assetId") shouldBe w.photos[2]
+                told.json().str("data", "label") shouldBe "Retouched"
+                // and, when it is ready, that there is something new to see
+                val ready = events.frame()
+                ready["event"] shouldBe "asset.processed"
+                ready.json().str("data", "revision") shouldBe "2"
+            }
+        }
+
+    @Test
+    fun `the first file of an asset is not news to the clients, and the team hears both`() =
+        apiTest {
+            val w = world()
+            val leia = join(w, "Leia O.")
+            stream(w.shoot, headers = leia) { events ->
+                val fresh = uploadFile(w.t, w.shoot, "IMG_9.jpg", TestFiles.jpeg(100, 100))
+                harness.drainJobs()
+                addRevision(w.t, fresh)
+                // the upload of IMG_9 said nothing to the client; its second version does
                 val f = events.frame()
                 f["event"] shouldBe "revision.created"
-                f.json().str("assetId") shouldBe w.photos[2]
-                f.json().str("data", "label") shouldBe "Retouched"
+                f.json().str("assetId") shouldBe fresh
+            }
+            stream(w.shoot, w.t) { events ->
+                addRevision(w.t, w.photos[0])
+                // somebody leaving a stream is news to the team too: leave that out
+                val heard = mutableListOf<String>()
+                while (heard.size < 2) events.frame()["event"]!!.takeIf { it != "presence.changed" }?.let(heard::add)
+                heard shouldBe listOf("revision.created", "asset.processed")
             }
         }
 

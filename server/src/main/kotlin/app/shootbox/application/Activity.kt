@@ -250,9 +250,13 @@ class ActivityService(
 
         fun typeOf(action: String): String? = TYPES[action] ?: LIVE_ONLY[action]
 
-        /** What a client is told: a new revision that the photographer announced to clients. */
+        /**
+         * What a client is told: a new revision that the photographer announced to clients, and, live only, that a
+         * new version they may see is ready, so their page can show it.
+         */
         fun guestSees(row: ActivityRow) =
-            row.action in GUEST_ACTIONS && row.actorKind == ActorKind.TEAM && row.data["notify"] == "true"
+            (row.action in GUEST_ACTIONS && row.actorKind == ActorKind.TEAM && row.data["notify"] == "true") ||
+                (row.action == "asset.processed" && row.data["forClients"] == "true")
 
         private val GROUP_WINDOW = Duration.ofMinutes(10)
         const val MAX_LIMIT = 100

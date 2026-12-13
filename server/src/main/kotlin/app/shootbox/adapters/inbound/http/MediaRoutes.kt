@@ -99,15 +99,21 @@ fun Route.mediaRoutes(
     }
     get("/assets/{assetId}/renditions/{kind}") {
         val actor = authn.actor(call)
+        val revision = revisionParam(call)
         val ref =
             media.link(
                 actor,
                 assetIdOr404(call.parameters["assetId"]),
                 call.parameters["kind"].orEmpty(),
-                revisionParam(call),
+                revision,
             )
-        // The link lives for ten minutes. The redirect may be kept for half of that.
-        call.response.header(HttpHeaders.CacheControl, "private, max-age=$REDIRECT_SECONDS")
+        // The link lives for ten minutes. A named revision never changes, so its redirect may be kept for half of
+        // that. Without one the answer is the current version: a new upload must show at once, so the browser asks
+        // again each time (and keeps the picture behind the signed link).
+        call.response.header(
+            HttpHeaders.CacheControl,
+            if (revision == null) "private, no-cache" else "private, max-age=$REDIRECT_SECONDS",
+        )
         call.respondRedirect(ref.url(call.baseUrl(settings)))
     }
     get("/assets/{assetId}/download") {

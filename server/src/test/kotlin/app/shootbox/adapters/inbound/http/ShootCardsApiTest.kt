@@ -176,7 +176,7 @@ class ShootCardsApiTest {
             val r = call(get, "/assets/$id/renditions/thumb", cookie = t)
             r.status.value shouldBe 302
             conforms("/assets/{assetId}/renditions/{kind}", "get", r, null)
-            r.headers[HttpHeaders.CacheControl] shouldBe "private, max-age=300"
+            r.headers[HttpHeaders.CacheControl] shouldBe "private, no-cache"
             val location = r.headers[HttpHeaders.Location]!!
             location shouldStartWith "http://localhost/v1/media/$id/thumb?"
             val file = call(get, location.substringAfter("http://localhost/v1"))
