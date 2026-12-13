@@ -12,11 +12,33 @@ import io.ktor.server.application.install
 import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.response.respondText
+import io.ktor.util.cio.ChannelWriteException
+import io.ktor.utils.io.ClosedByteChannelException
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import org.slf4j.LoggerFactory
+import java.io.IOException
+import java.nio.channels.ClosedChannelException
 
 private val log = LoggerFactory.getLogger("app.shootbox.http")
+
+private val connectionMessages = setOf("Broken pipe", "Connection reset by peer", "Connection reset")
+
+/**
+ * The reader went away while the server was writing: a closed tab on an event stream, a cancelled download. That is
+ * normal, not an error of the server, and there is nobody to send a response to.
+ */
+internal fun isClientGone(e: Throwable): Boolean =
+    generateSequence(e) { it.cause?.takeIf { cause -> cause !== it } }
+        .take(MAX_CAUSES)
+        .any {
+            it is ClosedByteChannelException ||
+                it is ChannelWriteException ||
+                it is ClosedChannelException ||
+                (it is IOException && it.message in connectionMessages)
+        }
+
+private const val MAX_CAUSES = 10
 
 val problemContentType: ContentType = ContentType.parse("application/problem+json")
 
@@ -64,6 +86,11 @@ fun Application.installErrorHandling() {
             call.respondProblem(HttpStatusCode.BadRequest, "Bad request", "request.invalid")
         }
         exception<Throwable> { call, e ->
+            if (isClientGone(e)) {
+                // nobody is left to answer
+                log.debug("The client left {} {}", call.request.local.method.value, call.request.local.uri)
+                return@exception
+            }
             log.error("Unhandled error on {} {}", call.request.local.method.value, call.request.local.uri, e)
             call.respondProblem(HttpStatusCode.InternalServerError, "Internal error", "server.error")
         }

@@ -123,6 +123,11 @@ fun Route.eventRoutes(
                             ticker.cancel()
                         }
                     }
+                } catch (
+                    @Suppress("TooGenericExceptionCaught") e: Throwable,
+                ) {
+                    // A closed tab ends the stream. That is how it is meant to end.
+                    if (!isClientGone(e)) throw e
                 } finally {
                     cleanup()
                 }
