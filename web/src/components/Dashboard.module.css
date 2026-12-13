@@ -74,7 +74,7 @@
 .pillActive,
 .pillActive:hover {
   background: var(--surface-strong);
-  color: #fff;
+  color: var(--text);
   font-weight: 600;
 }
 
