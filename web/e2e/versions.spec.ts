@@ -49,6 +49,22 @@ test("the photographer uploads a new version that answers the client's comment",
   await page.keyboard.press("End");
   await expect(divider).toHaveAttribute("aria-valuenow", "100");
 
+  // at the far right the handle stays whole and can be grabbed by its left half, then dragged back
+  const picture = page.locator("[class*=scrub]");
+  const frame = (await picture.boundingBox())!;
+  const grip = (await divider.boundingBox())!;
+  expect(grip.x + grip.width).toBeLessThanOrEqual(frame.x + frame.width + 0.5);
+  await page.mouse.move(grip.x + 8, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(frame.x + frame.width * 0.6, grip.y + grip.height / 2, { steps: 6 });
+  await page.mouse.up();
+  await expect(divider).toHaveAttribute("aria-valuenow", /^(59|60|61)$/);
+  // a click anywhere on the picture jumps the divider there
+  await page.mouse.click(frame.x + frame.width * 0.25, frame.y + frame.height * 0.8);
+  await expect(divider).toHaveAttribute("aria-valuenow", /^(24|25|26)$/);
+  await page.mouse.click(frame.x + frame.width - 2, frame.y + frame.height / 2);
+  await expect(divider).toHaveAttribute("aria-valuenow", "100");
+
   // the earlier versions can be kept to the team, and the setting stays
   const earlier = page.getByRole("switch", { name: "Let client see earlier versions" });
   await expect(earlier).toBeChecked();

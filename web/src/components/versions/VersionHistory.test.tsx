@@ -57,6 +57,68 @@ describe("VersionHistory", () => {
     );
   });
 
+  describe("divider with the pointer", () => {
+    const open = () => {
+      show();
+      const divider = screen.getByRole("slider", { name: "Divider between the versions" });
+      const picture = divider.parentElement as HTMLElement;
+      picture.getBoundingClientRect = () =>
+        ({ left: 100, width: 200, top: 0, height: 100, right: 300, bottom: 100 }) as DOMRect;
+      picture.setPointerCapture = () => {};
+      return { divider, picture };
+    };
+
+    it("jumps to the place that is pressed, anywhere on the picture", () => {
+      const { divider, picture } = open();
+      fireEvent.pointerDown(picture, { clientX: 150, pointerId: 1 });
+      expect(divider.getAttribute("aria-valuenow")).toBe("25");
+      fireEvent.pointerUp(picture, { clientX: 150, pointerId: 1 });
+      fireEvent.pointerDown(picture, { clientX: 280, pointerId: 1 });
+      expect(divider.getAttribute("aria-valuenow")).toBe("90");
+    });
+
+    it("drags while the pointer is down and stops when it is released", () => {
+      const { divider, picture } = open();
+      fireEvent.pointerMove(picture, { clientX: 120, pointerId: 1 });
+      expect(divider.getAttribute("aria-valuenow")).toBe("50");
+      fireEvent.pointerDown(divider, { clientX: 200, pointerId: 1 });
+      fireEvent.pointerMove(picture, { clientX: 240, pointerId: 1 });
+      expect(divider.getAttribute("aria-valuenow")).toBe("70");
+      fireEvent.pointerUp(picture, { clientX: 240, pointerId: 1 });
+      fireEvent.pointerMove(picture, { clientX: 110, pointerId: 1 });
+      expect(divider.getAttribute("aria-valuenow")).toBe("70");
+    });
+
+    it("stays within the picture at both ends and keeps the handle in view", () => {
+      const { divider, picture } = open();
+      fireEvent.pointerDown(picture, { clientX: 900, pointerId: 1 });
+      expect(divider.getAttribute("aria-valuenow")).toBe("100");
+      expect(divider.style.left).toMatch(/^clamp\(22px, 100%, (calc\()?100% - 22px\)?\)$/);
+      fireEvent.pointerMove(picture, { clientX: -50, pointerId: 1 });
+      expect(divider.getAttribute("aria-valuenow")).toBe("0");
+      expect(divider.style.left).toMatch(/^clamp\(22px, 0%, (calc\()?100% - 22px\)?\)$/);
+    });
+
+    it("lets the pointer end and a cancelled press stop the drag", () => {
+      const { divider, picture } = open();
+      fireEvent.pointerDown(picture, { clientX: 200, pointerId: 1 });
+      fireEvent.pointerCancel(picture, { pointerId: 1 });
+      fireEvent.pointerMove(picture, { clientX: 260, pointerId: 1 });
+      expect(divider.getAttribute("aria-valuenow")).toBe("50");
+    });
+
+    it("ignores a press with the right mouse button", () => {
+      const { divider, picture } = open();
+      fireEvent.pointerDown(picture, {
+        clientX: 260,
+        button: 2,
+        pointerType: "mouse",
+        pointerId: 1,
+      });
+      expect(divider.getAttribute("aria-valuenow")).toBe("50");
+    });
+  });
+
   it("moves the divider with the keys and switches the view", () => {
     show();
     const divider = screen.getByRole("slider", { name: "Divider between the versions" });

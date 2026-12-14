@@ -25,6 +25,7 @@ import {
   type CSSProperties,
   type DragEvent,
   type KeyboardEvent,
+  type PointerEvent,
 } from "react";
 import styles from "./VersionHistory.module.css";
 
@@ -127,10 +128,36 @@ export function VersionHistory({
     (a) => (a.revision ?? 1) === (single ? right?.number : left?.number),
   );
 
+  const scrubbing = useRef(false);
+  const handle = useRef<HTMLDivElement>(null);
+
   const moveSplit = (clientX: number) => {
     const rect = box.current?.getBoundingClientRect();
     if (!rect || rect.width === 0) return;
     setSplit(Math.min(100, Math.max(0, ((clientX - rect.left) / rect.width) * 100)));
+  };
+
+  // A press anywhere on the picture jumps the divider there; keep the button down to drag it.
+  const scrub = {
+    onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      scrubbing.current = true;
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      handle.current?.focus({ preventScroll: true });
+      moveSplit(e.clientX);
+    },
+    onPointerMove: (e: PointerEvent<HTMLDivElement>) => {
+      if (scrubbing.current) moveSplit(e.clientX);
+    },
+    onPointerUp: () => {
+      scrubbing.current = false;
+    },
+    onPointerCancel: () => {
+      scrubbing.current = false;
+    },
+    onLostPointerCapture: () => {
+      scrubbing.current = false;
+    },
   };
 
   const onSplitKey = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -266,7 +293,10 @@ export function VersionHistory({
           <div className={styles.stage}>
             <div
               ref={box}
-              className={`${styles.fit} ${mode === "side" && !single ? styles.side : ""}`}
+              className={`${styles.fit} ${mode === "side" && !single ? styles.side : ""} ${
+                mode === "slider" && !single ? styles.scrub : ""
+              }`}
+              {...(mode === "slider" && !single ? scrub : {})}
               style={
                 {
                   "--aspect": String(gradients ? 900 / 560 : aspectOf(right ?? asset)),
@@ -293,7 +323,8 @@ export function VersionHistory({
                   />
                   <div
                     className={styles.handle}
-                    style={{ left: `${split}%` }}
+                    ref={handle}
+                    style={{ left: `clamp(22px, ${split}%, calc(100% - 22px))` }}
                     role="slider"
                     tabIndex={0}
                     aria-label={t("versions.divider")}
@@ -301,13 +332,6 @@ export function VersionHistory({
                     aria-valuemax={100}
                     aria-valuenow={Math.round(split)}
                     onKeyDown={onSplitKey}
-                    onPointerDown={(e) => {
-                      e.currentTarget.setPointerCapture(e.pointerId);
-                      moveSplit(e.clientX);
-                    }}
-                    onPointerMove={(e) => {
-                      if (e.buttons) moveSplit(e.clientX);
-                    }}
                   >
                     ‹ ›
                   </div>

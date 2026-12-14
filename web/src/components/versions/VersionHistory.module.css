@@ -151,6 +151,10 @@
   touch-action: none;
 }
 
+.scrub {
+  cursor: ew-resize;
+}
+
 .side {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -161,6 +165,8 @@
 .layer {
   position: absolute;
   inset: 0;
+  /* the pictures and drawings must not take the presses meant for the divider */
+  pointer-events: none;
 }
 
 .half {
