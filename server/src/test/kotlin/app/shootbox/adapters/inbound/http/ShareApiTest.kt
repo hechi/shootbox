@@ -268,6 +268,20 @@ class ShareApiTest {
         }
 
     @Test
+    fun `guests see the flags in color unless the shoot or the link turns it off`() =
+        apiTest {
+            val w = world()
+
+            suspend fun flags(link: JsonElement) =
+                parse(call(post, "/share/${tokenOf(link)}/session", """{"displayName":"Lando"}""").bodyAsText())
+                    .str("permissions", "coloredFlags")
+            flags(link(w)) shouldBe "true"
+            flags(link(w, """{"role":"client","permissions":{"coloredFlags":false}}""")) shouldBe "false"
+            call(patch, "/shoots/${w.shoot}", """{"enabledTools":{"coloredFlags":false}}""", cookie = w.t)
+            flags(link(w)) shouldBe "false"
+        }
+
+    @Test
     fun `joining checks the name, the password, and throttles wrong passwords`() =
         apiTest {
             val w = world()
@@ -441,7 +455,12 @@ class ShareApiTest {
                 it.str("version") shouldBe "1"
                 it.str("updatedBy") shouldBe "Rey P."
             }
-            call(put, "/assets/${w.ready}/label", """{"label":"green"}""", headers = guest(rey)).status.value shouldBe
+            call(
+                put,
+                "/assets/${w.ready}/labels",
+                """{"labels":["green"]}""",
+                headers = guest(rey),
+            ).status.value shouldBe
                 200
             call(put, "/assets/${w.ready}/flag", """{"flag":"yes"}""", headers = guest(rey)).status.value shouldBe 200
             call(put, "/assets/${w.ready}/rating", """{"stars":4}""", headers = guest(rey)).let {
@@ -459,7 +478,7 @@ class ShareApiTest {
             // the other guest and the photographer have their own state
             val mine = parse(call(get, "/shoots/${w.shoot}/assets", headers = guest(rey)).bodyAsText()).items().single()
             mine.str("review", "stars") shouldBe "4.0"
-            mine.str("review", "label") shouldBe "green"
+            mine.labels("review", "labels") shouldBe listOf("green")
             mine.str("review", "mine", "version") shouldBe "3"
             val theirs =
                 parse(
@@ -478,7 +497,7 @@ class ShareApiTest {
             // the photographer sees what the clients chose, but the team's own marks stay untouched
             val pulled = parse(call(get, "/shoots/${w.shoot}/reviews", cookie = w.t).bodyAsText()).items().single()
             pulled.str("state", "stars") shouldBe "4"
-            pulled.str("state", "label") shouldBe "green"
+            pulled.labels("state", "labels") shouldBe listOf("green")
             pulled.str("state", "version") shouldBe "0"
             val staffView = parse(call(get, "/shoots/${w.shoot}/assets", cookie = w.t).bodyAsText()).items().first()
             staffView.str("review", "stars") shouldBe "4.0"

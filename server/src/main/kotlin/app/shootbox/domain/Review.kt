@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 package app.shootbox.domain
 
-/** The five color labels. They match the Darktable labels. */
+/** The five color labels. They match the Darktable labels. An asset can have any of them at once. */
 enum class ColorLabel { RED, YELLOW, GREEN, BLUE, PURPLE }
 
 enum class Flag { YES, MAYBE, NO }
@@ -21,13 +21,17 @@ value class Stars(
     }
 }
 
-/** A change to review state. A null field leaves that part unchanged. */
+/** A change to review state. A null field leaves that part unchanged. [labels] replaces the whole set. */
 data class ReviewChange(
     val stars: Stars? = null,
-    val label: Optional<ColorLabel> = Optional.Unchanged,
+    val labels: Set<ColorLabel>? = null,
     val flag: Optional<Flag> = Optional.Unchanged,
     val liked: Boolean? = null,
 )
+
+/** A set of labels in the order of the enum, which is the order every list and file uses. */
+fun canonical(labels: Collection<ColorLabel>): Set<ColorLabel> =
+    if (labels.isEmpty()) emptySet() else java.util.EnumSet.copyOf(labels)
 
 /** Distinguishes "leave as is" from "clear" for nullable fields. */
 sealed interface Optional<out T> {
@@ -56,13 +60,13 @@ enum class Resolution { REPORT, PREFER_LOCAL, PREFER_REMOTE }
  */
 data class ReviewState(
     val stars: Stars = Stars.NONE,
-    val label: ColorLabel? = null,
+    val labels: Set<ColorLabel> = emptySet(),
     val flag: Flag? = null,
     val liked: Boolean = false,
     val version: Long = 0,
 ) {
     /** Whether this state holds any mark: stars, a label, a flag or a like. */
-    fun isMarked() = stars.value > 0 || label != null || flag != null || liked
+    fun isMarked() = stars.value > 0 || labels.isNotEmpty() || flag != null || liked
 
     fun apply(
         change: ReviewChange,
@@ -76,7 +80,7 @@ data class ReviewState(
         val next =
             copy(
                 stars = change.stars ?: stars,
-                label = (change.label as? Optional.Set)?.value ?: if (change.label is Optional.Set) null else label,
+                labels = change.labels?.let(::canonical) ?: labels,
                 flag = (change.flag as? Optional.Set)?.value ?: if (change.flag is Optional.Set) null else flag,
                 liked = change.liked ?: liked,
             )
@@ -103,7 +107,8 @@ data class Pick(
 
 /**
  * What an asset looks like to the photographer: their own marks, and where they have none, what the clients chose.
- * The team's rating wins over the clients' average, the team's label and flag over the clients' most common ones.
+ * The team's rating wins over the clients' average, the team's labels over the colors the clients chose (their union),
+ * and the team's flag over the clients' most common one.
  * Likes are counted over everybody.
  */
 data class ReviewRollup(
@@ -114,7 +119,8 @@ data class ReviewRollup(
     /** How many clients rated, and the sum of their ratings. Kept to show and to recompute averages. */
     val ratedBy: Int,
     val starsSum: Int,
-    val label: ColorLabel?,
+    /** The team's labels, and where the team has none, every color any client chose. */
+    val labels: Set<ColorLabel>,
     val flag: Flag?,
     val likes: Int,
     val updatedAt: java.time.Instant?,
@@ -136,7 +142,12 @@ data class ReviewRollup(
                 starsAverage = if (teamStars > 0) teamStars.toDouble() else average,
                 ratedBy = rated.size,
                 starsSum = sum,
-                label = team?.state?.label ?: mostCommon(clients.mapNotNull { it.state.label }),
+                labels =
+                    team
+                        ?.state
+                        ?.labels
+                        ?.takeIf { it.isNotEmpty() }
+                        ?: canonical(clients.flatMap { it.state.labels }),
                 flag = team?.state?.flag ?: mostCommon(clients.mapNotNull { it.state.flag }),
                 likes = (listOfNotNull(team) + clients).count { it.state.liked },
                 updatedAt = newest?.at,
@@ -178,7 +189,7 @@ data class ClientFeedback(
                 average,
                 rated.size,
                 clients.count { it.liked },
-                ColorLabel.entries.associateWith { l -> clients.count { it.label == l } },
+                ColorLabel.entries.associateWith { l -> clients.count { l in it.labels } },
                 Flag.entries.associateWith { f -> clients.count { it.flag == f } },
             )
         }

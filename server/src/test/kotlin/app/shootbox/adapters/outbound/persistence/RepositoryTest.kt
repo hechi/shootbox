@@ -741,9 +741,16 @@ class RepositoryTest {
         flag: app.shootbox.domain.Flag? = null,
         liked: Boolean = false,
         at: Instant = t0,
+        labels: Set<app.shootbox.domain.ColorLabel> = emptySet(),
     ) = app.shootbox.application.ReviewRecord(
         a.id,
-        app.shootbox.domain.ReviewState(app.shootbox.domain.Stars(stars), label, flag, liked, version),
+        app.shootbox.domain.ReviewState(
+            app.shootbox.domain.Stars(stars),
+            app.shootbox.domain.canonical(labels + listOfNotNull(label)),
+            flag,
+            liked,
+            version,
+        ),
         at,
         "Han Solo",
     )
@@ -845,7 +852,7 @@ class RepositoryTest {
         byName.getValue(a1.filename).let {
             it.contentHash shouldBe a1.sha256
             it.record.state shouldBe
-                app.shootbox.domain.ReviewState(app.shootbox.domain.Stars(5), null, yes, false, 3)
+                app.shootbox.domain.ReviewState(app.shootbox.domain.Stars(5), emptySet(), yes, false, 3)
             it.record.updatedBy shouldBe "Han Solo"
         }
         // only clients marked a3: their average (4.5 rounds up), their label, the team's version is 0
@@ -853,7 +860,7 @@ class RepositoryTest {
             it.state shouldBe
                 app.shootbox.domain.ReviewState(
                     app.shootbox.domain.Stars(5),
-                    app.shootbox.domain.ColorLabel.GREEN,
+                    setOf(app.shootbox.domain.ColorLabel.GREEN),
                     null,
                     true,
                     0,
@@ -862,7 +869,7 @@ class RepositoryTest {
         }
         // a2: the team's rating, and a like from a client that the team did not give
         byName.getValue(a2.filename).record.let {
-            it.state shouldBe app.shootbox.domain.ReviewState(app.shootbox.domain.Stars(2), red, null, true, 1)
+            it.state shouldBe app.shootbox.domain.ReviewState(app.shootbox.domain.Stars(2), setOf(red), null, true, 1)
             it.updatedAt shouldBe t0.plusSeconds(40)
         }
         // the time is inclusive
@@ -871,10 +878,11 @@ class RepositoryTest {
         names(t0.plusSeconds(41).toEpochMilli()) shouldBe emptyList()
         names(f = app.shootbox.application.ReviewPullFilter(minStars = 5)) shouldContainExactly
             listOf(a1.filename, a3.filename)
-        names(f = app.shootbox.application.ReviewPullFilter(label = red)) shouldContainExactly listOf(a2.filename)
+        names(f = app.shootbox.application.ReviewPullFilter(labels = setOf(red))) shouldContainExactly
+            listOf(a2.filename)
         names(f = app.shootbox.application.ReviewPullFilter(flag = yes)) shouldContainExactly listOf(a1.filename)
         names(
-            f = app.shootbox.application.ReviewPullFilter(label = app.shootbox.domain.ColorLabel.GREEN),
+            f = app.shootbox.application.ReviewPullFilter(labels = setOf(app.shootbox.domain.ColorLabel.GREEN)),
         ) shouldContainExactly
             listOf(a3.filename)
     }
@@ -1084,7 +1092,7 @@ class RepositoryTest {
                         it[assetId] = asset.id.value
                         it[actorId] = actor
                         it[ReviewStates.stars] = stars
-                        it[label] = null
+                        it[labels] = 0
                         it[flag] = null
                         it[liked] = false
                         it[version] = 1
@@ -1196,7 +1204,8 @@ class RepositoryTest {
             names(AssetFilter(minStars = 5)) shouldContainExactly listOf("IMG_0001.jpg", "IMG_0002.jpg", "IMG_0004.jpg")
             names(AssetFilter(minStars = 4)) shouldContainExactly
                 listOf("IMG_0001.jpg", "IMG_0002.jpg", "IMG_0004.jpg", "IMG_0005.jpg")
-            names(AssetFilter(label = app.shootbox.domain.ColorLabel.RED)) shouldContainExactly listOf("IMG_0003.jpg")
+            names(AssetFilter(labels = setOf(app.shootbox.domain.ColorLabel.RED))) shouldContainExactly
+                listOf("IMG_0003.jpg")
             names(AssetFilter(hasLabel = true)) shouldContainExactly listOf("IMG_0003.jpg")
             names(AssetFilter(hasLabel = false)).size shouldBe 5
             names(AssetFilter(flag = app.shootbox.domain.Flag.YES)) shouldContainExactly listOf("IMG_0005.jpg")
@@ -1208,7 +1217,7 @@ class RepositoryTest {
                 AssetFilter(minStars = 4, liked = true, kind = app.shootbox.domain.AssetKind.PHOTO),
             ) shouldContainExactly
                 listOf("IMG_0001.jpg", "IMG_0004.jpg")
-            names(AssetFilter(minStars = 5, label = app.shootbox.domain.ColorLabel.RED)) shouldBe emptyList()
+            names(AssetFilter(minStars = 5, labels = setOf(app.shootbox.domain.ColorLabel.RED))) shouldBe emptyList()
         }
 
     @ParameterizedTest
@@ -2442,7 +2451,7 @@ class RepositoryTest {
             reviews
                 .find(b.id, account)!!
                 .state.stars.value shouldBe 4
-            reviews.find(c.id, account)!!.state.label shouldBe app.shootbox.domain.ColorLabel.RED
+            reviews.find(c.id, account)!!.state.labels shouldBe setOf(app.shootbox.domain.ColorLabel.RED)
             listOf(a, b, c).forEach { reviews.find(it.id, guest) shouldBe null }
             // the photographer's view counts one person for each photo
             reviews.rollups(listOf(a.id, b.id, c.id)).mapValues { it.value.ratedBy } shouldBe

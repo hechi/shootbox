@@ -19,12 +19,18 @@ export default async function DesignGallery({
   const search = await searchParams;
   const add = search.add === "1";
   const clients = search.clients === "1";
+  // the filter of the multi-label design: red and blue switched on
+  const labels = search.labels === "1";
   return (
     <Gallery
       t={t}
       shoot={{ ...f.shoot, mode: "collaboration", tools: {} }}
       query={{
-        filter: clients ? { kind: "clients", client: "c-leia" } : { kind: "all" },
+        filter: clients
+          ? { kind: "clients", client: "c-leia" }
+          : labels
+            ? { kind: "label", labels: ["red", "blue"] }
+            : { kind: "all" },
         sort: "name",
       }}
       apiQuery=""

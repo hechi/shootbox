@@ -36,7 +36,7 @@ adapters
 
 SQLite by default, MariaDB or PostgreSQL if you choose. Schema changes are Flyway migrations (`server/src/main/resources/db/migration`) that must run on all three. Files are on disk in the data directory. Originals are never changed. Previews, thumbnails and video versions are derived.
 
-Main entities: organization, user and membership, shoot, asset with versions, share link and share session, review marks (stars, color label, flag, like), comments and annotations, collections, audit and activity events, API keys.
+Main entities: organization, user and membership, shoot, asset with versions, share link and share session, review marks (stars, color labels, flag, like), comments and annotations, collections, audit and activity events, API keys.
 
 ## Who can see what
 

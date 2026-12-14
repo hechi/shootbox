@@ -111,17 +111,17 @@ const galleryGradients: [string, string][] = [
   ["#6D597A", "#B5838D"],
 ];
 
-type Mark = { label?: ColorLabel; stars?: number; likes?: number; comments?: number };
+type Mark = { labels?: ColorLabel[]; stars?: number; likes?: number; comments?: number };
 
 const marks: Mark[] = [
-  { label: "green", stars: 4, likes: 3 },
-  { label: "yellow", stars: 3 },
-  { label: "green", stars: 5 },
-  { label: "red", stars: 2 },
+  { labels: ["green"], stars: 4, likes: 3 },
+  { labels: ["yellow"], stars: 3 },
+  { labels: ["green", "blue"], stars: 5 },
+  { labels: ["red", "yellow", "purple"], stars: 2 },
   { stars: 4 },
-  { label: "green", stars: 5, likes: 5 },
+  { labels: ["green"], stars: 5, likes: 5 },
   { stars: 3, comments: 2 },
-  { label: "yellow", stars: 1 },
+  { labels: ["yellow"], stars: 1 },
   {},
   {},
   {},
@@ -142,7 +142,7 @@ export const galleryFixture = {
       createdAt: "2026-12-12T10:00:00Z",
       review: {
         stars: m.stars ?? 0,
-        label: m.label ?? null,
+        labels: m.labels ?? [],
         likes: m.likes ?? 0,
         comments: m.comments ?? 0,
       },
@@ -152,6 +152,7 @@ export const galleryFixture = {
       all: 248,
       starsFourUp: 64,
       labels: { red: 8, yellow: 7, green: 12, blue: 4, purple: 3 },
+      labelled: 34,
       flags: { yes: 12, maybe: 9, no: 4 },
       liked: 42,
       withComments: 8,
@@ -168,7 +169,7 @@ export const galleryFixture = {
       actor: "Leia",
       actorKind: "client",
       count: 3,
-      data: { fields: "label:green", count: 3 },
+      data: { fields: "labels:green", count: 3 },
       at: "2026-12-12T10:00:00Z",
     },
     {
@@ -201,7 +202,7 @@ export const clientFixture = {
       createdAt: "2026-12-12T10:00:00Z",
       review: {
         stars: i === 1 ? 4 : 0,
-        label: i === 2 || i === 4 ? "green" : i === 7 ? "yellow" : null,
+        labels: i === 2 || i === 4 ? ["green"] : i === 7 ? ["yellow"] : [],
         likes: i === 0 || i === 2 ? 1 : 0,
       },
     })),
@@ -234,13 +235,13 @@ export function lightboxFixture(now: Date) {
     createdAt: "2026-12-12T10:00:00Z",
     review: {
       stars: 4,
-      label: "green",
+      labels: ["green"],
       likes: 5,
       mine: {
         assetId: `l${i + 1}`,
         version: 1,
         stars: 4,
-        label: "green",
+        labels: ["green"],
         flag: "yes",
         liked: true,
       },
@@ -423,7 +424,7 @@ export const activityFixture = {
         actorKind: "client",
         count: 3,
         read: false,
-        data: { fields: "label:green", count: 3 },
+        data: { fields: "labels:green", count: 3 },
         at: "2026-12-12T11:58:00Z",
       },
       {
@@ -563,13 +564,13 @@ export function videoFixture(now: Date) {
     createdAt: "2026-12-12T10:00:00Z",
     review: {
       stars: 3,
-      label: "green",
+      labels: ["green"],
       likes: 2,
       mine: {
         assetId: `v${i + 1}`,
         version: 1,
         stars: 3,
-        label: "green",
+        labels: ["green"],
         flag: "yes",
         liked: true,
       },
@@ -680,7 +681,7 @@ export function phoneClientPage(page: AssetPage): AssetPage {
     ...page,
     items: order.map((id, i) => ({
       ...byId.get(id)!,
-      review: { stars: 0, label: i === 1 ? "green" : null, likes: 0 },
+      review: { stars: 0, labels: i === 1 ? ["green"] : [], likes: 0 },
     })),
   };
 }
@@ -972,22 +973,22 @@ export const clientFeedbackFixture: AssetPicks = {
     {
       actor: "Han S.",
       actorKind: "team",
-      state: { assetId: "a6", version: 1, stars: 3, label: "red" },
+      state: { assetId: "a6", version: 1, stars: 3, labels: ["red"] },
     },
     {
       actor: "Leia O.",
       actorKind: "client",
-      state: { assetId: "a6", version: 1, stars: 5, label: "green", flag: "yes", liked: true },
+      state: { assetId: "a6", version: 1, stars: 5, labels: ["green"], flag: "yes", liked: true },
     },
     {
       actor: "Lando C.",
       actorKind: "client",
-      state: { assetId: "a6", version: 1, stars: 4, label: "green", flag: "maybe", liked: true },
+      state: { assetId: "a6", version: 1, stars: 4, labels: ["green"], flag: "maybe", liked: true },
     },
     {
       actor: "Chewie W.",
       actorKind: "client",
-      state: { assetId: "a6", version: 1, stars: 4, label: "purple", flag: "yes", liked: true },
+      state: { assetId: "a6", version: 1, stars: 4, labels: ["purple"], flag: "yes", liked: true },
     },
   ],
 };

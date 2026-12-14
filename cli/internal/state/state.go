@@ -12,7 +12,8 @@ import (
 	"path/filepath"
 )
 
-// File is what was last in sync for one file. Stars 0 and an empty Label mean "nothing".
+// File is what was last in sync for one file. Stars 0 and an empty Label mean "nothing". Label is the set of color
+// labels as one text, "red,blue" (see xmp.Key). Files written before there could be several hold one name.
 type File struct {
 	AssetID string `json:"assetId"`
 	// Version is the team's version of the file's review state, to send as baseVersion when pushing.

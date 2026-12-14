@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 
 	"github.com/shootbox/shootbox/cli/internal/api"
 	"github.com/shootbox/shootbox/cli/internal/state"
@@ -85,7 +86,7 @@ func Pull(ctx context.Context, c *api.Client, o PullOptions) (*PullResult, error
 		if it.State.Stars > 0 {
 			res.Rated++
 		}
-		if it.State.Label != nil {
+		if len(it.State.Labels) > 0 {
 			res.Labelled++
 		}
 	}
@@ -134,10 +135,7 @@ func withPending(items []api.DeltaItem, st *state.State, f api.PullFilter) []api
 		it := api.DeltaItem{AssetID: p.AssetID, Filename: p.Filename, State: api.ReviewState{
 			AssetID: p.AssetID, Stars: p.Stars, Liked: p.Liked, Version: p.Version,
 		}}
-		if p.Label != "" {
-			l := p.Label
-			it.State.Label = &l
-		}
+		it.State.Labels = labelNames(p.Label)
 		if p.Flag != "" {
 			fl := p.Flag
 			it.State.Flag = &fl
@@ -153,7 +151,7 @@ func matches(it api.DeltaItem, f api.PullFilter) bool {
 	if f.MinStars > 0 && it.State.Stars < f.MinStars {
 		return false
 	}
-	if f.Label != "" && (it.State.Label == nil || *it.State.Label != f.Label) {
+	if len(f.Labels) > 0 && !slices.ContainsFunc(it.State.Labels, func(l string) bool { return slices.Contains(f.Labels, l) }) {
 		return false
 	}
 	if f.Flag != "" && (it.State.Flag == nil || *it.State.Flag != f.Flag) {
@@ -167,9 +165,7 @@ func pending(it api.DeltaItem, reason string) *state.Pending {
 		AssetID: it.AssetID, Filename: it.Filename, Stars: it.State.Stars, Liked: it.State.Liked,
 		Version: it.State.Version, Reason: reason,
 	}
-	if it.State.Label != nil {
-		p.Label = *it.State.Label
-	}
+	p.Label = labelKey(it.State.Labels)
 	if it.State.Flag != nil {
 		p.Flag = *it.State.Flag
 	}
@@ -198,10 +194,7 @@ func pullOne(res *PullResult, st *state.State, ix *Index, it api.DeltaItem, o Pu
 		return pending(it, "error")
 	}
 	base := st.Files[it.Filename]
-	remoteLabel := ""
-	if it.State.Label != nil {
-		remoteLabel = *it.State.Label
-	}
+	remoteLabel := labelKey(it.State.Labels)
 	local, localLbl := localStars(info), localLabel(info)
 
 	ratingOut, ratingBase := merge(local, base.Stars, it.State.Stars, it.State.Stars > 0, o.Prefer)
@@ -215,11 +208,14 @@ func pullOne(res *PullResult, st *state.State, ix *Index, it api.DeltaItem, o Pu
 		fields = append(fields, "rating")
 	}
 	if labelOut == write {
-		if idx, ok := xmp.LabelIndex(remoteLabel); ok {
-			l := []int{idx}
-			e.Labels = &l
-			fields = append(fields, "label")
+		var l []int
+		for _, name := range labelNames(remoteLabel) {
+			if idx, ok := xmp.LabelIndex(name); ok {
+				l = append(l, idx)
+			}
 		}
+		e.Labels = &l
+		fields = append(fields, "labels")
 	}
 	conflicted := false
 	if ratingOut == conflict {
@@ -229,7 +225,7 @@ func pullOne(res *PullResult, st *state.State, ix *Index, it api.DeltaItem, o Pu
 	}
 	if labelOut == conflict {
 		conflicted = true
-		*conflicts = append(*conflicts, state.Conflict{Filename: it.Filename, AssetID: it.AssetID, Field: "label",
+		*conflicts = append(*conflicts, state.Conflict{Filename: it.Filename, AssetID: it.AssetID, Field: "labels",
 			Local: describeLabel(localLbl), Remote: describeLabel(remoteLabel)})
 	}
 	if ratingOut == keep && local != ratingBase || labelOut == keep && localLbl != labelBase {

@@ -9,6 +9,7 @@ import {
   labels,
   sameFilter,
   sorts,
+  toggleLabel,
   type GalleryFilter,
   type GalleryQuery,
 } from "@/lib/gallery";
@@ -84,6 +85,15 @@ export function FilterPanel({
           );
         })}
       </ul>
+      {query.filter.kind === "label" ? (
+        <p className={styles.labelHint}>
+          {t("gallery.filter.labelsOn", {
+            names: query.filter.labels
+              .map((l) => upperFirst(t(`label.${l}`)))
+              .join(` ${t("gallery.filter.or")} `),
+          })}
+        </p>
+      ) : null}
 
       <h2 className={styles.heading}>{t("gallery.arrange")}</h2>
       <div className={styles.sorts}>
@@ -120,7 +130,12 @@ export function FilterPanel({
   );
 }
 
-/** One dot per color label, each a filter of its own. The name is there for those who cannot tell the colors apart. */
+const upperFirst = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
+
+/**
+ * One dot per color label. A dot switches its color on or off in the filter, and the files that have any of the
+ * colors on show. The name is there for those who cannot tell the colors apart.
+ */
 function LabelDots({
   t,
   shootId,
@@ -132,16 +147,19 @@ function LabelDots({
   query: GalleryQuery;
   counts: AssetCounts | undefined;
 }) {
+  const picked = query.filter.kind === "label" ? query.filter.labels : [];
   return (
     <span className={styles.dots}>
       {labels.map((label) => {
         const name = t(`label.${label}`);
-        const active = sameFilter({ kind: "label", label }, query.filter);
+        const active = picked.includes(label);
         return (
           <Link
             key={label}
-            href={galleryHref(shootId, query, { filter: { kind: "label", label } })}
-            className={`${styles.labelDot} ${active ? styles.labelActive : ""}`}
+            href={galleryHref(shootId, query, { filter: toggleLabel(query.filter, label) })}
+            className={`${styles.labelDot} ${active ? styles.labelActive : ""} ${
+              picked.length > 0 && !active ? styles.labelDim : ""
+            }`}
             style={{ background: `var(--label-${label})` }}
             aria-label={`${t("gallery.filter.label", { label: name })} (${counts?.labels?.[label] ?? 0})`}
             aria-current={active ? "true" : undefined}

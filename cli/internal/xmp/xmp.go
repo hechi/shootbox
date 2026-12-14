@@ -30,6 +30,37 @@ func LabelIndex(name string) (int, bool) {
 	return 0, false
 }
 
+// Names are the names of label numbers, in the order of the numbers.
+func Names(indexes []int) []string {
+	sorted := append([]int(nil), indexes...)
+	sort.Ints(sorted)
+	var out []string
+	for _, i := range sorted {
+		if i >= 0 && i < len(Labels) && (len(out) == 0 || out[len(out)-1] != Labels[i]) {
+			out = append(out, Labels[i])
+		}
+	}
+	return out
+}
+
+// Key is a set of label numbers as one text that can be compared and kept: the names in Darktable's order, separated
+// by commas ("red,blue"). No label is "".
+func Key(indexes []int) string { return strings.Join(Names(indexes), ",") }
+
+// ParseNames checks a list of color label names and returns them in Darktable's order, each once. Capitals do not
+// matter. An empty list is no label.
+func ParseNames(names []string) ([]string, error) {
+	var idx []int
+	for _, n := range names {
+		i, ok := LabelIndex(strings.TrimSpace(n))
+		if !ok {
+			return nil, fmt.Errorf("%q is not a color label (%s)", n, strings.Join(Labels, ", "))
+		}
+		idx = append(idx, i)
+	}
+	return Names(idx), nil
+}
+
 // SidecarPath is the sidecar of an image: its name with .xmp added, which is what Darktable does.
 func SidecarPath(image string) string { return image + ".xmp" }
 

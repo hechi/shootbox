@@ -33,19 +33,19 @@ A shoot is its slug (`summer-campaign`), its exact name, or its id.
 shootbox pull summer-campaign --min-stars 4 --label green --flag yes --into ~/Pictures/summer
 ```
 
-For every file the server reports, the rating and the color label go into its `.xmp` sidecar. This is what
+For every file the server reports, the rating and the color labels go into its `.xmp` sidecar. This is what
 Darktable reads: `IMG_0406.CR2` gets `IMG_0406.CR2.xmp`. Then import the folder in Darktable, or reload the sidecar
 files if it is already imported.
 
 What the server reports is what the team and the clients chose together: your own rating, or where you gave none,
-the average of the clients' ratings. Same for the color label. Hearts and the Yes, Maybe and No flags stay in
+the average of the clients' ratings. Same for the color labels: yours, or where you gave none, every color any client chose. Hearts and the Yes, Maybe and No flags stay in
 ShootBox. You can use them to choose files (`--flag yes`).
 
 | Option | |
 |---|---|
 | `--into FOLDER` | the folder with your image files, looked at including its subfolders. Without it nothing is written and the pull only reports |
 | `--since last` | only what changed since the last pull. Or a cursor. Without it you get everything |
-| `--min-stars N`, `--label L`, `--flag F` | only files that match |
+| `--min-stars N`, `--label L`, `--flag F` | only files that match. `--label` takes one color or several, `red,blue`: a file with any of them matches |
 | `--match name` | a file on the server is the file with the same name (default) |
 | `--match stem` | the same name without the extension. For RAW files: `IMG_0406.jpg` on the server is `IMG_0406.CR2` here. If the proof is next to its RAW file, the RAW file gets the sidecar |
 | `--prefer remote` or `local` | what to do when a rating or label was changed here and on the server |
@@ -82,18 +82,18 @@ shootbox push summer-campaign --ratings ./edit.json
 `--ratings FILE` sends a list instead:
 
 ```json
-[{"filename": "IMG_0406.jpg", "stars": 4, "label": "green"},
- {"filename": "IMG_0407.jpg", "label": null}]
+[{"filename": "IMG_0406.jpg", "stars": 4, "labels": ["green", "blue"]},
+ {"filename": "IMG_0407.jpg", "labels": []}]
 ```
 
-A missing field stays as it is. A label of `null` clears it. Everything is checked first, so a wrong file name stops
+`labels` is the whole set of color labels, and `[]` clears it. A missing field stays as it is. Everything is checked first, so a wrong file name stops
 the whole push.
 
-What you push becomes the team's own rating and label. If the server changed a file since you pulled it, you get a
+What you push becomes the team's own rating and labels. If the server changed a file since you pulled it, you get a
 conflict (exit code 3). Run it again with `--prefer local` to overwrite the server or `--prefer remote` to keep the
 server's value (then bring it here with `pull --prefer remote`).
 
-A file with several color labels is skipped: ShootBox keeps one. A rejected file is skipped: ShootBox has no reject.
+A file can have several color labels, and all of them are sent. A rejected file is skipped: ShootBox has no reject.
 
 ## Revise: upload edited files
 

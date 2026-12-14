@@ -58,7 +58,7 @@ class ReviewApiTest {
             val s = parse(r.bodyAsText())
             s.str("assetId") shouldBe f.a1
             s.str("stars") shouldBe "4"
-            s.str("label") shouldBe "null"
+            s.labels("labels") shouldBe emptyList()
             s.str("flag") shouldBe "null"
             s.str("liked") shouldBe "false"
             s.str("version") shouldBe "1"
@@ -69,10 +69,10 @@ class ReviewApiTest {
             ).str("version") shouldBe
                 "1"
 
-            val l = call(put, "/assets/${f.a1}/label", """{"label":"green"}""", cookie = f.t)
-            conforms("/assets/{assetId}/label", "put", l, "ReviewState")
+            val l = call(put, "/assets/${f.a1}/labels", """{"labels":["green"]}""", cookie = f.t)
+            conforms("/assets/{assetId}/labels", "put", l, "ReviewState")
             parse(l.bodyAsText()).let {
-                it.str("label") shouldBe "green"
+                it.labels("labels") shouldBe listOf("green")
                 it.str("stars") shouldBe "4"
                 it.str("version") shouldBe "2"
             }
@@ -92,12 +92,12 @@ class ReviewApiTest {
         apiTest {
             val f = fixture()
             call(put, "/assets/${f.a1}/rating", """{"stars":3}""", cookie = f.t)
-            call(put, "/assets/${f.a1}/label", """{"label":"red"}""", cookie = f.t)
+            call(put, "/assets/${f.a1}/labels", """{"labels":["red"]}""", cookie = f.t)
             call(put, "/assets/${f.a1}/flag", """{"flag":"no"}""", cookie = f.t)
             parse(
-                call(put, "/assets/${f.a1}/label", """{"label":null}""", cookie = f.t).bodyAsText(),
-            ).str("label") shouldBe
-                "null"
+                call(put, "/assets/${f.a1}/labels", """{"labels":[]}""", cookie = f.t).bodyAsText(),
+            ).labels("labels") shouldBe
+                emptyList()
             parse(
                 call(put, "/assets/${f.a1}/flag", """{"flag":null}""", cookie = f.t).bodyAsText(),
             ).str("flag") shouldBe
@@ -133,10 +133,14 @@ class ReviewApiTest {
             bad("rating", """{"stars":2.5}""", "stars", "review.stars.invalid")
             bad("rating", """{"stars":null}""", "stars", "review.stars.invalid")
             bad("rating", "{}", "stars", "review.stars.required")
-            bad("label", """{"label":"orange"}""", "label", "review.label.invalid")
-            bad("label", """{"label":"RED"}""", "label", "review.label.invalid")
-            bad("label", """{"label":3}""", "label", "review.label.invalid")
-            bad("label", "{}", "label", "review.label.required")
+            bad("labels", """{"labels":["orange"]}""", "labels", "review.labels.invalid")
+            bad("labels", """{"labels":["RED"]}""", "labels", "review.labels.invalid")
+            bad("labels", """{"labels":["red","red"]}""", "labels", "review.labels.invalid")
+            bad("labels", """{"labels":[1]}""", "labels", "review.labels.invalid")
+            bad("labels", """{"labels":"red"}""", "labels", "review.labels.invalid")
+            bad("labels", """{"labels":null}""", "labels", "review.labels.invalid")
+            bad("labels", """{"label":"red"}""", "labels", "review.labels.required")
+            bad("labels", "{}", "labels", "review.labels.required")
             bad("flag", """{"flag":"pick"}""", "flag", "review.flag.invalid")
             bad("like", """{"liked":"yes"}""", "liked", "review.liked.invalid")
             bad("like", """{"liked":null}""", "liked", "review.liked.invalid")
@@ -192,7 +196,7 @@ class ReviewApiTest {
             call(put, "/assets/${f.a1}/rating", """{"stars":5}""", cookie = f.t)
             harness.clock.advance(Duration.ofSeconds(10))
             call(put, "/assets/${f.a2}/rating", """{"stars":2}""", cookie = f.t)
-            call(put, "/assets/${f.a2}/label", """{"label":"blue"}""", cookie = f.t)
+            call(put, "/assets/${f.a2}/labels", """{"labels":["blue"]}""", cookie = f.t)
 
             val r = call(get, "/shoots/${f.shoot}/reviews", cookie = f.t)
             r.status.value shouldBe 200
@@ -200,7 +204,7 @@ class ReviewApiTest {
             val body = parse(r.bodyAsText())
             body.items().map { it.str("filename") } shouldBe listOf("IMG_1.jpg", "IMG_2.jpg")
             body.items()[0].str("contentHash")!!.length shouldBe 64
-            body.items()[1].str("state", "label") shouldBe "blue"
+            body.items()[1].labels("state", "labels") shouldBe listOf("blue")
             val cursor = body.str("nextCursor")!!
 
             suspend fun names(query: String) =
@@ -208,7 +212,7 @@ class ReviewApiTest {
                     call(get, "/shoots/${f.shoot}/reviews?$query", cookie = f.t).bodyAsText(),
                 ).items().map { it.str("filename") }
             names("minStars=3") shouldBe listOf("IMG_1.jpg")
-            names("label=blue") shouldBe listOf("IMG_2.jpg")
+            names("labels=blue") shouldBe listOf("IMG_2.jpg")
             names("flag=yes") shouldBe emptyList()
             names("since=$cursor") shouldBe listOf("IMG_2.jpg") // the newest item may come again
 
@@ -242,7 +246,10 @@ class ReviewApiTest {
             bad("since=r1--5", "since")
             bad("minStars=0", "minStars")
             bad("minStars=6", "minStars")
-            bad("label=pink", "label")
+            bad("labels=pink", "labels")
+            bad("labels=red,red", "labels")
+            bad("labels=red,", "labels")
+            bad("labels=", "labels")
             bad("flag=pick", "flag")
             call(get, "/shoots/00000000-0000-4000-8000-0000000000ff/reviews", cookie = f.t).status.value shouldBe 404
             call(get, "/shoots/x/reviews", cookie = f.t).status.value shouldBe 404
@@ -286,7 +293,7 @@ class ReviewApiTest {
                     "/shoots/${f.shoot}/reviews:apply",
                     apply(
                         null,
-                        change(f.a1, 0, """"stars":4,"label":"green""""),
+                        change(f.a1, 0, """"stars":4,"labels":["green"]"""),
                         change(f.a2, 0, """"flag":"yes","liked":true"""),
                     ),
                     cookie = f.t,
@@ -295,7 +302,7 @@ class ReviewApiTest {
             conforms("/shoots/{shootId}/reviews:apply", "post", first, "ReviewApplyResult")
             val applied = parse(first.bodyAsText()).field("applied").jsonArray
             applied.map { it.str("version") } shouldBe listOf("1", "1")
-            applied[0].str("label") shouldBe "green"
+            applied[0].labels("labels") shouldBe listOf("green")
             applied[1].str("liked") shouldBe "true"
             parse(first.bodyAsText()).field("conflicts").jsonArray.size shouldBe 0
 
@@ -306,7 +313,7 @@ class ReviewApiTest {
                 call(
                     post,
                     "/shoots/${f.shoot}/reviews:apply",
-                    apply("report", change(f.a1, 1, """"stars":5,"label":null"""), change(f.a2, 1, """"stars":3""")),
+                    apply("report", change(f.a1, 1, """"stars":5,"labels":[]"""), change(f.a2, 1, """"stars":3""")),
                     cookie = f.t,
                 )
             conforms("/shoots/{shootId}/reviews:apply", "post", stale, "ReviewApplyResult")
@@ -314,7 +321,7 @@ class ReviewApiTest {
             val c = out.field("conflicts").jsonArray.single()
             c.str("assetId") shouldBe f.a1
             c.str("local", "stars") shouldBe "5"
-            c.str("local", "label") shouldBe "null"
+            c.labels("local", "labels") shouldBe emptyList()
             c.str("local", "baseVersion") shouldBe "1"
             c.str("remote", "stars") shouldBe "2"
             c.str("remote", "version") shouldBe "2"
@@ -324,7 +331,7 @@ class ReviewApiTest {
                 .single()
                 .str("assetId") shouldBe f.a2
             parse(
-                call(get, "/shoots/${f.shoot}/reviews?minStars=2&label=green", cookie = f.t).bodyAsText(),
+                call(get, "/shoots/${f.shoot}/reviews?minStars=2&labels=green", cookie = f.t).bodyAsText(),
             ).items().single().str("state", "stars") shouldBe
                 "2"
         }
@@ -435,9 +442,9 @@ class ReviewApiTest {
                 "changes[0].baseVersion" to "review.base_version.invalid",
             )
             bad(
-                """{"changes":[${change(f.a1, 0, """"stars":9,"label":"x","flag":1,"liked":"y"""")}]}""",
+                """{"changes":[${change(f.a1, 0, """"stars":9,"labels":["x"],"flag":1,"liked":"y"""")}]}""",
                 "changes[0].stars" to "review.stars.invalid",
-                "changes[0].label" to "review.label.invalid",
+                "changes[0].labels" to "review.labels.invalid",
                 "changes[0].flag" to "review.flag.invalid",
                 "changes[0].liked" to "review.liked.invalid",
             )
@@ -518,7 +525,7 @@ class ReviewApiTest {
             call(put, "/assets/${f.a1}/rating", """{"stars":5}""", cookie = f.t)
             call(put, "/assets/${f.a1}/like", """{"liked":true}""", cookie = f.t)
             call(put, "/assets/${f.a2}/rating", """{"stars":3}""", cookie = f.t)
-            call(put, "/assets/${f.a2}/label", """{"label":"red"}""", cookie = f.t)
+            call(put, "/assets/${f.a2}/labels", """{"labels":["red"]}""", cookie = f.t)
             call(put, "/assets/$a3/flag", """{"flag":"yes"}""", cookie = f.t)
 
             val r = call(get, "/shoots/${f.shoot}/assets", cookie = f.t)
@@ -534,7 +541,7 @@ class ReviewApiTest {
                 it.str("review", "mine", "version") shouldBe "2"
                 it.str("review", "mine", "liked") shouldBe "true"
             }
-            byName.getValue("IMG_2.jpg").str("review", "label") shouldBe "red"
+            byName.getValue("IMG_2.jpg").labels("review", "labels") shouldBe listOf("red")
             byName.getValue("IMG_3.jpg").str("review", "flag") shouldBe "yes"
             byName.getValue("CLIP.mp4").let {
                 it.str("review", "stars") shouldBe "0.0"
@@ -548,6 +555,7 @@ class ReviewApiTest {
                 it.str("withComments") shouldBe "0"
                 it.str("labels", "red") shouldBe "1"
                 it.str("labels", "blue") shouldBe "0"
+                it.str("labelled") shouldBe "1"
                 it.str("flags", "yes") shouldBe "1"
             }
 
@@ -557,7 +565,7 @@ class ReviewApiTest {
                 }
             names("minStars=3") shouldBe listOf("IMG_1.jpg", "IMG_2.jpg")
             names("minStars=4") shouldBe listOf("IMG_1.jpg")
-            names("label=red") shouldBe listOf("IMG_2.jpg")
+            names("labels=red") shouldBe listOf("IMG_2.jpg")
             names("hasLabel=true") shouldBe listOf("IMG_2.jpg")
             names("hasLabel=false") shouldBe listOf("CLIP.mp4", "IMG_1.jpg", "IMG_3.jpg")
             names("flag=yes") shouldBe listOf("IMG_3.jpg")
@@ -567,6 +575,62 @@ class ReviewApiTest {
             names("kind=video&hasComments=false") shouldBe listOf("CLIP.mp4")
             names("sort=stars") shouldBe listOf("IMG_1.jpg", "IMG_2.jpg", "CLIP.mp4", "IMG_3.jpg")
             names("sort=likes") shouldBe listOf("IMG_1.jpg", "CLIP.mp4", "IMG_2.jpg", "IMG_3.jpg")
+        }
+
+    @Test
+    fun `an asset can have several labels, which are listed, counted and filtered by any of them`() =
+        apiTest {
+            val f = fixture()
+            val third = uploadFile(f.t, f.shoot, "IMG_3.jpg", TestFiles.jpeg(100, 100))
+            uploadFile(f.t, f.shoot, "IMG_4.jpg", TestFiles.jpeg(100, 100)) // nobody marks this one
+            // the order in the request does not matter, the answer is red, yellow, green, blue, purple
+            val r = call(put, "/assets/${f.a1}/labels", """{"labels":["purple","red","green"]}""", cookie = f.t)
+            r.status.value shouldBe 200
+            conforms("/assets/{assetId}/labels", "put", r, "ReviewState")
+            parse(r.bodyAsText()).labels("labels") shouldBe listOf("red", "green", "purple")
+            call(put, "/assets/${f.a2}/labels", """{"labels":["green"]}""", cookie = f.t)
+            call(put, "/assets/$third/labels", """{"labels":["blue"]}""", cookie = f.t)
+            // the same set again is no change
+            parse(
+                call(
+                    put,
+                    "/assets/${f.a1}/labels",
+                    """{"labels":["green","purple","red"]}""",
+                    cookie = f.t,
+                ).bodyAsText(),
+            ).str("version") shouldBe "1"
+
+            val page = parse(call(get, "/shoots/${f.shoot}/assets", cookie = f.t).bodyAsText())
+            val byName = page.items().associateBy { it.str("filename")!! }
+            byName.getValue("IMG_1.jpg").labels("review", "labels") shouldBe listOf("red", "green", "purple")
+            byName.getValue("IMG_1.jpg").labels("review", "mine", "labels") shouldBe listOf("red", "green", "purple")
+            byName.getValue("IMG_4.jpg").labels("review", "labels") shouldBe emptyList()
+            // a photo counts under each of its colors
+            page.field("counts").let {
+                it.str("labels", "red") shouldBe "1"
+                it.str("labels", "green") shouldBe "2"
+                it.str("labels", "purple") shouldBe "1"
+                it.str("labels", "blue") shouldBe "1"
+                it.str("labels", "yellow") shouldBe "0"
+                it.str("labelled") shouldBe "3" // not the 5 of the colors above
+            }
+
+            suspend fun names(query: String) =
+                parse(call(get, "/shoots/${f.shoot}/assets?$query", cookie = f.t).bodyAsText()).items().map {
+                    it.str("filename")
+                }
+            names("labels=purple") shouldBe listOf("IMG_1.jpg")
+            names("labels=green") shouldBe listOf("IMG_1.jpg", "IMG_2.jpg")
+            names("labels=red,blue") shouldBe listOf("IMG_1.jpg", "IMG_3.jpg") // any of them
+            names("labels=yellow,blue") shouldBe listOf("IMG_3.jpg")
+            names("labels=yellow") shouldBe emptyList()
+            names("hasLabel=true") shouldBe listOf("IMG_1.jpg", "IMG_2.jpg", "IMG_3.jpg")
+            names("hasLabel=false") shouldBe listOf("IMG_4.jpg")
+
+            // an empty list clears them
+            parse(call(put, "/assets/${f.a1}/labels", """{"labels":[]}""", cookie = f.t).bodyAsText())
+                .labels("labels") shouldBe emptyList()
+            names("labels=red,purple") shouldBe emptyList()
         }
 
     @Test
@@ -602,7 +666,7 @@ class ReviewApiTest {
             for ((query, field) in listOf(
                 "minStars=0" to "minStars",
                 "minStars=x" to "minStars",
-                "label=pink" to "label",
+                "labels=pink" to "labels",
                 "flag=pick" to "flag",
                 "liked=yes" to "liked",
                 "hasComments=1" to "hasComments",

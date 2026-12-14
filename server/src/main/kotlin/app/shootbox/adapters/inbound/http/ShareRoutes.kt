@@ -303,6 +303,7 @@ private fun JsonObject.tools(errors: MutableList<FieldError>): ReviewToolsPatch?
             o.bool("clientUploads", sub),
             o.bool("downloads", sub),
             o.bool("approvals", sub),
+            o.bool("coloredFlags", sub),
         )
     errors += sub.map { FieldError("permissions.${it.field}", it.code) }
     return patch

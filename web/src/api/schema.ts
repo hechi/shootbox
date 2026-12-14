@@ -592,7 +592,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/assets/{assetId}/label": {
+    "/assets/{assetId}/labels": {
         parameters: {
             query?: never;
             header?: never;
@@ -600,8 +600,11 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Set the color label (null clears it) */
-        put: operations["setLabel"];
+        /**
+         * Set the color labels (an empty list clears them)
+         * @description Replaces the whole set. An asset can have any of the five colors at once.
+         */
+        put: operations["setLabels"];
         post?: never;
         delete?: never;
         options?: never;
@@ -672,8 +675,8 @@ export interface paths {
         };
         /**
          * Pull review changes since a cursor
-         * @description Returns the effective review state of assets that were marked by the team or by anybody on a share link, with the file name so editors can match files: the team's rating, label and flag, or where the team has none, what the clients chose (see `ReviewSummary`). `liked` is true if anybody liked it. `version` is the team's, and it is the one to send as `baseVersion` when pushing. An asset appears again when a client marks it. Use `nextCursor` as `since` on the next call.
-         *     The newest items can come again on the next call. Compare `version` to skip them. Filters apply to the returned state, not to what changed. `label` and `flag` are `null` when not set.
+         * @description Returns the effective review state of assets that were marked by the team or by anybody on a share link, with the file name so editors can match files: the team's rating, labels and flag, or where the team has none, what the clients chose (see `ReviewSummary`). `liked` is true if anybody liked it. `version` is the team's, and it is the one to send as `baseVersion` when pushing. An asset appears again when a client marks it. Use `nextCursor` as `since` on the next call.
+         *     The newest items can come again on the next call. Compare `version` to skip them. Filters apply to the returned state, not to what changed. `labels` is empty and `flag` is `null` when not set.
          */
         get: operations["pullReviews"];
         put?: never;
@@ -1586,6 +1589,8 @@ export interface components {
         };
         /** @enum {string} */
         ColorLabel: "red" | "yellow" | "green" | "blue" | "purple";
+        /** @description Color labels. Any of the five can be set at once. Always in the order red, yellow, green, blue, purple, each at most once. Empty when there is none. */
+        ColorLabelSet: components["schemas"]["ColorLabel"][];
         /** @enum {string} */
         Flag: "yes" | "maybe" | "no";
         /** @enum {string} */
@@ -1680,6 +1685,8 @@ export interface components {
             downloads?: boolean;
             /** @description Clients may approve a revision. On by default. */
             approvals?: boolean;
+            /** @description The look of the flags, not a tool. On (the default), a chosen Yes is green, Maybe yellow and No red. Off, all three are green. It applies to everybody who sees the shoot; a share link can only turn it off for its guests. */
+            coloredFlags?: boolean;
         };
         ShootCreate: {
             name: string;
@@ -1805,6 +1812,7 @@ export interface components {
             counts?: {
                 all?: number;
                 starsFourUp?: number;
+                /** @description How many assets have each color. An asset with several labels counts under each of them. */
                 labels?: {
                     [key: string]: number;
                 };
@@ -1816,6 +1824,8 @@ export interface components {
                 video?: number;
                 /** @description Files with any mark (stars, a label, a flag or a like). For a guest their own marks. */
                 marked?: number;
+                /** @description Files with any color label. Not the sum of `labels`, which counts a file under each of its colors. */
+                labelled?: number;
                 /** @description Files that any client marked. Only for team members, else 0. */
                 markedByClients?: number;
                 /** @description The clients who marked something on this shoot, most files first. Only for team members, else empty. */
@@ -1902,7 +1912,7 @@ export interface components {
         ReviewState: {
             assetId: components["schemas"]["Id"];
             stars?: number;
-            label?: components["schemas"]["ColorLabel"] | null;
+            labels?: components["schemas"]["ColorLabelSet"];
             flag?: components["schemas"]["Flag"] | null;
             liked?: boolean;
             /**
@@ -1913,11 +1923,11 @@ export interface components {
             updatedAt?: components["schemas"]["Timestamp"];
             updatedBy?: string;
         };
-        /** @description State shown in grids. For team members it is what the team and the clients chose together: the team's rating, or the average of the clients' ratings if the team has none (one decimal, 0 when nobody rated), the team's label and flag or the clients' most common ones (a tie goes to the first in the list of values), and `likes` counts everybody who liked it. `mine` is the team's own marks and is left out for assets nobody has marked. A client sees only their own marks here. */
+        /** @description State shown in grids. For team members it is what the team and the clients chose together: the team's rating, or the average of the clients' ratings if the team has none (one decimal, 0 when nobody rated), the team's labels, or where the team has none, every color any client chose, and the team's flag or the clients' most common one (a tie goes to the first in the list of values), and `likes` counts everybody who liked it. `mine` is the team's own marks and is left out for assets nobody has marked. A client sees only their own marks here. */
         ReviewSummary: {
             /** @description Rating of the shoot owner, or the average of clients if the owner has none. */
             stars?: number;
-            label?: components["schemas"]["ColorLabel"] | null;
+            labels?: components["schemas"]["ColorLabelSet"];
             flag?: components["schemas"]["Flag"] | null;
             likes?: number;
             comments?: number;
@@ -1929,7 +1939,7 @@ export interface components {
             average: number;
             rated: number;
             likes: number;
-            /** @description How many clients chose each color. Every color is there. */
+            /** @description How many clients chose each color. A client who chose several colors counts under each. Every color is there. */
             labels: {
                 [key: string]: number;
             };
@@ -1959,7 +1969,7 @@ export interface components {
             resolution: "report" | "prefer-local" | "prefer-remote";
             changes: components["schemas"]["ReviewChange"][];
         };
-        /** @description Fields that are left out stay as they are. `label: null` and `flag: null` clear the value. */
+        /** @description Fields that are left out stay as they are. `labels: []` clears the labels and `flag: null` clears the flag. `labels` replaces the whole set. */
         ReviewChange: {
             assetId: components["schemas"]["Id"];
             /**
@@ -1969,7 +1979,7 @@ export interface components {
             baseVersion: number;
             liked?: boolean;
             stars?: number;
-            label?: components["schemas"]["ColorLabel"] | null;
+            labels?: components["schemas"]["ColorLabelSet"];
             flag?: components["schemas"]["Flag"] | null;
         };
         ReviewApplyResult: {
@@ -2859,7 +2869,8 @@ export interface operations {
         parameters: {
             query?: {
                 minStars?: number;
-                label?: components["schemas"]["ColorLabel"];
+                /** @description Color labels, separated by commas (`red,blue`). Assets with any of them match. */
+                labels?: components["schemas"]["ColorLabel"][];
                 /** @description true for assets with any color label, false for those without. */
                 hasLabel?: boolean;
                 flag?: components["schemas"]["Flag"];
@@ -3380,7 +3391,7 @@ export interface operations {
             "4XX": components["responses"]["Error"];
         };
     };
-    setLabel: {
+    setLabels: {
         parameters: {
             query?: never;
             header?: never;
@@ -3392,7 +3403,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    label: components["schemas"]["ColorLabel"] | null;
+                    labels: components["schemas"]["ColorLabelSet"];
                 };
             };
         };
@@ -3483,7 +3494,8 @@ export interface operations {
                 /** @description Opaque cursor from a previous call. Omit for a full pull. */
                 since?: string;
                 minStars?: number;
-                label?: components["schemas"]["ColorLabel"];
+                /** @description Color labels, separated by commas (`red,blue`). Assets with any of them match. */
+                labels?: components["schemas"]["ColorLabel"][];
                 flag?: components["schemas"]["Flag"];
             };
             header?: never;

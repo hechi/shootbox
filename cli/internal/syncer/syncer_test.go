@@ -305,15 +305,44 @@ func TestPullRejectedHereIsAConflictWithARating(t *testing.T) {
 	}
 }
 
-func TestPullSeveralLabelsHereAreAConflictWithALabel(t *testing.T) {
+func TestPullLabelsChangedHereAndOnTheServerAreAConflict(t *testing.T) {
 	e := newEnv(t)
 	a := e.srv.Add("IMG_0401.jpg")
 	e.file("IMG_0401.jpg")
 	e.edit("IMG_0401.jpg", nil, lab(0, 4))
 	e.srv.Mark(a, 0, "green", "", false, true)
 	res := e.pull(PullOptions{})
-	if len(res.Conflicts) != 1 || res.Conflicts[0].Field != "label" || res.Conflicts[0].Local != "several" {
+	if len(res.Conflicts) != 1 || res.Conflicts[0].Field != "labels" || res.Conflicts[0].Local != "red, purple" ||
+		res.Conflicts[0].Remote != "green" {
 		t.Fatalf("%+v", res)
+	}
+}
+
+func TestPullWritesSeveralLabelsAndKeepsThemAsOneSet(t *testing.T) {
+	e := newEnv(t)
+	a := e.srv.Add("IMG_0401.jpg")
+	e.file("IMG_0401.jpg")
+	e.srv.Mark(a, 3, "red,blue", "", false, true)
+	res := e.pull(PullOptions{})
+	if res.Labelled != 1 || len(res.Written) != 1 || !reflect.DeepEqual(res.Written[0].Fields, []string{"rating", "labels"}) {
+		t.Fatalf("%+v", res)
+	}
+	if i := e.sidecar("IMG_0401.jpg"); !reflect.DeepEqual(i.Labels, []int{0, 3}) {
+		t.Fatalf("%v", i.Labels)
+	}
+	if f := e.state().Files["IMG_0401.jpg"]; f.Label != "red,blue" {
+		t.Fatalf("%+v", f)
+	}
+	// nothing changed anywhere: the next pull has nothing to write
+	e.srv.Mark(a, 3, "red,blue", "", false, true)
+	if again := e.pull(PullOptions{}); len(again.Written) != 0 || len(again.Conflicts) != 0 {
+		t.Fatalf("%+v", again)
+	}
+	// somebody adds a color on the server, the file follows
+	e.srv.Mark(a, 3, "red,green,blue", "", false, true)
+	e.pull(PullOptions{})
+	if i := e.sidecar("IMG_0401.jpg"); !reflect.DeepEqual(i.Labels, []int{0, 2, 3}) {
+		t.Fatalf("%v", i.Labels)
 	}
 }
 
@@ -357,12 +386,12 @@ func TestPullFiltersGoToTheServer(t *testing.T) {
 	e.file("IMG_0402.jpg")
 	e.srv.Mark(a, 4, "green", "yes", false, true)
 	e.srv.Mark(b, 5, "red", "yes", false, true)
-	res := e.pull(PullOptions{Filter: api.PullFilter{MinStars: 4, Label: "green", Flag: "yes"}})
+	res := e.pull(PullOptions{Filter: api.PullFilter{MinStars: 4, Labels: []string{"green", "blue"}, Flag: "yes"}})
 	if res.Items != 1 || res.Written[0].Filename != "IMG_0401.jpg" {
 		t.Fatalf("%+v", res)
 	}
 	last := e.srv.Calls()[len(e.srv.Calls())-1]
-	for _, want := range []string{"minStars=4", "label=green", "flag=yes"} {
+	for _, want := range []string{"minStars=4", "labels=green%2Cblue", "flag=yes"} {
 		if !strings.Contains(last, want) {
 			t.Fatalf("%s is missing from %s", want, last)
 		}
@@ -531,10 +560,10 @@ func TestPushSendsOnlyWhatChangedHere(t *testing.T) {
 	if first["assetId"] != as["IMG_0401.jpg"].ID || first["stars"] != float64(5) || first["baseVersion"] != float64(1) {
 		t.Fatalf("%v", first)
 	}
-	if _, has := first["label"]; has {
-		t.Fatalf("an unchanged label was sent: %v", first)
+	if _, has := first["labels"]; has {
+		t.Fatalf("unchanged labels were sent: %v", first)
 	}
-	if second["label"] != "blue" {
+	if !reflect.DeepEqual(second["labels"], []any{"blue"}) {
 		t.Fatalf("%v", second)
 	}
 	if _, has := second["stars"]; has {
@@ -554,7 +583,29 @@ func TestPushSendsOnlyWhatChangedHere(t *testing.T) {
 	}
 }
 
-func TestPushClearsALabelWithNull(t *testing.T) {
+func TestPushSendsTheWholeSetOfLabelsAndSettlesIt(t *testing.T) {
+	e := newEnv(t)
+	as := e.pulled("IMG_0401.jpg")
+	e.srv.Mark(as["IMG_0401.jpg"], 3, "red", "", false, true)
+	e.pull(PullOptions{})
+	e.edit("IMG_0401.jpg", nil, lab(3, 0, 4)) // red, blue and purple
+	res := e.push(PushOptions{})
+	change := e.srv.ApplyBodies[0]["changes"].([]any)[0].(map[string]any)
+	if !reflect.DeepEqual(change["labels"], []any{"red", "blue", "purple"}) || res.Applied != 1 {
+		t.Fatalf("%v %+v", change, res)
+	}
+	if _, has := change["stars"]; has {
+		t.Fatalf("an unchanged rating was sent: %v", change)
+	}
+	if as["IMG_0401.jpg"].Label != "red,blue,purple" || e.state().Files["IMG_0401.jpg"].Label != "red,blue,purple" {
+		t.Fatalf("%q %+v", as["IMG_0401.jpg"].Label, e.state().Files["IMG_0401.jpg"])
+	}
+	if again := e.push(PushOptions{}); len(again.Planned) != 0 {
+		t.Fatalf("%+v", again)
+	}
+}
+
+func TestPushClearsLabelsWithAnEmptyList(t *testing.T) {
 	e := newEnv(t)
 	as := e.pulled("IMG_0401.jpg")
 	e.srv.Mark(as["IMG_0401.jpg"], 3, "red", "", false, true)
@@ -562,7 +613,7 @@ func TestPushClearsALabelWithNull(t *testing.T) {
 	e.edit("IMG_0401.jpg", nil, lab())
 	res := e.push(PushOptions{})
 	change := e.srv.ApplyBodies[0]["changes"].([]any)[0].(map[string]any)
-	if v, has := change["label"]; !has || v != nil || res.Applied != 1 {
+	if v, has := change["labels"]; !has || !reflect.DeepEqual(v, []any{}) || res.Applied != 1 {
 		t.Fatalf("%v %+v", change, res)
 	}
 	if as["IMG_0401.jpg"].Label != "" || e.state().Files["IMG_0401.jpg"].Label != "" {
@@ -570,20 +621,23 @@ func TestPushClearsALabelWithNull(t *testing.T) {
 	}
 }
 
-func TestPushSkipsRejectedAndSeveralLabels(t *testing.T) {
+func TestPushSkipsRejectedFiles(t *testing.T) {
 	e := newEnv(t)
 	as := e.pulled("IMG_0401.jpg", "IMG_0402.jpg")
 	e.srv.Mark(as["IMG_0401.jpg"], 3, "", "", false, true)
 	e.srv.Mark(as["IMG_0402.jpg"], 3, "", "", false, true)
 	e.pull(PullOptions{})
 	e.edit("IMG_0401.jpg", n(-1), nil)
-	e.edit("IMG_0402.jpg", nil, lab(0, 1))
+	e.edit("IMG_0402.jpg", nil, lab(0, 1)) // two colors are sent like any other change
 	res := e.push(PushOptions{})
-	if len(res.Planned) != 0 || len(res.Skipped) != 2 || len(e.srv.ApplyBodies) != 0 {
+	if len(res.Planned) != 1 || len(res.Skipped) != 1 || len(e.srv.ApplyBodies) != 1 {
 		t.Fatalf("%+v", res)
 	}
-	if !strings.Contains(res.Skipped[0], "rejected") || !strings.Contains(res.Skipped[1], "several") {
-		t.Fatalf("%v", res.Skipped)
+	if !strings.Contains(res.Skipped[0], "rejected") || res.Planned[0].Filename != "IMG_0402.jpg" {
+		t.Fatalf("%v %+v", res.Skipped, res.Planned)
+	}
+	if as["IMG_0402.jpg"].Label != "red,yellow" {
+		t.Fatalf("%q", as["IMG_0402.jpg"].Label)
 	}
 }
 
@@ -707,7 +761,7 @@ func TestPushRatingsFileUsesStateAndLooksUpOtherFiles(t *testing.T) {
 	e.pull(PullOptions{}) // IMG_0401 is known with version 1
 	file := writeJSON(t, []map[string]any{
 		{"filename": "IMG_0401.jpg", "stars": 5},
-		{"filename": "img_0402.JPG", "stars": 4, "label": "purple"},
+		{"filename": "img_0402.JPG", "stars": 4, "labels": []string{"purple", "Red"}},
 	})
 	res := e.push(PushOptions{RatingsFile: file})
 	if res.Applied != 2 {
@@ -717,13 +771,13 @@ func TestPushRatingsFileUsesStateAndLooksUpOtherFiles(t *testing.T) {
 	if changes[0].(map[string]any)["baseVersion"] != float64(1) || changes[1].(map[string]any)["baseVersion"] != float64(0) {
 		t.Fatalf("%v", changes)
 	}
-	if as["IMG_0401.jpg"].Stars != 5 || as["IMG_0402.jpg"].Label != "purple" {
+	if as["IMG_0401.jpg"].Stars != 5 || as["IMG_0402.jpg"].Label != "red,purple" {
 		t.Fatal("not applied")
 	}
 	if !contains(e.srv.Calls(), "GET /v1/shoots/"+e.srv.ShootID+"/assets?limit=200") {
 		t.Fatalf("the assets were not listed: %v", e.srv.Calls())
 	}
-	if e.state().Files["img_0402.JPG"].Label != "purple" && e.state().Files["IMG_0402.jpg"].Label != "purple" {
+	if e.state().Files["img_0402.JPG"].Label != "red,purple" && e.state().Files["IMG_0402.jpg"].Label != "red,purple" {
 		t.Fatalf("%+v", e.state().Files)
 	}
 }
@@ -737,14 +791,14 @@ func contains(list []string, s string) bool {
 	return false
 }
 
-func TestPushRatingsFileClearsLabelWithNull(t *testing.T) {
+func TestPushRatingsFileClearsLabelsWithAnEmptyList(t *testing.T) {
 	e := newEnv(t)
 	as := e.pulled("IMG_0401.jpg")
 	e.srv.Mark(as["IMG_0401.jpg"], 3, "red", "", false, true)
-	file := writeJSON(t, []map[string]any{{"filename": "IMG_0401.jpg", "label": nil}})
+	file := writeJSON(t, []map[string]any{{"filename": "IMG_0401.jpg", "labels": []string{}}})
 	e.push(PushOptions{RatingsFile: file})
 	change := e.srv.ApplyBodies[0]["changes"].([]any)[0].(map[string]any)
-	if v, has := change["label"]; !has || v != nil {
+	if v, has := change["labels"]; !has || !reflect.DeepEqual(v, []any{}) {
 		t.Fatalf("%v", change)
 	}
 	if _, has := change["stars"]; has {
@@ -761,7 +815,10 @@ func TestPushRatingsFileIsCheckedBeforeAnythingIsSent(t *testing.T) {
 	}{
 		"unknown file":  {[]map[string]any{{"filename": "IMG_0401.jpg", "stars": 3}, {"filename": "NOPE.jpg", "stars": 3}}, "NOPE.jpg"},
 		"stars range":   {[]map[string]any{{"filename": "IMG_0401.jpg", "stars": 6}}, "stars"},
-		"bad label":     {[]map[string]any{{"filename": "IMG_0401.jpg", "label": "orange"}}, "orange"},
+		"bad label":     {[]map[string]any{{"filename": "IMG_0401.jpg", "labels": []string{"red", "orange"}}}, "orange"},
+		"old label":     {[]map[string]any{{"filename": "IMG_0401.jpg", "label": "red"}}, "labels"},
+		"labels text":   {[]map[string]any{{"filename": "IMG_0401.jpg", "labels": "red"}}, "list of color names"},
+		"labels null":   {[]map[string]any{{"filename": "IMG_0401.jpg", "labels": nil}}, "list of color names"},
 		"typo":          {[]map[string]any{{"filename": "IMG_0401.jpg", "star": 3}}, "star"},
 		"nothing":       {[]map[string]any{{"filename": "IMG_0401.jpg"}}, "changes nothing"},
 		"no filename":   {[]map[string]any{{"stars": 3}}, "filename"},

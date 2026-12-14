@@ -47,7 +47,7 @@ test("the MVP surface from PROJECT.md is present", () => {
     "GET /assets/{assetId}/renditions",
     "POST /assets/{assetId}/revisions",
     "PUT /assets/{assetId}/rating",
-    "PUT /assets/{assetId}/label",
+    "PUT /assets/{assetId}/labels",
     "PUT /assets/{assetId}/flag",
     "PUT /assets/{assetId}/like",
     "POST /shoots/{shootId}/shares",
@@ -75,6 +75,35 @@ test("color labels are the five Darktable colors and stars are 0-5", () => {
   const stars = spec.paths["/assets/{assetId}/rating"].put.requestBody.content["application/json"].schema.properties.stars;
   assert.equal(stars.minimum, 0);
   assert.equal(stars.maximum, 5);
+});
+
+test("an asset has a set of color labels, not one", () => {
+  const set = spec.components.schemas.ColorLabelSet;
+  assert.equal(set.type, "array");
+  assert.equal(set.uniqueItems, true);
+  assert.equal(set.maxItems, 5);
+  assert.equal(set.items.$ref, "#/components/schemas/ColorLabel");
+  const ref = (schema) => schema.properties.labels.$ref;
+  for (const name of ["ReviewState", "ReviewSummary", "ReviewChange"]) {
+    assert.equal(ref(spec.components.schemas[name]), "#/components/schemas/ColorLabelSet", name);
+    assert.equal(spec.components.schemas[name].properties.label, undefined, `${name} has no single label`);
+  }
+  const put = spec.paths["/assets/{assetId}/labels"].put;
+  assert.equal(spec.paths["/assets/{assetId}/label"], undefined);
+  const body = put.requestBody.content["application/json"].schema;
+  assert.deepEqual(body.required, ["labels"]);
+  assert.equal(ref(body), "#/components/schemas/ColorLabelSet");
+});
+
+test("the label filters take a comma separated list and match any of them", () => {
+  for (const path of ["/shoots/{shootId}/assets", "/shoots/{shootId}/reviews"]) {
+    const params = spec.paths[path].get.parameters;
+    assert.equal(params.find((p) => p.name === "label"), undefined, `${path} has no label filter`);
+    const filter = params.find((p) => p.name === "labels");
+    assert.ok(filter, `${path} has the labels filter`);
+    assert.equal(filter.schema.type, "array");
+    assert.equal(filter.explode, false);
+  }
 });
 
 test("error responses use problem+json with a message code", () => {

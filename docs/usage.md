@@ -16,17 +16,17 @@ Invite people under **Team**. A person who got a share link and wants an account
 
 1. Press **New shoot**. Give it a name and the client's name, and choose the mode: *collaboration* (clients review) or *presentation* (clients look and download).
 2. Upload photos (JPG is the proofing format) and MP4 clips. Thumbnails, previews and video versions are made for you. Your originals are never changed.
-3. In the gallery you can filter by stars, color label, flag, hearts, comments or video, sort by name, date or hearts, and hide file names or ratings. Arrow keys move the selection and Enter opens the lightbox.
+3. In the gallery you can filter by stars, color labels, flag, hearts, comments or video (switch on several colors and you see the photos that have any of them), sort by name, date or hearts, and hide file names or ratings. Arrow keys move the selection and Enter opens the lightbox.
 
 ## Share it
 
-Press **Share** in a shoot. Choose a role (client or collaborator), and optionally a password and an end date. Choose which tools the client gets: stars, color labels, flags, likes, comments, drawings on the photo, downloads, approving a version. Copy the link and send it. You can end a link at any time.
+Press **Share** in a shoot. Choose a role (client or collaborator), and optionally a password and an end date. Choose which tools the client gets: stars, color labels, flags, likes, comments, drawings on the photo, downloads, approving a version. A chosen flag is green for Yes, yellow for Maybe and red for No; to have all three green, switch off **Colored flags** under "Security and look" in the settings of the link. Copy the link and send it. You can end a link at any time.
 
 A client opens the link, enters a name, and reviews. They never need an account.
 
 ## What clients do
 
-Clients rate (1 to 5 stars), choose a color label, flag a photo Yes, Maybe or No, like it, comment, and draw on the photo. When they are done they press **Send selection**.
+Clients rate (1 to 5 stars), give a photo one or several color labels (click a color to add it, click again to take it away), flag it Yes, Maybe or No, like it, comment, and draw on the photo. When they are done they press **Send selection**.
 
 ## Inbox and activity
 

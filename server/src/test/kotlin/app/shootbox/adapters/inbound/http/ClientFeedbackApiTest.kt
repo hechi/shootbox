@@ -89,7 +89,7 @@ class ClientFeedbackApiTest {
             leia,
             mapOf(
                 "rating" to """{"stars":5}""",
-                "label" to """{"label":"green"}""",
+                "labels" to """{"labels":["green"]}""",
                 "flag" to """{"flag":"yes"}""",
                 "like" to """{"liked":true}""",
             ),
@@ -99,7 +99,7 @@ class ClientFeedbackApiTest {
             lando,
             mapOf(
                 "rating" to """{"stars":4}""",
-                "label" to """{"label":"green"}""",
+                "labels" to """{"labels":["green"]}""",
                 "flag" to """{"flag":"maybe"}""",
             ),
         )
@@ -108,11 +108,11 @@ class ClientFeedbackApiTest {
             chewie,
             mapOf(
                 "rating" to """{"stars":4}""",
-                "label" to """{"label":"red"}""",
+                "labels" to """{"labels":["red"]}""",
                 "flag" to """{"flag":"no"}""",
             ),
         )
-        mark(w.photos[1], leia, mapOf("label" to """{"label":"yellow"}"""))
+        mark(w.photos[1], leia, mapOf("labels" to """{"labels":["yellow"]}"""))
         call(put, "/assets/$p/rating", """{"stars":1}""", cookie = w.t).status.value shouldBe 200
         return mapOf("leia" to leia, "lando" to lando, "chewie" to chewie, "luke" to luke)
     }
@@ -163,8 +163,8 @@ class ClientFeedbackApiTest {
             list(w, "?markedBy=${idOf.getValue("Leia O.")}").items().size shouldBe 2
             list(w, "?markedBy=nobody").items().size shouldBe 0
             // it narrows like any other filter, and the counts still cover the whole shoot
-            list(w, "?markedBy=clients&label=yellow").items().map { it.str("filename") } shouldBe listOf("IMG_2.jpg")
-            list(w, "?markedBy=clients&label=yellow").field("counts").number("markedByClients") shouldBe "2"
+            list(w, "?markedBy=clients&labels=yellow").items().map { it.str("filename") } shouldBe listOf("IMG_2.jpg")
+            list(w, "?markedBy=clients&labels=yellow").field("counts").number("markedByClients") shouldBe "2"
             call(get, "/shoots/${w.shoot}/assets?markedBy=${"x".repeat(65)}", cookie = w.t).status.value shouldBe 422
 
             // each file says what the clients chose, or what the chosen client did
@@ -228,7 +228,7 @@ class ClientFeedbackApiTest {
             val leia = join(w, "Leia O.")
             val lando = join(w, "Lando C.")
             mark(w.photos[0], leia, mapOf("like" to """{"liked":true}"""))
-            mark(w.photos[1], lando, mapOf("label" to """{"label":"red"}"""))
+            mark(w.photos[1], lando, mapOf("labels" to """{"labels":["red"]}"""))
             mark(w.photos[2], lando, mapOf("rating" to """{"stars":3}"""))
             call(post, "/shoots/${w.shoot}/selection:send", headers = lando).status.value shouldBe 200
             val r = call(get, "/inbox", cookie = w.t)

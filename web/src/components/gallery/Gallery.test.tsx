@@ -3,10 +3,11 @@ import type { Asset } from "@/api/types";
 import { createT } from "@/i18n";
 import { I18nProvider } from "@/i18n/provider";
 import { en } from "@/i18n/en";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AssetGrid, nextIndex } from "./AssetGrid";
 import { ClientBanner } from "./ClientBanner";
+import type { GalleryFilter } from "@/lib/gallery";
 import { FilterPanel } from "./FilterPanel";
 import { GalleryHeader } from "./GalleryHeader";
 import { GalleryViewProvider, ViewToggles } from "./GalleryView";
@@ -50,7 +51,7 @@ describe("nextIndex", () => {
 describe("AssetGrid", () => {
   const page = {
     items: [
-      asset(1, { review: { stars: 4, label: "green", likes: 3, comments: 2 } }),
+      asset(1, { review: { stars: 4, labels: ["green"], likes: 3, comments: 2 } }),
       asset(2, { kind: "video", durationMs: 24_000 }),
       asset(3, { state: "processing" }),
     ],
@@ -98,6 +99,19 @@ describe("AssetGrid", () => {
       ratings: false,
     });
   });
+  it("shows one dot for each color label and names them all", () => {
+    const several = {
+      items: [
+        asset(1, { review: { stars: 0, labels: ["green", "blue"] } }),
+        asset(2, { review: { stars: 0, labels: [] } }),
+      ],
+    };
+    wrap(<AssetGrid shootId="s" page={several} query="" emptyText="none" />);
+    const tiles = within(screen.getByRole("list", { name: "Files" })).getAllByRole("button");
+    expect(tiles[0]?.getAttribute("aria-label")).toBe("IMG_1.jpg, green, blue");
+    expect(tiles[0]?.querySelectorAll("[class*=label]:not([class*=labels])")).toHaveLength(2);
+    expect(tiles[1]?.querySelectorAll("[class*=label]")).toHaveLength(0);
+  });
   it("says when nothing is there", () => {
     wrap(<AssetGrid shootId="s" page={{ items: [] }} query="" emptyText="Nothing" />);
     expect(screen.getByText("Nothing")).toBeTruthy();
@@ -109,6 +123,7 @@ describe("FilterPanel", () => {
     all: 3,
     starsFourUp: 1,
     labels: { green: 2 },
+    labelled: 2,
     flags: { yes: 1 },
     liked: 1,
     withComments: 0,
@@ -119,7 +134,7 @@ describe("FilterPanel", () => {
       <FilterPanel
         t={t}
         shootId="s"
-        query={{ filter: { kind: "label", label: "green" }, sort: "likes" }}
+        query={{ filter: { kind: "label", labels: ["green"] }, sort: "likes" }}
         counts={counts}
         activity={[]}
       />,
@@ -134,6 +149,49 @@ describe("FilterPanel", () => {
     expect(green.getAttribute("aria-current")).toBe("true");
     expect(screen.getByRole("link", { name: "Likes" }).getAttribute("aria-current")).toBe("true");
     expect(screen.getByText(t("gallery.live.none"))).toBeTruthy();
+  });
+});
+
+describe("FilterPanel color dots", () => {
+  const counts = { all: 3, labels: { red: 1, green: 2, blue: 1 } };
+  const panel = (filter: GalleryFilter) =>
+    wrap(
+      <FilterPanel
+        t={t}
+        shootId="s"
+        query={{ filter, sort: "name" }}
+        counts={counts}
+        activity={[]}
+      />,
+    );
+
+  it("adds a color to the filter, and every color on shows the files that have any of them", () => {
+    panel({ kind: "label", labels: ["red"] });
+    const href = (name: string) => screen.getByRole("link", { name }).getAttribute("href");
+    // red is on, blue is added, red switches off, and the others stay in the order of the colors
+    expect(href("Label blue (1)")).toBe("/shoots/s?f=label-red%2Cblue");
+    expect(href("Label green (2)")).toBe("/shoots/s?f=label-red%2Cgreen");
+    expect(href("Label red (1)")).toBe("/shoots/s");
+    expect(screen.getByRole("link", { name: "Label red (1)" }).getAttribute("aria-current")).toBe(
+      "true",
+    );
+    expect(
+      screen.getByRole("link", { name: "Label blue (1)" }).getAttribute("aria-current"),
+    ).toBeNull();
+  });
+
+  it("starts a filter from one color, and says which ones are on", () => {
+    panel({ kind: "all" });
+    expect(screen.queryByText(/^Color labels:/)).toBeNull();
+    expect(screen.getByRole("link", { name: "Label purple (0)" }).getAttribute("href")).toBe(
+      "/shoots/s?f=label-purple",
+    );
+    cleanup();
+    panel({ kind: "label", labels: ["red", "blue"] });
+    expect(screen.getByText("Color labels: Red or Blue")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Label blue (1)" }).getAttribute("href")).toBe(
+      "/shoots/s?f=label-red",
+    );
   });
 });
 

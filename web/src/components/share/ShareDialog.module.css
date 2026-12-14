@@ -210,6 +210,20 @@
   cursor: pointer;
 }
 
+/* A line of small print under the name of a switch, outside the height of the row. */
+.row {
+  position: relative;
+}
+
+.rowHint {
+  position: absolute;
+  top: 27px;
+  left: 0;
+  color: #8e8c88;
+  font-size: 12px;
+  line-height: 14px;
+}
+
 .row:has(:disabled) {
   cursor: default;
 }

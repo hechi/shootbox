@@ -44,6 +44,18 @@ class ShootTest {
     }
 
     @Test
+    fun `colored flags are on by default, can be switched off, and a link can only narrow them`() {
+        ReviewTools().coloredFlags shouldBe true
+        val off = ReviewTools().merge(ReviewToolsPatch(coloredFlags = false))
+        off.coloredFlags shouldBe false
+        off.merge(ReviewToolsPatch(stars = false)).coloredFlags shouldBe false // another change leaves it
+        off.merge(ReviewToolsPatch(coloredFlags = true)).coloredFlags shouldBe true
+        ReviewTools().limitedBy(off).coloredFlags shouldBe false
+        off.limitedBy(ReviewTools()).coloredFlags shouldBe false
+        ReviewTools().limitedBy(ReviewTools()).coloredFlags shouldBe true
+    }
+
+    @Test
     fun `policy by role`() {
         Policy.canManageShoots(Role.COLLABORATOR) shouldBe true
         Policy.canManageShoots(Role.CLIENT) shouldBe false

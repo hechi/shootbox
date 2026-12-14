@@ -6,6 +6,7 @@ import (
 	"context"
 	"net/url"
 	"strconv"
+	"strings"
 )
 
 // Shoot is a shoot as listed by the server.
@@ -26,16 +27,16 @@ type Asset struct {
 	CurrentRevision int    `json:"currentRevision"`
 }
 
-// ReviewState is the review state of one asset. Label and Flag are nil when not set.
+// ReviewState is the review state of one asset. Labels is empty and Flag is nil when not set.
 type ReviewState struct {
-	AssetID   string  `json:"assetId"`
-	Stars     int     `json:"stars"`
-	Label     *string `json:"label"`
-	Flag      *string `json:"flag"`
-	Liked     bool    `json:"liked"`
-	Version   int64   `json:"version"`
-	UpdatedAt string  `json:"updatedAt"`
-	UpdatedBy string  `json:"updatedBy"`
+	AssetID   string   `json:"assetId"`
+	Stars     int      `json:"stars"`
+	Labels    []string `json:"labels"`
+	Flag      *string  `json:"flag"`
+	Liked     bool     `json:"liked"`
+	Version   int64    `json:"version"`
+	UpdatedAt string   `json:"updatedAt"`
+	UpdatedBy string   `json:"updatedBy"`
 }
 
 // DeltaItem is a marked asset in a pull, with its file name so files can be matched.
@@ -55,8 +56,9 @@ type Delta struct {
 // PullFilter limits a pull to what is wanted. Zero values leave a filter off.
 type PullFilter struct {
 	MinStars int
-	Label    string
-	Flag     string
+	// Labels are color labels. A file with any of them matches.
+	Labels []string
+	Flag   string
 }
 
 // Pull reads the effective review states of a shoot that changed since the cursor.
@@ -68,8 +70,8 @@ func (c *Client) Pull(ctx context.Context, shootID, since string, f PullFilter) 
 	if f.MinStars > 0 {
 		q.Set("minStars", strconv.Itoa(f.MinStars))
 	}
-	if f.Label != "" {
-		q.Set("label", f.Label)
+	if len(f.Labels) > 0 {
+		q.Set("labels", strings.Join(f.Labels, ","))
 	}
 	if f.Flag != "" {
 		q.Set("flag", f.Flag)
@@ -81,7 +83,7 @@ func (c *Client) Pull(ctx context.Context, shootID, since string, f PullFilter) 
 	return &d, nil
 }
 
-// Change is one change for apply. Fields that are left out stay as they are, a null label or flag clears it.
+// Change is one change for apply. Fields that are left out stay as they are, a null flag or an empty list of labels clears it.
 type Change map[string]any
 
 // ApplyResult is what the server did with a push.

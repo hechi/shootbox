@@ -37,6 +37,8 @@
   --cover-empty-bottom: #1a1a1e;
   --lightbox-bg: #0b0b0d;
   --pill-yes: #1f3d26;
+  --pill-maybe: #45381a;
+  --pill-no: #4a2321;
   --pill-heart: #3d2220;
 
   --radius: 12px;
@@ -74,6 +76,8 @@
   --cover-empty-bottom: #ffffff;
   --lightbox-bg: #f4f2ee;
   --pill-yes: #d4efda;
+  --pill-maybe: #fbebb5;
+  --pill-no: #f8cfcb;
   --pill-heart: #fbdad6;
 }
 
@@ -100,6 +104,8 @@
   --cover-empty-bottom: #dcdcdc;
   --lightbox-bg: #8c8c8c;
   --pill-yes: #c7e6ce;
+  --pill-maybe: #f2e3a8;
+  --pill-no: #efc4c0;
   --pill-heart: #f2cfcb;
 }
 
@@ -125,6 +131,8 @@
   --cover-empty-bottom: #123a5e;
   --lightbox-bg: #0b2540;
   --pill-yes: #145a3a;
+  --pill-maybe: #6e5400;
+  --pill-no: #7a2a2e;
   --pill-heart: #5a2a3a;
 }
 

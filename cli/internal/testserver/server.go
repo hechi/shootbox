@@ -26,7 +26,7 @@ type Asset struct {
 	ID        string
 	Filename  string
 	Stars     int
-	Label     string
+	Label     string // the color labels as one text, "red,blue"; "" is none
 	Flag      string
 	Liked     bool
 	Version   int64
@@ -187,10 +187,22 @@ func (s *Server) listAssets(w http.ResponseWriter, shoot string) {
 	writeJSON(w, 200, map[string]any{"items": items})
 }
 
+// anyOf is true when one of the labels of the file ("red,blue") is in the wanted ones ("blue,purple").
+func anyOf(have, wanted string) bool {
+	for _, h := range strings.Split(have, ",") {
+		for _, w := range strings.Split(wanted, ",") {
+			if h != "" && h == w {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func state(a *Asset) map[string]any {
-	st := map[string]any{"assetId": a.ID, "stars": a.Stars, "label": nil, "flag": nil, "liked": a.Liked, "version": a.Version, "updatedBy": a.UpdatedBy}
+	st := map[string]any{"assetId": a.ID, "stars": a.Stars, "labels": []string{}, "flag": nil, "liked": a.Liked, "version": a.Version, "updatedBy": a.UpdatedBy}
 	if a.Label != "" {
-		st["label"] = a.Label
+		st["labels"] = strings.Split(a.Label, ",")
 	}
 	if a.Flag != "" {
 		st["flag"] = a.Flag
@@ -221,7 +233,7 @@ func (s *Server) pull(w http.ResponseWriter, r *http.Request, shoot string) {
 		if a.UpdatedAt == 0 || a.UpdatedAt < since {
 			continue
 		}
-		if a.Stars < minStars || (q.Get("label") != "" && a.Label != q.Get("label")) || (q.Get("flag") != "" && a.Flag != q.Get("flag")) {
+		if a.Stars < minStars || (q.Get("labels") != "" && !anyOf(a.Label, q.Get("labels"))) || (q.Get("flag") != "" && a.Flag != q.Get("flag")) {
 			continue
 		}
 		items = append(items, map[string]any{"assetId": a.ID, "filename": a.Filename, "contentHash": a.Hash, "state": state(a)})
@@ -273,9 +285,14 @@ func (s *Server) apply(w http.ResponseWriter, r *http.Request, shoot string) {
 		if v, ok := c["stars"].(float64); ok && int(v) != a.Stars {
 			a.Stars, changed = int(v), true
 		}
-		if v, ok := c["label"]; ok {
-			l, _ := v.(string)
-			if l != a.Label {
+		if v, ok := c["labels"]; ok {
+			var names []string
+			list, _ := v.([]any)
+			for _, x := range list {
+				s, _ := x.(string)
+				names = append(names, s)
+			}
+			if l := strings.Join(names, ","); l != a.Label {
 				a.Label, changed = l, true
 			}
 		}

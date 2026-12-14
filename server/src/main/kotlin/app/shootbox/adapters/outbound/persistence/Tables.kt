@@ -97,7 +97,9 @@ object ReviewStates : Table("review_states") {
     val assetId = varchar("asset_id", 36)
     val actorId = varchar("actor_id", 36)
     val stars = integer("stars")
-    val label = varchar("label", 10).nullable()
+
+    /** A bit for each color, see [LabelBits]. */
+    val labels = integer("labels")
     val flag = varchar("flag", 10).nullable()
     val liked = bool("liked")
     val version = long("version")
@@ -112,7 +114,9 @@ object ReviewSummaries : Table("review_summary") {
     val ratedBy = integer("rated_by")
     val starsSum = integer("stars_sum")
     val averageX100 = integer("average_x100")
-    val label = varchar("label", 10).nullable()
+
+    /** A bit for each color, see [LabelBits]. */
+    val labels = integer("labels")
     val flag = varchar("flag", 10).nullable()
     val likes = integer("likes")
     val updatedAt = long("updated_at")

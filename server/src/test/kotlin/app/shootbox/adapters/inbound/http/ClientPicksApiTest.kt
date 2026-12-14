@@ -61,8 +61,8 @@ class ClientPicksApiTest {
             val (p1, p2, p3) = w.photos
             call(put, "/assets/$p1/rating", """{"stars":5}""", headers = leia)
             call(put, "/assets/$p1/rating", """{"stars":4}""", headers = lando)
-            call(put, "/assets/$p1/label", """{"label":"green"}""", headers = leia)
-            call(put, "/assets/$p1/label", """{"label":"green"}""", headers = lando)
+            call(put, "/assets/$p1/labels", """{"labels":["green"]}""", headers = leia)
+            call(put, "/assets/$p1/labels", """{"labels":["green"]}""", headers = lando)
             call(put, "/assets/$p1/like", """{"liked":true}""", headers = leia)
             call(put, "/assets/$p1/like", """{"liked":true}""", headers = lando)
             call(put, "/assets/$p1/flag", """{"flag":"yes"}""", headers = leia)
@@ -79,7 +79,7 @@ class ClientPicksApiTest {
             val byName = page.byName()
             byName.getValue("IMG_1.jpg").field("review").let {
                 it.str("stars") shouldBe "4.5"
-                it.str("label") shouldBe "green"
+                it.labels("labels") shouldBe listOf("green")
                 it.str("flag") shouldBe "yes"
                 it.str("likes") shouldBe "2"
                 it.str("mine") shouldBe null
@@ -99,23 +99,23 @@ class ClientPicksApiTest {
             fun names(p: JsonElement) = p.items().map { it.str("filename") }
             names(assets(w, "?minStars=5")) shouldBe listOf("IMG_1.jpg") // 4.5 counts as 5
             names(assets(w, "?minStars=3")) shouldBe listOf("IMG_1.jpg", "IMG_2.jpg")
-            names(assets(w, "?label=green")) shouldBe listOf("IMG_1.jpg")
+            names(assets(w, "?labels=green")) shouldBe listOf("IMG_1.jpg")
             names(assets(w, "?flag=yes")) shouldBe listOf("IMG_1.jpg")
             names(assets(w, "?liked=true&sort=likes")) shouldBe listOf("IMG_1.jpg", "IMG_2.jpg")
             names(assets(w, "?sort=stars")).take(2) shouldBe listOf("IMG_1.jpg", "IMG_2.jpg")
 
             // the photographer's own rating wins, the likes still add up
             call(put, "/assets/$p1/rating", """{"stars":2}""", cookie = w.t)
-            call(put, "/assets/$p1/label", """{"label":"red"}""", cookie = w.t)
+            call(put, "/assets/$p1/labels", """{"labels":["red"]}""", cookie = w.t)
             assets(w).byName().getValue("IMG_1.jpg").field("review").let {
                 it.str("stars") shouldBe "2.0"
-                it.str("label") shouldBe "red"
+                it.labels("labels") shouldBe listOf("red")
                 it.str("likes") shouldBe "2"
                 it.str("mine", "stars") shouldBe "2"
                 it.str("mine", "version") shouldBe "2"
             }
             names(assets(w, "?minStars=3")) shouldBe listOf("IMG_2.jpg")
-            names(assets(w, "?label=red")) shouldBe listOf("IMG_1.jpg")
+            names(assets(w, "?labels=red")) shouldBe listOf("IMG_1.jpg")
             call(get, "/assets/$p1", cookie = w.t).bodyAsText().let { parse(it).str("review", "likes") shouldBe "2" }
             call(get, "/assets/$p3", cookie = w.t).bodyAsText().let { parse(it).str("review", "stars") shouldBe "0.0" }
         }
@@ -155,14 +155,14 @@ class ClientPicksApiTest {
             val (p1, p2) = w.photos
             harness.clock.advance(Duration.ofMinutes(1))
             call(put, "/assets/$p1/rating", """{"stars":4}""", headers = leia)
-            call(put, "/assets/$p1/label", """{"label":"blue"}""", headers = leia)
+            call(put, "/assets/$p1/labels", """{"labels":["blue"]}""", headers = leia)
             val first = call(get, "/shoots/${w.shoot}/reviews", cookie = w.t)
             conforms("/shoots/{shootId}/reviews", "get", first, "ReviewDelta")
             val body = parse(first.bodyAsText())
             body.items().single().let {
                 it.str("filename") shouldBe "IMG_1.jpg"
                 it.str("state", "stars") shouldBe "4"
-                it.str("state", "label") shouldBe "blue"
+                it.labels("state", "labels") shouldBe listOf("blue")
                 it.str("state", "version") shouldBe "0"
                 it.str("state", "updatedBy") shouldBe "Leia O."
             }
@@ -175,17 +175,17 @@ class ClientPicksApiTest {
             } shouldBe
                 listOf("IMG_1.jpg", "IMG_2.jpg") // the newest item of the last pull comes again
             parse(
-                call(get, "/shoots/${w.shoot}/reviews?minStars=4&label=blue", cookie = w.t).bodyAsText(),
+                call(get, "/shoots/${w.shoot}/reviews?minStars=4&labels=blue", cookie = w.t).bodyAsText(),
             ).items().size shouldBe
                 1
-            parse(call(get, "/shoots/${w.shoot}/reviews?label=red", cookie = w.t).bodyAsText()).items().size shouldBe 0
+            parse(call(get, "/shoots/${w.shoot}/reviews?labels=red", cookie = w.t).bodyAsText()).items().size shouldBe 0
 
             // the editor takes over the pick: pushing with version 0 works because the team has not marked it yet
             val apply =
                 call(
                     post,
                     "/shoots/${w.shoot}/reviews:apply",
-                    """{"changes":[{"assetId":"$p1","baseVersion":0,"stars":5,"label":"green"}]}""",
+                    """{"changes":[{"assetId":"$p1","baseVersion":0,"stars":5,"labels":["green"]}]}""",
                     cookie = w.t,
                 )
             apply.status.value shouldBe 200
@@ -196,7 +196,7 @@ class ClientPicksApiTest {
                 .str("version") shouldBe "1"
             parse(call(get, "/shoots/${w.shoot}/reviews?minStars=5", cookie = w.t).bodyAsText()).items().single().let {
                 it.str("state", "stars") shouldBe "5"
-                it.str("state", "label") shouldBe "green"
+                it.labels("state", "labels") shouldBe listOf("green")
                 it.str("state", "version") shouldBe "1"
             }
         }

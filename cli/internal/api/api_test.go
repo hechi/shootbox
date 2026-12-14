@@ -114,3 +114,27 @@ func TestPagedListsAreReadToTheEnd(t *testing.T) {
 		t.Fatalf("%+v %d %v", shoots, calls, err)
 	}
 }
+
+func TestPullSendsTheLabelsAsOneListAndReadsAllOfThem(t *testing.T) {
+	var query string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		query = r.URL.RawQuery
+		w.Write([]byte(`{"items":[{"assetId":"a","filename":"IMG_1.jpg","state":{"assetId":"a","stars":4,"labels":["red","blue"],"flag":null}}],"nextCursor":"r1-5"}`))
+	}))
+	defer srv.Close()
+	c, _ := New(srv.URL, "sbk_abc")
+	d, err := c.Pull(context.Background(), "s1", "", PullFilter{Labels: []string{"red", "blue"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(query, "labels=red%2Cblue") || strings.Contains(query, "label=") {
+		t.Fatalf("%s", query)
+	}
+	if got := d.Items[0].State.Labels; len(got) != 2 || got[0] != "red" || got[1] != "blue" {
+		t.Fatalf("%v", got)
+	}
+	// no filter, no parameter
+	if _, err := c.Pull(context.Background(), "s1", "", PullFilter{}); err != nil || strings.Contains(query, "labels") {
+		t.Fatalf("%v %s", err, query)
+	}
+}

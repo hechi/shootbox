@@ -4,7 +4,7 @@
 import { revisionQuery } from "@/lib/media";
 import type { Asset, ColorLabel, ReviewTools } from "@/api/types";
 import type { Translate } from "@/i18n";
-import { trayLabels, type Marks } from "@/lib/clientGallery";
+import { toggled, trayLabels, type Marks } from "@/lib/clientGallery";
 import { formatDuration } from "@/lib/gallery";
 import type { KeyboardEvent } from "react";
 import styles from "./ClientGallery.module.css";
@@ -43,11 +43,12 @@ export function ClientTile({
   onOpen?: () => void;
 }) {
   const video = asset.kind === "video";
-  const label = marks.label;
+  const colors = marks.labels;
+  const frame = colors[0];
   const description = [
     asset.filename,
     marks.stars ? t.plural("gallery.stars", marks.stars) : null,
-    label ? t(`label.${label}`) : null,
+    colors.length ? colors.map((l) => t(`label.${l}`)).join(", ") : null,
     marks.liked ? t("client.like") : null,
     video && asset.durationMs
       ? t("gallery.video", { duration: formatDuration(asset.durationMs) })
@@ -55,16 +56,16 @@ export function ClientTile({
   ]
     .filter(Boolean)
     .join(", ");
-  const setLabel = (l: ColorLabel) => onMarks({ label: l === label ? null : l });
+  const setLabel = (l: ColorLabel) => onMarks({ labels: toggled(colors, l) });
   return (
     <li className={styles.cell}>
       <div
         className={`${styles.tile} ${showTools ? styles.force : ""}`}
         style={{
           ...(gradient ? { background: `linear-gradient(${gradient[0]}, ${gradient[1]})` } : {}),
-          ...(label ? { outlineColor: `var(--label-${label})` } : {}),
+          ...(frame ? { outlineColor: `var(--label-${frame})` } : {}),
         }}
-        data-labeled={label ? "" : undefined}
+        data-labeled={frame ? "" : undefined}
         data-asset={asset.id}
         role="group"
         tabIndex={focusable ? 0 : -1}
@@ -87,6 +88,18 @@ export function ClientTile({
             alt=""
             loading="lazy"
           />
+        ) : null}
+        {colors.length > 1 ? (
+          // the frame has the first color; with several, each one has its dot
+          <span className={styles.markDots} aria-hidden="true">
+            {colors.map((l) => (
+              <span
+                key={l}
+                className={styles.markDot}
+                style={{ background: `var(--label-${l})` }}
+              />
+            ))}
+          </span>
         ) : null}
         {video && asset.durationMs ? (
           <span className={styles.video} aria-hidden="true">
@@ -120,10 +133,10 @@ export function ClientTile({
                   key={l}
                   type="button"
                   tabIndex={-1}
-                  className={`${styles.dot} ${l === label ? styles.dotOn : ""}`}
+                  className={`${styles.dot} ${colors.includes(l) ? styles.dotOn : ""}`}
                   style={{ background: `var(--label-${l})` }}
                   aria-label={t("client.label", { label: t(`label.${l}`) })}
-                  aria-pressed={l === label}
+                  aria-pressed={colors.includes(l)}
                   onClick={() => setLabel(l)}
                 />
               ))}

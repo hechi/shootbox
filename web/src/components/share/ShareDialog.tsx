@@ -175,6 +175,14 @@ function ShareDialog({
     if (!res) setMode(before);
   };
 
+  /** "Colored flags" is a setting of the gallery: it moves at once and goes back if the server says no. */
+  const switchColoredFlags = async (on: boolean) => {
+    const before = shootTools;
+    setShootTools({ ...shootTools, coloredFlags: on });
+    if (!(await send(`/v1/shoots/${shootId}`, "PATCH", { enabledTools: { coloredFlags: on } })))
+      setShootTools(before);
+  };
+
   /** "Guests may create an account" moves at once and goes back if the server says no. */
   const switchRegister = async (on: boolean) => {
     if (!link) return;
@@ -393,8 +401,8 @@ function ShareDialog({
                     </button>
                   ) : null}
                 </div>
-                {(["watermark", "branding", "notify"] as const).map((k) => {
-                  const usable = k === "branding";
+                {(["watermark", "branding", "notify", "flags"] as const).map((k) => {
+                  const usable = k === "branding" || k === "flags";
                   return (
                     <label
                       key={k}
@@ -402,6 +410,9 @@ function ShareDialog({
                       title={usable ? undefined : t("share.later")}
                     >
                       <span>{t(`share.${k}`)}</span>
+                      {k === "flags" ? (
+                        <span className={styles.rowHint}>{t("share.flagsHint")}</span>
+                      ) : null}
                       <input
                         type="checkbox"
                         role="switch"
@@ -411,12 +422,18 @@ function ShareDialog({
                             ? Boolean(link.watermark)
                             : k === "branding"
                               ? link.useBranding !== false
-                              : link.notifyOnActivity !== false
+                              : k === "flags"
+                                ? shootTools.coloredFlags !== false
+                                : link.notifyOnActivity !== false
                         }
                         disabled={!usable}
                         readOnly={!usable}
                         onChange={
-                          usable ? (e) => switchBranding(e.currentTarget.checked) : undefined
+                          k === "branding"
+                            ? (e) => switchBranding(e.currentTarget.checked)
+                            : k === "flags"
+                              ? (e) => switchColoredFlags(e.currentTarget.checked)
+                              : undefined
                         }
                       />
                     </label>

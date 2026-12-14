@@ -203,6 +203,56 @@ describe("ShareDialog", () => {
     expect(screen.getByRole("alert").textContent).toBe("That change was not saved. Try again.");
   });
 
+  it("switches the colored flags of the gallery, and takes it back when that fails", async () => {
+    const calls = server([shareFixture.link]);
+    await open();
+    const flags = (await screen.findByRole("switch", {
+      name: /^Colored flags/,
+    })) as HTMLInputElement;
+    expect(screen.getByText("Yes green, Maybe yellow, No red")).toBeTruthy();
+    expect(flags.disabled).toBe(false);
+    expect(flags.checked).toBe(true); // on unless the gallery says no
+    await act(async () => fireEvent.click(flags));
+    // a setting of the gallery, not of the link
+    expect(calls.at(-1)?.[0]).toBe("/v1/shoots/s1");
+    expect(calls.at(-1)?.[1]?.method).toBe("PATCH");
+    expect(JSON.parse(String(calls.at(-1)?.[1]?.body))).toEqual({
+      enabledTools: { coloredFlags: false },
+    });
+    expect(flags.checked).toBe(false);
+    await act(async () => fireEvent.click(flags));
+    expect(JSON.parse(String(calls.at(-1)?.[1]?.body))).toEqual({
+      enabledTools: { coloredFlags: true },
+    });
+    expect(flags.checked).toBe(true);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}", { status: 500 })),
+    );
+    await act(async () => fireEvent.click(flags));
+    expect(flags.checked).toBe(true);
+    expect(screen.getByRole("alert").textContent).toBe("That change was not saved. Try again.");
+  });
+
+  it("shows the colored flags off when the gallery has them off", async () => {
+    server([shareFixture.link]);
+    render(
+      <I18nProvider locale="en" messages={en}>
+        <ShareButton
+          initialView="link"
+          shootId="s1"
+          mode="collaboration"
+          tools={{ coloredFlags: false }}
+        />
+      </I18nProvider>,
+    );
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Share" })));
+    const flags = (await screen.findByRole("switch", {
+      name: /^Colored flags/,
+    })) as HTMLInputElement;
+    expect(flags.checked).toBe(false);
+  });
+
   it("starts with the people, goes to the settings of the link and back", async () => {
     const calls = server([shareFixture.link]);
     render(

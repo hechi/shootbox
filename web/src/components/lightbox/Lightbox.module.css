@@ -308,6 +308,28 @@
   outline-offset: -1.5px;
 }
 
+/* a check mark in the colors that are on, so they differ by shape too, not by color alone */
+.label {
+  display: grid;
+  place-items: center;
+}
+
+.labelCheck {
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+  text-shadow: 0 0 2px rgb(0 0 0 / 60%);
+}
+
+.labelHint,
+.labels + .labelHint {
+  margin: 6px 0 0;
+  color: var(--text-4);
+  font-size: 12px;
+  line-height: 14px;
+}
+
 .labels + * {
   margin-top: 0;
 }
@@ -352,6 +374,15 @@ section:has(.flags) .section {
 .flagOn {
   background: var(--pill-yes);
   color: var(--text);
+}
+
+/* With "Colored flags" on, a chosen Maybe is yellow and a chosen No is red. Yes keeps the green above. */
+.flagOn.flagMaybe {
+  background: var(--pill-maybe);
+}
+
+.flagOn.flagNo {
+  background: var(--pill-no);
 }
 
 .heart {
@@ -651,8 +682,12 @@ section:has(.flags) .section {
   outline-color: #1a1a1a;
 }
 
+.proof .labelHint {
+  color: #666;
+}
+
 .proof section:has(.flags) .section {
-  margin: 24px 0 11px;
+  margin: 18px 0 11px;
 }
 
 .proof .flag {
@@ -668,6 +703,16 @@ section:has(.flags) .section {
   color: #fff;
 }
 
+.proof .flagOn.flagMaybe {
+  border-color: #6b4e00;
+  background: #6b4e00;
+}
+
+.proof .flagOn.flagNo {
+  border-color: #7a1f18;
+  background: #7a1f18;
+}
+
 .proof .flag:first-child {
   min-width: 64px;
 }
@@ -681,7 +726,7 @@ section:has(.flags) .section {
 }
 
 .proof .commentsSection .section {
-  margin: 36px 0 11px;
+  margin: 22px 0 11px;
 }
 
 .proof .comments {

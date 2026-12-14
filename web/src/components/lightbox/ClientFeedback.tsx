@@ -27,7 +27,7 @@ export function ClientFeedback({ picks }: { picks: AssetPicks }) {
   const total = f.clients ?? clients.length + quiet.length;
   const marked = Math.max(0, total - quiet.length);
   const namesFor = (l: ColorLabel) =>
-    clients.filter((c) => c.state.label === l).map((c) => c.actor);
+    clients.filter((c) => c.state.labels?.includes(l)).map((c) => c.actor);
   if (total === 0 && clients.length === 0) return null;
   return (
     <section className={styles.block} aria-label={t("lightbox.clients")}>

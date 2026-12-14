@@ -23,19 +23,19 @@ class ReviewStateTest {
 
     @Test
     fun `a change updates the given fields and bumps the version`() {
-        val s = applied(ReviewState().apply(ReviewChange(stars = Stars(4), label = Optional.Set(ColorLabel.GREEN)), 0))
+        val s = applied(ReviewState().apply(ReviewChange(stars = Stars(4), labels = setOf(ColorLabel.GREEN)), 0))
         s.stars shouldBe Stars(4)
-        s.label shouldBe ColorLabel.GREEN
+        s.labels shouldBe setOf(ColorLabel.GREEN)
         s.flag shouldBe null
         s.version shouldBe 1
     }
 
     @Test
-    fun `unchanged fields stay and null clears a label`() {
-        val start = ReviewState(Stars(3), ColorLabel.RED, Flag.YES, liked = true, version = 5)
-        val s = applied(start.apply(ReviewChange(label = Optional.Set(null)), 5))
+    fun `unchanged fields stay and an empty set clears the labels`() {
+        val start = ReviewState(Stars(3), setOf(ColorLabel.RED), Flag.YES, liked = true, version = 5)
+        val s = applied(start.apply(ReviewChange(labels = emptySet()), 5))
         s.stars shouldBe Stars(3)
-        s.label shouldBe null
+        s.labels shouldBe emptySet()
         s.flag shouldBe Flag.YES
         s.liked shouldBe true
         s.version shouldBe 6
@@ -43,9 +43,42 @@ class ReviewStateTest {
 
     @Test
     fun `setting the same values again is a no-op`() {
-        val start = ReviewState(Stars(2), ColorLabel.BLUE, version = 7)
-        val s = applied(start.apply(ReviewChange(stars = Stars(2), label = Optional.Set(ColorLabel.BLUE)), 7))
+        val start = ReviewState(Stars(2), setOf(ColorLabel.BLUE), version = 7)
+        val s = applied(start.apply(ReviewChange(stars = Stars(2), labels = setOf(ColorLabel.BLUE)), 7))
         s shouldBe start
+    }
+
+    @Test
+    fun `a photo can carry several labels, kept in the order of the enum`() {
+        val s =
+            applied(
+                ReviewState().apply(
+                    ReviewChange(labels = setOf(ColorLabel.PURPLE, ColorLabel.RED, ColorLabel.BLUE)),
+                    0,
+                ),
+            )
+        s.labels.toList() shouldBe listOf(ColorLabel.RED, ColorLabel.BLUE, ColorLabel.PURPLE)
+        s.isMarked() shouldBe true
+    }
+
+    @Test
+    fun `labels replace the whole set and leaving them out keeps them`() {
+        val start = ReviewState(Stars(1), setOf(ColorLabel.RED, ColorLabel.GREEN), version = 2)
+        applied(start.apply(ReviewChange(labels = setOf(ColorLabel.GREEN, ColorLabel.YELLOW)), 2)).labels shouldBe
+            setOf(ColorLabel.YELLOW, ColorLabel.GREEN)
+        applied(start.apply(ReviewChange(stars = Stars(4)), 2)).labels shouldBe setOf(ColorLabel.RED, ColorLabel.GREEN)
+    }
+
+    @Test
+    fun `the same labels in another order are no change`() {
+        val start = ReviewState(labels = setOf(ColorLabel.RED, ColorLabel.BLUE), version = 3)
+        applied(start.apply(ReviewChange(labels = setOf(ColorLabel.BLUE, ColorLabel.RED)), 3)) shouldBe start
+    }
+
+    @Test
+    fun `a state with labels only counts as marked, and none does not`() {
+        ReviewState(labels = setOf(ColorLabel.YELLOW)).isMarked() shouldBe true
+        ReviewState().isMarked() shouldBe false
     }
 
     @Test

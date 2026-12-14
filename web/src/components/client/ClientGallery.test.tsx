@@ -22,7 +22,7 @@ const asset = (i: number, review: Asset["review"] = {}): Asset => ({
 });
 
 const page = {
-  items: [asset(1, { stars: 0, label: null, likes: 0 }), asset(2, { label: "green", likes: 1 })],
+  items: [asset(1, { stars: 0, labels: [], likes: 0 }), asset(2, { labels: ["green"], likes: 1 })],
   counts: {
     all: 2,
     starsFourUp: 0,
@@ -35,7 +35,7 @@ const page = {
   },
 };
 
-function show(tools = {}) {
+function show(tools = {}, data = page) {
   return render(
     <I18nProvider locale="en" messages={en}>
       <ClientGallery
@@ -44,7 +44,7 @@ function show(tools = {}) {
         studioName="Rebel Photo"
         tools={tools}
         filter={{ kind: "all" }}
-        page={page}
+        page={data}
         apiQuery="sort=name"
       />
     </I18nProvider>,
@@ -112,16 +112,49 @@ describe("ClientGallery", () => {
     );
     await act(async () => fireEvent.keyDown(tile, { key: "r" }));
     expect(f).toHaveBeenLastCalledWith(
-      "/g/v1/assets/a1/label",
-      expect.objectContaining({ body: '{"label":"red"}' }),
+      "/g/v1/assets/a1/labels",
+      expect.objectContaining({ body: '{"labels":["red"]}' }),
     );
     await act(async () => fireEvent.keyDown(tile, { key: "p" }));
     expect(f).toHaveBeenLastCalledWith(
-      "/g/v1/assets/a1/label",
-      expect.objectContaining({ body: '{"label":"purple"}' }),
+      "/g/v1/assets/a1/labels",
+      expect.objectContaining({ body: '{"labels":["red","purple"]}' }),
+    );
+    // the same key again takes that color away
+    await act(async () => fireEvent.keyDown(tile, { key: "r" }));
+    expect(f).toHaveBeenLastCalledWith(
+      "/g/v1/assets/a1/labels",
+      expect.objectContaining({ body: '{"labels":["purple"]}' }),
     );
     await act(async () => fireEvent.keyDown(tile, { key: "ArrowRight" }));
     expect(document.activeElement?.getAttribute("data-asset")).toBe("a2");
+  });
+
+  it("shows and sets several labels on one photo", async () => {
+    const f = fetchMock();
+    const several = {
+      ...page,
+      items: [asset(1, { labels: ["red", "blue"], likes: 0 }), asset(2, {})],
+    };
+    const { container } = show({}, several);
+    const tile = screen.getByRole("group", { name: "IMG_1.jpg, red, blue" });
+    // the frame has the first color and each color has a dot
+    expect(tile.getAttribute("data-labeled")).toBe("");
+    expect(container.querySelectorAll("[class*=markDot]:not([class*=markDots])")).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Label red", pressed: true })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Label blue", pressed: true })).toHaveLength(1);
+    await act(async () =>
+      fireEvent.click(within(tile).getByRole("button", { name: "Label green" })),
+    );
+    expect(f).toHaveBeenLastCalledWith(
+      "/g/v1/assets/a1/labels",
+      expect.objectContaining({ body: '{"labels":["red","green","blue"]}' }),
+    );
+    await act(async () => fireEvent.click(within(tile).getByRole("button", { name: "Label red" })));
+    expect(f).toHaveBeenLastCalledWith(
+      "/g/v1/assets/a1/labels",
+      expect.objectContaining({ body: '{"labels":["green","blue"]}' }),
+    );
   });
 
   it("takes a mark back when the server does not save it", async () => {

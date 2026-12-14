@@ -541,6 +541,13 @@ fun JsonElement.str(vararg path: String): String? {
 
 private fun kotlinx.serialization.json.JsonPrimitive.contentOrNullSafe(): String? = if (isString) content else content
 
+/** The color names in the list at [path], for example `labels("state", "labels")`. */
+fun JsonElement.labels(vararg path: String): List<String> {
+    var e: JsonElement = this
+    for (p in path) e = e.jsonObject[p]!!
+    return e.jsonArray.map { it.jsonPrimitive.content }
+}
+
 fun parse(text: String): JsonElement = json.parseToJsonElement(text)
 
 fun JsonElement.items(): List<JsonElement> = jsonObject["items"]!!.jsonArray

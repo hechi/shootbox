@@ -7,10 +7,10 @@ import org.junit.jupiter.api.Test
 class ClientFeedbackTest {
     private fun state(
         stars: Int = 0,
-        label: ColorLabel? = null,
+        labels: Set<ColorLabel> = emptySet(),
         flag: Flag? = null,
         liked: Boolean = false,
-    ) = ReviewState(Stars(stars), label, flag, liked, 1)
+    ) = ReviewState(Stars(stars), labels, flag, liked, 1)
 
     @Test
     fun `nobody marked it, so nothing is counted but every color and flag is there`() {
@@ -36,9 +36,9 @@ class ClientFeedbackTest {
         val f =
             ClientFeedback.of(
                 listOf(
-                    state(label = ColorLabel.GREEN, flag = Flag.YES),
-                    state(label = ColorLabel.GREEN, flag = Flag.MAYBE),
-                    state(label = ColorLabel.RED, flag = Flag.NO),
+                    state(labels = setOf(ColorLabel.GREEN), flag = Flag.YES),
+                    state(labels = setOf(ColorLabel.GREEN), flag = Flag.MAYBE),
+                    state(labels = setOf(ColorLabel.RED), flag = Flag.NO),
                     state(),
                 ),
             )
@@ -48,5 +48,20 @@ class ClientFeedbackTest {
         f.flags[Flag.YES] shouldBe 1
         f.flags[Flag.MAYBE] shouldBe 1
         f.flags[Flag.NO] shouldBe 1
+    }
+
+    @Test
+    fun `a client who chose several colors counts under each of them`() {
+        val f =
+            ClientFeedback.of(
+                listOf(
+                    state(labels = setOf(ColorLabel.GREEN, ColorLabel.BLUE)),
+                    state(labels = setOf(ColorLabel.GREEN)),
+                    state(),
+                ),
+            )
+        f.labels[ColorLabel.GREEN] shouldBe 2
+        f.labels[ColorLabel.BLUE] shouldBe 1
+        f.labels[ColorLabel.RED] shouldBe 0
     }
 }

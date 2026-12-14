@@ -535,6 +535,7 @@ internal fun ReviewTools.toJson(): String =
             "clientUploads" to JsonPrimitive(clientUploads),
             "downloads" to JsonPrimitive(downloads),
             "approvals" to JsonPrimitive(approvals),
+            "coloredFlags" to JsonPrimitive(coloredFlags),
         ),
     ).toString()
 
@@ -557,5 +558,6 @@ internal fun toolsFromJson(text: String): ReviewTools {
         clientUploads = b("clientUploads", d.clientUploads),
         downloads = b("downloads", d.downloads),
         approvals = b("approvals", d.approvals),
+        coloredFlags = b("coloredFlags", d.coloredFlags),
     )
 }

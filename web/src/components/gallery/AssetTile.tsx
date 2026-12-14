@@ -34,7 +34,7 @@ export function AssetTile({
   clientLine?: string | null;
 }) {
   const review = asset.review;
-  const label = review?.label ?? null;
+  const colors = review?.labels ?? [];
   const likes = review?.likes ?? 0;
   const comments = review?.comments ?? 0;
   const stars = review?.stars ?? 0;
@@ -42,7 +42,7 @@ export function AssetTile({
   const video = asset.kind === "video";
   const described = [
     asset.filename,
-    label ? t(`label.${label}`) : null,
+    colors.length ? colors.map((l) => t(`label.${l}`)).join(", ") : null,
     stars ? t.plural("gallery.stars", Math.round(stars)) : null,
     likes ? t.plural("gallery.likes", likes) : null,
     comments ? t.plural("gallery.comments", comments) : null,
@@ -82,12 +82,12 @@ export function AssetTile({
             {asset.state === "failed" ? t("gallery.failed") : t("gallery.processing")}
           </span>
         ) : null}
-        {label ? (
-          <span
-            className={styles.label}
-            style={{ background: `var(--label-${label})` }}
-            aria-hidden="true"
-          />
+        {colors.length > 0 ? (
+          <span className={styles.labels} aria-hidden="true">
+            {colors.map((l) => (
+              <span key={l} className={styles.label} style={{ background: `var(--label-${l})` }} />
+            ))}
+          </span>
         ) : null}
         <span className={styles.chips} aria-hidden="true">
           {video && asset.durationMs ? (

@@ -98,7 +98,8 @@ data class AssetFilter(
     val kind: AssetKind? = null,
     val sort: AssetSort = AssetSort.NAME,
     val minStars: Int? = null,
-    val label: ColorLabel? = null,
+    /** Files with any of these colors. */
+    val labels: Set<ColorLabel>? = null,
     /** True: any color label. False: none. */
     val hasLabel: Boolean? = null,
     val flag: Flag? = null,
@@ -134,6 +135,8 @@ data class AssetCounts(
     val video: Int,
     /** Files with any mark: stars, a label, a flag or a like. */
     val marked: Int = 0,
+    /** Files with any color label. Not the sum of [labels], which counts a file under each of its colors. */
+    val labelled: Int = 0,
     /** Files any client marked. Only filled in for the team. */
     val markedByClients: Int = 0,
     /** The clients who marked something, most files first. Only filled in for the team. */

@@ -102,7 +102,7 @@ class ReviewServiceTest {
 
     @Test
     fun `clearing a never marked asset is a no-op that creates no row`() {
-        val r = service.set(han, a1, ReviewChange(label = Optional.Set(null)))
+        val r = service.set(han, a1, ReviewChange(labels = emptySet()))
         r.state.version shouldBe 0
         r.updatedAt shouldBe null
         reviews.rows.size shouldBe 0
@@ -110,14 +110,23 @@ class ReviewServiceTest {
     }
 
     @Test
+    fun `several labels are set together and the audit entry names them`() {
+        val r = service.set(han, a1, ReviewChange(labels = setOf(ColorLabel.BLUE, ColorLabel.RED)))
+        r.state.labels.toList() shouldBe listOf(ColorLabel.RED, ColorLabel.BLUE)
+        audit.entries.last().data["fields"] shouldBe "labels:red+blue"
+        service.set(han, a1, ReviewChange(labels = emptySet()))
+        audit.entries.last().data["fields"] shouldBe "labels:none"
+    }
+
+    @Test
     fun `labels and flags can be set and cleared`() {
         service.set(
             han,
             a1,
-            ReviewChange(label = Optional.Set(ColorLabel.RED), flag = Optional.Set(Flag.YES), liked = true),
+            ReviewChange(labels = setOf(ColorLabel.RED), flag = Optional.Set(Flag.YES), liked = true),
         )
-        val cleared = service.set(han, a1, ReviewChange(label = Optional.Set(null)))
-        cleared.state.label shouldBe null
+        val cleared = service.set(han, a1, ReviewChange(labels = emptySet()))
+        cleared.state.labels shouldBe emptySet()
         cleared.state.flag shouldBe Flag.YES
         cleared.state.liked shouldBe true
         cleared.state.version shouldBe 2
@@ -151,12 +160,12 @@ class ReviewServiceTest {
                 raced = true
                 reviews.beforeSave = null
                 // somebody sets a label between our read and our write
-                service.set(han, a1, ReviewChange(label = Optional.Set(ColorLabel.BLUE)))
+                service.set(han, a1, ReviewChange(labels = setOf(ColorLabel.BLUE)))
             }
         }
         val r = service.set(han, a1, stars(5))
         r.state.stars shouldBe Stars(5)
-        r.state.label shouldBe ColorLabel.BLUE
+        r.state.labels shouldBe setOf(ColorLabel.BLUE)
         r.state.version shouldBe 3
     }
 
@@ -310,7 +319,7 @@ class ReviewServiceTest {
     fun `pull returns marked assets with file name and hash, filtered, with a cursor that does not skip anything`() {
         service.set(han, a1, stars(5))
         clock.advance(Duration.ofSeconds(5))
-        service.set(han, a2, ReviewChange(stars = Stars(2), label = Optional.Set(ColorLabel.GREEN)))
+        service.set(han, a2, ReviewChange(stars = Stars(2), labels = setOf(ColorLabel.GREEN, ColorLabel.PURPLE)))
 
         val all = service.pull(han, shootId, null, ReviewPullFilter())
         all.items.map { it.filename } shouldBe listOf("IMG_1.jpg", "IMG_2.jpg")
@@ -319,8 +328,34 @@ class ReviewServiceTest {
 
         service.pull(han, shootId, null, ReviewPullFilter(minStars = 3)).items.map { it.filename } shouldBe
             listOf("IMG_1.jpg")
-        service.pull(han, shootId, null, ReviewPullFilter(label = ColorLabel.GREEN)).items.map { it.filename } shouldBe
+        service
+            .pull(
+                han,
+                shootId,
+                null,
+                ReviewPullFilter(labels = setOf(ColorLabel.GREEN)),
+            ).items
+            .map { it.filename } shouldBe
             listOf("IMG_2.jpg")
+        // several colors in the filter match any of them
+        service
+            .pull(
+                han,
+                shootId,
+                null,
+                ReviewPullFilter(labels = setOf(ColorLabel.RED, ColorLabel.PURPLE)),
+            ).items
+            .map {
+                it.filename
+            } shouldBe listOf("IMG_2.jpg")
+        service
+            .pull(
+                han,
+                shootId,
+                null,
+                ReviewPullFilter(labels = setOf(ColorLabel.RED, ColorLabel.BLUE)),
+            ).items shouldBe
+            emptyList()
         service.pull(han, shootId, null, ReviewPullFilter(flag = Flag.NO)).items shouldBe emptyList()
 
         // the newest item may repeat on the next pull, older ones do not

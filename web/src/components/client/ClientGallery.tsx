@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 "use client";
 
-import type { Asset, AssetCounts, AssetPage, ReviewTools } from "@/api/types";
+import type { Asset, AssetCounts, AssetPage, ColorLabel, ReviewTools } from "@/api/types";
 import { useT } from "@/i18n/provider";
 import {
   applyMarks,
@@ -10,6 +10,7 @@ import {
   keyAction,
   marksOf,
   menuLabels,
+  toggled,
   type Marks,
 } from "@/lib/clientGallery";
 import { countFor, filterKey, sameFilter, type GalleryFilter } from "@/lib/gallery";
@@ -28,7 +29,7 @@ const pillClass: Record<string, string | undefined> = {
   video: styles.videoPill,
 };
 
-const labelKeys: Record<string, Marks["label"]> = {
+const labelKeys: Record<string, ColorLabel> = {
   r: "red",
   y: "yellow",
   g: "green",
@@ -98,7 +99,7 @@ export function ClientGallery({
       });
     const calls: Promise<Response>[] = [];
     if (patch.stars !== undefined) calls.push(call("rating", { stars: patch.stars }));
-    if (patch.label !== undefined) calls.push(call("label", { label: patch.label }));
+    if (patch.labels !== undefined) calls.push(call("labels", { labels: patch.labels }));
     if (patch.liked !== undefined) calls.push(call("like", { liked: patch.liked }));
     const ok = await Promise.all(calls)
       .then((rs) => rs.every((r) => r.ok))
@@ -147,7 +148,7 @@ export function ClientGallery({
     else if (action && "like" in action && tools.likes !== false)
       change(asset, { liked: !current.liked });
     else if (label && tools.colorLabels !== false)
-      change(asset, { label: current.label === label ? null : label });
+      change(asset, { labels: toggled(current.labels, label) });
     else return;
     e.preventDefault();
   };
@@ -299,7 +300,7 @@ function LabelMenu({
   const active = filter.kind === "labels" || filter.kind === "label";
   const options: GalleryFilter[] = [
     { kind: "labels" },
-    ...menuLabels.map((label) => ({ kind: "label" as const, label })),
+    ...menuLabels.map((label) => ({ kind: "label" as const, labels: [label] })),
   ];
   return (
     <details className={styles.menu}>
@@ -308,7 +309,7 @@ function LabelMenu({
       </summary>
       <ul className={styles.menuList}>
         {options.map((o) => (
-          <li key={o.kind === "label" ? o.label : o.kind}>
+          <li key={o.kind === "label" ? o.labels.join() : o.kind}>
             <Link
               href={clientHref(token, o)}
               className={styles.menuItem}
@@ -317,12 +318,12 @@ function LabelMenu({
               {o.kind === "label" ? (
                 <span
                   className={styles.menuDot}
-                  style={{ background: `var(--label-${o.label})` }}
+                  style={{ background: `var(--label-${o.labels[0]})` }}
                   aria-hidden="true"
                 />
               ) : null}
               <span>
-                {o.kind === "label" ? t(`label.${o.label}`) : t("client.filter.anyLabel")}
+                {o.kind === "label" ? t(`label.${o.labels[0]!}`) : t("client.filter.anyLabel")}
               </span>
               <span className={styles.menuCount}>{countFor(o, counts)}</span>
             </Link>

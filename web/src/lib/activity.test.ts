@@ -22,11 +22,21 @@ const ev = (
 
 describe("activitySentence", () => {
   it("tells marks, one or grouped", () => {
-    expect(activitySentence(t, ev("review.changed", { fields: "label:green" }, 3))).toBe(
+    expect(activitySentence(t, ev("review.changed", { fields: "labels:green" }, 3))).toBe(
       "Leia O. tagged 3 photos green.",
     );
+    expect(activitySentence(t, ev("review.changed", { fields: "labels:none" }))).toBe(
+      "Leia O. removed the labels of IMG_0401.jpg.",
+    );
+    expect(activitySentence(t, ev("review.changed", { fields: "labels:red+blue" }))).toBe(
+      "Leia O. tagged IMG_0401.jpg red and blue.",
+    );
+    // entries from before photos could have several labels
+    expect(activitySentence(t, ev("review.changed", { fields: "label:green" }))).toBe(
+      "Leia O. tagged IMG_0401.jpg green.",
+    );
     expect(activitySentence(t, ev("review.changed", { fields: "label:none" }))).toBe(
-      "Leia O. removed the label of IMG_0401.jpg.",
+      "Leia O. removed the labels of IMG_0401.jpg.",
     );
     expect(activitySentence(t, ev("review.changed", { fields: "liked:true" }))).toBe(
       "Leia O. liked IMG_0401.jpg.",

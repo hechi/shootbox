@@ -10,12 +10,12 @@ class ReviewRollupTest {
 
     private fun pick(
         stars: Int = 0,
-        label: ColorLabel? = null,
+        labels: Set<ColorLabel> = emptySet(),
         flag: Flag? = null,
         liked: Boolean = false,
         minutes: Long = 0,
         by: String = "someone",
-    ) = Pick(ReviewState(Stars(stars), label, flag, liked, 1), t0.plusSeconds(minutes * 60), by)
+    ) = Pick(ReviewState(Stars(stars), labels, flag, liked, 1), t0.plusSeconds(minutes * 60), by)
 
     @Test
     fun `nothing marked is an empty rollup`() {
@@ -23,7 +23,7 @@ class ReviewRollupTest {
             it.stars shouldBe 0
             it.starsAverage shouldBe 0.0
             it.ratedBy shouldBe 0
-            it.label shouldBe null
+            it.labels shouldBe emptySet()
             it.flag shouldBe null
             it.likes shouldBe 0
             it.updatedAt shouldBe null
@@ -52,7 +52,7 @@ class ReviewRollupTest {
         val r =
             ReviewRollup.of(
                 null,
-                listOf(pick(stars = 5), pick(stars = 0, liked = true), pick(label = ColorLabel.RED)),
+                listOf(pick(stars = 5), pick(stars = 0, liked = true), pick(labels = setOf(ColorLabel.RED))),
             )
         r.stars shouldBe 5
         r.ratedBy shouldBe 1
@@ -60,23 +60,30 @@ class ReviewRollupTest {
     }
 
     @Test
-    fun `the team's label and flag win, else the most common of the clients, a tie by the order of the enum`() {
+    fun `the team's flag wins, else the most common of the clients, a tie by the order of the enum`() {
         val clients =
             listOf(
-                pick(label = ColorLabel.BLUE, flag = Flag.NO),
-                pick(label = ColorLabel.BLUE, flag = Flag.YES),
-                pick(label = ColorLabel.RED),
+                pick(flag = Flag.NO),
+                pick(flag = Flag.YES),
+                pick(flag = Flag.NO).copy(by = "other"),
+                pick(flag = Flag.YES).copy(by = "third"),
             )
-        ReviewRollup.of(pick(label = ColorLabel.GREEN, flag = Flag.MAYBE), clients).let {
-            it.label shouldBe ColorLabel.GREEN
-            it.flag shouldBe Flag.MAYBE
-        }
-        ReviewRollup.of(pick(), clients).let {
-            it.label shouldBe ColorLabel.BLUE
-            it.flag shouldBe Flag.YES // yes and no tie, yes comes first
-        }
-        ReviewRollup.of(null, listOf(pick(label = ColorLabel.PURPLE), pick(label = ColorLabel.RED))).label shouldBe
-            ColorLabel.RED
+        ReviewRollup.of(pick(flag = Flag.MAYBE), clients).flag shouldBe Flag.MAYBE
+        ReviewRollup.of(pick(), clients).flag shouldBe Flag.YES // yes and no tie, yes comes first
+    }
+
+    @Test
+    fun `the team's labels win, else every color the clients chose`() {
+        val clients =
+            listOf(
+                pick(labels = setOf(ColorLabel.BLUE, ColorLabel.RED)),
+                pick(labels = setOf(ColorLabel.BLUE)),
+                pick(labels = setOf(ColorLabel.PURPLE)),
+            )
+        ReviewRollup.of(pick(labels = setOf(ColorLabel.GREEN)), clients).labels shouldBe setOf(ColorLabel.GREEN)
+        ReviewRollup.of(pick(), clients).labels.toList() shouldBe
+            listOf(ColorLabel.RED, ColorLabel.BLUE, ColorLabel.PURPLE)
+        ReviewRollup.of(null, emptyList()).labels shouldBe emptySet()
     }
 
     @Test

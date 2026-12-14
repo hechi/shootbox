@@ -15,7 +15,7 @@ import type {
   Theme,
 } from "@/api/types";
 import { useT } from "@/i18n/provider";
-import { trayLabels } from "@/lib/clientGallery";
+import { toggled, trayLabels } from "@/lib/clientGallery";
 import { formatDuration } from "@/lib/gallery";
 import { aspectOf, relativeTime, shortName } from "@/lib/lightbox";
 import { latestReady } from "@/lib/versions";
@@ -31,13 +31,16 @@ import styles from "./Lightbox.module.css";
 
 export type LightboxTheme = Theme;
 
-type Marks = { stars: number; label: ColorLabel | null; flag: Flag | null; liked: boolean };
+type Marks = { stars: number; labels: ColorLabel[]; flag: Flag | null; liked: boolean };
 
 const penColors = [
   { name: "red", value: "#e5483b" },
   { name: "yellow", value: "#ffd84d" },
   { name: "white", value: "#ffffff" },
 ] as const;
+
+// the extra look of a chosen flag when the gallery has "Colored flags" on; Yes is the green of every chosen flag
+const flagColor = { yes: "", maybe: styles.flagMaybe, no: styles.flagNo } as const;
 
 const flagKeys = {
   yes: "lightbox.flagYes",
@@ -57,7 +60,7 @@ function marksOf(asset: Asset, mode: "staff" | "guest"): Marks {
   const r = mode === "staff" ? asset.review?.mine : asset.review;
   return {
     stars: Math.round(r?.stars ?? 0),
-    label: r?.label ?? null,
+    labels: r?.labels ?? [],
     flag: r?.flag ?? null,
     liked: mode === "staff" ? Boolean(asset.review?.mine?.liked) : (asset.review?.likes ?? 0) > 0,
   };
@@ -210,7 +213,7 @@ export function Lightbox({
     let ok = true;
     try {
       if (patch.stars !== undefined) ok = (await put("rating", { stars: patch.stars })) && ok;
-      if (patch.label !== undefined) ok = (await put("label", { label: patch.label })) && ok;
+      if (patch.labels !== undefined) ok = (await put("labels", { labels: patch.labels })) && ok;
       if (patch.flag !== undefined) ok = (await put("flag", { flag: patch.flag })) && ok;
       if (patch.liked !== undefined) ok = (await put("like", { liked: patch.liked })) && ok;
     } catch {
@@ -309,7 +312,7 @@ export function Lightbox({
         change({ liked: !marks.liked });
       else if (labelKeys[e.key.toLowerCase()] && tools.colorLabels !== false) {
         const l = labelKeys[e.key.toLowerCase()]!;
-        change({ label: marks.label === l ? null : l });
+        change({ labels: toggled(marks.labels, l) });
       } else return;
       e.preventDefault();
     };
@@ -571,14 +574,29 @@ export function Lightbox({
                 <button
                   key={l}
                   type="button"
-                  className={`${styles.label} ${marks.label === l ? styles.labelOn : ""}`}
+                  className={`${styles.label} ${marks.labels.includes(l) ? styles.labelOn : ""}`}
                   style={{ background: `var(--label-${l})` }}
                   aria-label={t("client.label", { label: t(`label.${l}`) })}
-                  aria-pressed={marks.label === l}
-                  onClick={() => change({ label: marks.label === l ? null : l })}
-                />
+                  aria-pressed={marks.labels.includes(l)}
+                  onClick={() => change({ labels: toggled(marks.labels, l) })}
+                >
+                  {marks.labels.includes(l) ? (
+                    <span className={styles.labelCheck} aria-hidden="true">
+                      ✓
+                    </span>
+                  ) : null}
+                </button>
               ))}
             </div>
+            <p className={styles.labelHint}>
+              {marks.labels.length > 0
+                ? t("lightbox.colorLabelHint", {
+                    names: marks.labels
+                      .map((l) => t(`label.${l}`).replace(/^./u, (c) => c.toLocaleUpperCase()))
+                      .join(" + "),
+                  })
+                : t("lightbox.colorLabelNone")}
+            </p>
           </section>
         ) : null}
         {tools.flags !== false || tools.likes !== false ? (
@@ -590,7 +608,9 @@ export function Lightbox({
                     <button
                       key={f}
                       type="button"
-                      className={`${styles.flag} ${marks.flag === f ? styles.flagOn : ""}`}
+                      className={`${styles.flag} ${marks.flag === f ? styles.flagOn : ""} ${
+                        marks.flag === f && tools.coloredFlags !== false ? flagColor[f] : ""
+                      }`}
                       aria-pressed={marks.flag === f}
                       onClick={() => change({ flag: marks.flag === f ? null : f })}
                     >

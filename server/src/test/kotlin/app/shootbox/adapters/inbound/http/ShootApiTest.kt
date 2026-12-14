@@ -46,6 +46,26 @@ class ShootApiTest {
             s.str("enabledTools", "stars") shouldBe "true"
             s.str("enabledTools", "colorLabels") shouldBe "true"
             s.str("enabledTools", "downloads") shouldBe "false"
+            s.str("enabledTools", "coloredFlags") shouldBe "true"
+        }
+
+    @Test
+    fun `colored flags can be switched off and on again per shoot and the setting stays`() =
+        apiTest {
+            val t = token("han")
+            val id = create(t, "Flags")
+            val off = call(patch, "/shoots/$id", """{"enabledTools":{"coloredFlags":false}}""", cookie = t)
+            off.status.value shouldBe 200
+            conforms("/shoots/{shootId}", "patch", off, "Shoot")
+            parse(off.bodyAsText()).str("enabledTools", "coloredFlags") shouldBe "false"
+            parse(off.bodyAsText()).str("enabledTools", "stars") shouldBe "true"
+            parse(call(get, "/shoots/$id", cookie = t).bodyAsText()).str("enabledTools", "coloredFlags") shouldBe
+                "false"
+            call(patch, "/shoots/$id", """{"name":"Renamed"}""", cookie = t)
+            parse(call(get, "/shoots/$id", cookie = t).bodyAsText()).str("enabledTools", "coloredFlags") shouldBe
+                "false"
+            parse(call(patch, "/shoots/$id", """{"enabledTools":{"coloredFlags":true}}""", cookie = t).bodyAsText())
+                .str("enabledTools", "coloredFlags") shouldBe "true"
         }
 
     @Test

@@ -8,7 +8,6 @@ import app.shootbox.application.ReviewPullFilter
 import app.shootbox.application.ReviewRecord
 import app.shootbox.application.ReviewRepository
 import app.shootbox.domain.AssetId
-import app.shootbox.domain.ColorLabel
 import app.shootbox.domain.Flag
 import app.shootbox.domain.Pick
 import app.shootbox.domain.ReviewRollup
@@ -20,9 +19,11 @@ import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.bitwiseAnd
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.core.notInSubQuery
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
@@ -137,7 +138,7 @@ class ExposedReviewRepository(
                     it[ratedBy] = r.ratedBy
                     it[starsSum] = r.starsSum
                     it[averageX100] = Math.round(r.starsAverage * HUNDRED).toInt()
-                    it[label] = r.label?.name?.lowercase()
+                    it[labels] = LabelBits.encode(r.labels)
                     it[flag] = r.flag?.name?.lowercase()
                     it[likes] = r.likes
                     it[updatedAt] = (r.updatedAt ?: Instant.EPOCH).toEpochMilli()
@@ -192,7 +193,9 @@ class ExposedReviewRepository(
             var where: Op<Boolean> = Assets.shootId eq shootId.value
             sinceMs?.let { where = where and (ReviewSummaries.updatedAt greaterEq it) }
             filter.minStars?.let { where = where and (ReviewSummaries.stars greaterEq it) }
-            filter.label?.let { where = where and (ReviewSummaries.label eq it.name.lowercase()) }
+            filter.labels?.takeIf { it.isNotEmpty() }?.let {
+                where = where and ((ReviewSummaries.labels bitwiseAnd LabelBits.encode(it)) neq 0)
+            }
             filter.flag?.let { where = where and (ReviewSummaries.flag eq it.name.lowercase()) }
             ReviewSummaries
                 .join(Assets, JoinType.INNER, ReviewSummaries.assetId, Assets.id)
@@ -205,7 +208,7 @@ class ExposedReviewRepository(
                     val state =
                         ReviewState(
                             Stars(row[ReviewSummaries.stars]),
-                            row[ReviewSummaries.label]?.let { ColorLabel.valueOf(it.uppercase()) },
+                            LabelBits.decode(row[ReviewSummaries.labels]),
                             row[ReviewSummaries.flag]?.let { Flag.valueOf(it.uppercase()) },
                             row[ReviewSummaries.likes] > 0,
                             row.getOrNull(ReviewStates.version) ?: 0L,
@@ -234,7 +237,7 @@ class ExposedReviewRepository(
                             row[ReviewSummaries.averageX100] / HUNDRED,
                             row[ReviewSummaries.ratedBy],
                             row[ReviewSummaries.starsSum],
-                            row[ReviewSummaries.label]?.let { ColorLabel.valueOf(it.uppercase()) },
+                            LabelBits.decode(row[ReviewSummaries.labels]),
                             row[ReviewSummaries.flag]?.let { Flag.valueOf(it.uppercase()) },
                             row[ReviewSummaries.likes],
                             Instant.ofEpochMilli(row[ReviewSummaries.updatedAt]),
@@ -269,10 +272,7 @@ class ExposedReviewRepository(
 
     private fun org.jetbrains.exposed.v1.core.statements.UpdateBuilder<*>.fill(record: ReviewRecord) {
         this[ReviewStates.stars] = record.state.stars.value
-        this[ReviewStates.label] =
-            record.state.label
-                ?.name
-                ?.lowercase()
+        this[ReviewStates.labels] = LabelBits.encode(record.state.labels)
         this[ReviewStates.flag] =
             record.state.flag
                 ?.name
@@ -289,7 +289,7 @@ class ExposedReviewRepository(
             state =
                 ReviewState(
                     stars = Stars(this[ReviewStates.stars]),
-                    label = this[ReviewStates.label]?.let { ColorLabel.valueOf(it.uppercase()) },
+                    labels = LabelBits.decode(this[ReviewStates.labels]),
                     flag = this[ReviewStates.flag]?.let { Flag.valueOf(it.uppercase()) },
                     liked = this[ReviewStates.liked],
                     version = this[ReviewStates.version],

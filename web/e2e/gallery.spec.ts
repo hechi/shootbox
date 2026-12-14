@@ -11,7 +11,7 @@ test("the gallery shows the files with their marks, filters and sorts them", asy
   await expect(page.getByRole("heading", { name: "E2E Gallery", level: 1 })).toBeVisible();
 
   await expect(tiles(page)).toHaveCount(3);
-  await expect(tiles(page).nth(0)).toHaveAccessibleName("IMG_0401.jpg, green, 5 stars");
+  await expect(tiles(page).nth(0)).toHaveAccessibleName("IMG_0401.jpg, green, blue, 5 stars");
   await expect(tiles(page).nth(1)).toHaveAccessibleName("IMG_0402.jpg, 3 stars, 1 like");
   // the thumbnails load through the proxy and the signed link
   await expect
@@ -34,6 +34,19 @@ test("the gallery shows the files with their marks, filters and sorts them", asy
   await expect(page).toHaveURL(/f=stars/);
   await expect(tiles(page)).toHaveCount(1);
   await page.getByRole("link", { name: "Label green (1)" }).click();
+  await expect(tiles(page)).toHaveCount(1);
+  // the client gave this photo two colors, and the tile shows both
+  await expect(tiles(page).nth(0)).toHaveAccessibleName(/^IMG_0401\.jpg, green, blue/);
+  // a second color adds to the filter, and a file with any of them is there
+  await page.getByRole("link", { name: "Label purple (0)" }).click();
+  await expect(page).toHaveURL(/f=label-green%2Cpurple/);
+  await expect(page.getByText("Color labels: Green or Purple")).toBeVisible();
+  await expect(tiles(page)).toHaveCount(1);
+  await page.getByRole("link", { name: "Label green (1)" }).click(); // green off, purple stays
+  await expect(page).toHaveURL(/f=label-purple/);
+  await expect(tiles(page)).toHaveCount(0);
+  await page.getByRole("link", { name: "Label blue (1)" }).click();
+  await expect(page).toHaveURL(/f=label-blue%2Cpurple/);
   await expect(tiles(page)).toHaveCount(1);
   await filter("♥  Liked 1").click();
   await expect(tiles(page).nth(0)).toHaveAccessibleName(/^IMG_0402.jpg/);

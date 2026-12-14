@@ -9,6 +9,7 @@ import {
   galleryHref,
   parseGalleryQuery,
   starsText,
+  toggleLabel,
   viewingText,
 } from "./gallery";
 
@@ -16,7 +17,7 @@ describe("parseGalleryQuery", () => {
   it("reads every filter and falls back for unknown ones", () => {
     expect(parseGalleryQuery({})).toEqual({ filter: { kind: "all" }, sort: "name" });
     expect(parseGalleryQuery({ f: "label-green", sort: "likes" })).toEqual({
-      filter: { kind: "label", label: "green" },
+      filter: { kind: "label", labels: ["green"] },
       sort: "likes",
     });
     expect(parseGalleryQuery({ f: "flag-maybe" }).filter).toEqual({ kind: "flag", flag: "maybe" });
@@ -43,13 +44,50 @@ describe("assetQuery", () => {
     expect(q("all")).toBe("sort=name&limit=100");
     expect(q("stars", "date")).toBe("sort=date&limit=100&minStars=4");
     expect(q("labels")).toContain("hasLabel=true");
-    expect(q("label-red")).toContain("label=red");
+    expect(q("label-red")).toContain("labels=red");
     expect(q("flag-no")).toContain("flag=no");
     expect(q("liked")).toContain("liked=true");
     expect(q("comments")).toContain("hasComments=true");
     expect(q("video")).toContain("kind=video");
     expect(q("clients")).toContain("markedBy=clients");
     expect(q("client-c-leia")).toContain("markedBy=c-leia");
+  });
+});
+
+describe("label filters", () => {
+  it("reads one or several colors, in the order of the colors, and refuses anything else", () => {
+    const f = (v: string) => parseGalleryQuery({ f: v }).filter;
+    expect(f("label-red")).toEqual({ kind: "label", labels: ["red"] });
+    expect(f("label-blue,red")).toEqual({ kind: "label", labels: ["red", "blue"] });
+    expect(f("label-red,red")).toEqual({ kind: "all" });
+    expect(f("label-red,pink")).toEqual({ kind: "all" });
+    expect(f("label-")).toEqual({ kind: "all" });
+    expect(f("label-red,")).toEqual({ kind: "all" });
+  });
+
+  it("asks the server for any of the colors and keeps them in the address", () => {
+    const query = parseGalleryQuery({ f: "label-red,blue", sort: "likes" });
+    expect(assetQuery(query)).toContain("labels=red%2Cblue");
+    expect(galleryHref("s", query)).toBe("/shoots/s?f=label-red%2Cblue&sort=likes");
+    expect(parseGalleryQuery({ f: "label-red,blue" }).filter).toEqual(query.filter);
+  });
+
+  it("switches a color on and off, and no color left is no filter", () => {
+    const all = { kind: "all" } as const;
+    const blue = toggleLabel(all, "blue");
+    expect(blue).toEqual({ kind: "label", labels: ["blue"] });
+    const both = toggleLabel(blue, "red");
+    expect(both).toEqual({ kind: "label", labels: ["red", "blue"] });
+    expect(toggleLabel(both, "blue")).toEqual({ kind: "label", labels: ["red"] });
+    expect(toggleLabel(toggleLabel(both, "blue"), "red")).toEqual(all);
+    // another filter is replaced
+    expect(toggleLabel({ kind: "liked" }, "green")).toEqual({ kind: "label", labels: ["green"] });
+  });
+
+  it("knows the number of one color, and not of several, which overlap", () => {
+    const counts = { all: 9, labels: { red: 2, blue: 3 } };
+    expect(countFor({ kind: "label", labels: ["red"] }, counts)).toBe(2);
+    expect(countFor({ kind: "label", labels: ["red", "blue"] }, counts)).toBe(0);
   });
 });
 
@@ -67,15 +105,16 @@ describe("countFor", () => {
     all: 9,
     starsFourUp: 2,
     labels: { red: 1, green: 3 },
+    labelled: 3, // a file with two colors is under both, so this is not the sum
     flags: { yes: 4 },
     liked: 5,
     withComments: 6,
     video: 7,
   };
-  it("reads the counts, and adds up the labels", () => {
+  it("reads the counts, with the number of labelled files, not the sum of the colors", () => {
     expect(countFor({ kind: "all" }, counts)).toBe(9);
-    expect(countFor({ kind: "labels" }, counts)).toBe(4);
-    expect(countFor({ kind: "label", label: "blue" }, counts)).toBe(0);
+    expect(countFor({ kind: "labels" }, counts)).toBe(3);
+    expect(countFor({ kind: "label", labels: ["blue"] }, counts)).toBe(0);
     expect(countFor({ kind: "flag", flag: "yes" }, counts)).toBe(4);
     expect(countFor({ kind: "video" }, counts)).toBe(7);
     expect(countFor({ kind: "all" }, undefined)).toBe(0);

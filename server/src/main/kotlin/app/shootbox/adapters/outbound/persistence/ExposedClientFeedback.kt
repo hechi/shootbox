@@ -7,7 +7,6 @@ import app.shootbox.application.ClientMarks
 import app.shootbox.application.ReviewClient
 import app.shootbox.domain.AssetId
 import app.shootbox.domain.ClientFeedback
-import app.shootbox.domain.ColorLabel
 import app.shootbox.domain.Flag
 import app.shootbox.domain.ReviewState
 import app.shootbox.domain.ShareRole
@@ -76,7 +75,7 @@ class ExposedClientFeedback(
                     .where { (Assets.shootId eq shootId.value) and (ReviewStates.actorId neq TEAM_ACTOR) }
                     .filter {
                         it[ReviewStates.stars] > 0 ||
-                            it[ReviewStates.label] != null ||
+                            it[ReviewStates.labels] != 0 ||
                             it[ReviewStates.flag] != null ||
                             it[ReviewStates.liked]
                     }
@@ -95,7 +94,7 @@ class ExposedClientFeedback(
     private fun org.jetbrains.exposed.v1.core.ResultRow.toState() =
         ReviewState(
             Stars(this[ReviewStates.stars]),
-            this[ReviewStates.label]?.let { ColorLabel.valueOf(it.uppercase()) },
+            LabelBits.decode(this[ReviewStates.labels]),
             this[ReviewStates.flag]?.let { Flag.valueOf(it.uppercase()) },
             this[ReviewStates.liked],
             this[ReviewStates.version],

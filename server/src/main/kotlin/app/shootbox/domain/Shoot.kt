@@ -12,7 +12,10 @@ enum class ShootMode { COLLABORATION, PRESENTATION }
 
 enum class ShootStatus { DRAFT, COLLABORATING, PRESENTING, DELIVERED, ARCHIVED }
 
-/** Review tools clients may use on a shoot. Color labels can be enabled per shoot. */
+/**
+ * Review tools clients may use on a shoot. Color labels can be enabled per shoot. [coloredFlags] is not a tool but
+ * the look of the flags, kept with them: a chosen Yes is green, Maybe yellow and No red. Off, all three are green.
+ */
 data class ReviewTools(
     val stars: Boolean = true,
     val colorLabels: Boolean = true,
@@ -24,6 +27,7 @@ data class ReviewTools(
     val downloads: Boolean = false,
     /** Clients may approve a revision. */
     val approvals: Boolean = true,
+    val coloredFlags: Boolean = true,
 )
 
 /** A partial change to [ReviewTools]. Null means keep the current value. */
@@ -37,6 +41,7 @@ data class ReviewToolsPatch(
     val clientUploads: Boolean? = null,
     val downloads: Boolean? = null,
     val approvals: Boolean? = null,
+    val coloredFlags: Boolean? = null,
 )
 
 fun ReviewTools.merge(patch: ReviewToolsPatch?): ReviewTools =
@@ -53,6 +58,7 @@ fun ReviewTools.merge(patch: ReviewToolsPatch?): ReviewTools =
             clientUploads = patch.clientUploads ?: clientUploads,
             downloads = patch.downloads ?: downloads,
             approvals = patch.approvals ?: approvals,
+            coloredFlags = patch.coloredFlags ?: coloredFlags,
         )
     }
 
@@ -133,4 +139,5 @@ fun ReviewTools.limitedBy(other: ReviewTools) =
         clientUploads = clientUploads && other.clientUploads,
         downloads = downloads && other.downloads,
         approvals = approvals && other.approvals,
+        coloredFlags = coloredFlags && other.coloredFlags,
     )

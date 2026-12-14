@@ -286,3 +286,25 @@ func TestNoTemporaryFilesAreLeftBehind(t *testing.T) {
 		t.Fatalf("%d files", len(entries))
 	}
 }
+
+func TestLabelSetsAreNamedInDarktablesOrder(t *testing.T) {
+	if got := Key([]int{3, 0, 3}); got != "red,blue" {
+		t.Fatalf("%q", got)
+	}
+	if got := Key(nil); got != "" {
+		t.Fatalf("%q", got)
+	}
+	if got := Names([]int{4, 9, -1, 2}); !reflect.DeepEqual(got, []string{"green", "purple"}) {
+		t.Fatalf("%v", got)
+	}
+	got, err := ParseNames([]string{"Blue", " red ", "blue"})
+	if err != nil || !reflect.DeepEqual(got, []string{"red", "blue"}) {
+		t.Fatalf("%v %v", got, err)
+	}
+	if got, err := ParseNames(nil); err != nil || got != nil {
+		t.Fatalf("%v %v", got, err)
+	}
+	if _, err := ParseNames([]string{"red", "orange"}); err == nil || !strings.Contains(err.Error(), "orange") {
+		t.Fatalf("%v", err)
+	}
+}

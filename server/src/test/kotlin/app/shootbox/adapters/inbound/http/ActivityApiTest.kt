@@ -114,10 +114,10 @@ class ActivityApiTest {
             val leia = join(w, "Leia O.")
             tick()
             w.photos.forEach {
-                call(put, "/assets/$it/label", """{"label":"green"}""", headers = leia).status.value shouldBe 200
+                call(put, "/assets/$it/labels", """{"labels":["green"]}""", headers = leia).status.value shouldBe 200
                 harness.clock.advance(Duration.ofSeconds(30))
             }
-            call(put, "/assets/${w.photos[0]}/label", """{"label":"red"}""", headers = leia)
+            call(put, "/assets/${w.photos[0]}/labels", """{"labels":["red"]}""", headers = leia)
             harness.clock.advance(Duration.ofSeconds(30))
             call(put, "/assets/${w.photos[0]}/rating", """{"stars":4}""", headers = leia)
             val page = feed(w.t, "?actor=clients")
@@ -129,7 +129,7 @@ class ActivityApiTest {
                     "gallery.visited" to "1",
                 )
             page.items()[2].let {
-                it.str("data", "fields") shouldBe "label:green"
+                it.str("data", "fields") shouldBe "labels:green"
                 it.jsonObject.containsKey("assetId") shouldBe false
             }
             page.items()[0].str("data", "fields") shouldBe "stars"

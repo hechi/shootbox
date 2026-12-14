@@ -158,6 +158,23 @@
   background: var(--surface);
 }
 
+/* With several labels, a row of small dots on the photo, one for each color. */
+.markDots {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: flex;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.markDot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px rgb(0 0 0 / 55%);
+}
+
 /* The label frame sits around the photo, outside it, so no pixel of the picture is covered. */
 .tile[data-labeled] {
   outline-width: 4px;

@@ -176,4 +176,48 @@ class MigrationTest {
             }
         }
     }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `V18 turns the single color label into a set of bits and keeps every other mark`(kind: DbKind) {
+        val cfg = Databases.wiped(kind)
+        migrate(cfg, "17")
+        val colors = listOf("red" to 1, "yellow" to 2, "green" to 4, "blue" to 8, "purple" to 16, null to 0)
+        seedAssets(cfg, colors.associate { (c, _) -> "a-${c ?: "none"}" to ("ready" to "originals/s1/a/1") })
+        DriverManager.getConnection(cfg.url, cfg.user, cfg.password).use { c ->
+            c.createStatement().use { st ->
+                colors.forEach { (color, _) ->
+                    val id = "a-${color ?: "none"}"
+                    val label = color?.let { "'$it'" } ?: "NULL"
+                    st.execute(
+                        "INSERT INTO review_states (asset_id, actor_id, stars, label, flag, liked, version, " +
+                            "updated_at, updated_by) VALUES ('$id', 'team', 4, $label, 'yes', true, 3, 7, 'Han Solo')",
+                    )
+                    st.execute(
+                        "INSERT INTO review_summary (asset_id, stars, rated_by, stars_sum, average_x100, label, " +
+                            "flag, likes, updated_at, updated_by) VALUES ('$id', 4, 0, 0, 0, $label, 'yes', 1, 7, 'x')",
+                    )
+                }
+            }
+        }
+
+        migrate(cfg, null)
+
+        DriverManager.getConnection(cfg.url, cfg.user, cfg.password).use { c ->
+            c.createStatement().use { st ->
+                val expected = colors.map { (color, bits) -> "a-${color ?: "none"}" to bits }.sortedBy { it.first }
+                for (table in listOf("review_states", "review_summary")) {
+                    st
+                        .rows("SELECT asset_id, labels FROM $table ORDER BY asset_id")
+                        .map { it[0] as String to (it[1] as Number).toInt() } shouldBe expected
+                }
+                // nothing else was touched
+                st.rows("SELECT stars, flag, liked, version FROM review_states WHERE asset_id = 'a-red'").single().let {
+                    (it[0] as Number).toInt() shouldBe 4
+                    it[1] shouldBe "yes"
+                    (it[3] as Number).toInt() shouldBe 3
+                }
+            }
+        }
+    }
 }

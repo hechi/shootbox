@@ -39,7 +39,8 @@ data class ReviewDeltaRow(
 
 data class ReviewPullFilter(
     val minStars: Int? = null,
-    val label: ColorLabel? = null,
+    /** Files with any of these colors. */
+    val labels: Set<ColorLabel>? = null,
     val flag: Flag? = null,
 )
 
@@ -234,7 +235,7 @@ class ReviewService(
     ) {
         val allowed =
             (change.stars == null || tools.stars) &&
-                (change.label is Optional.Unchanged || tools.colorLabels) &&
+                (change.labels == null || tools.colorLabels) &&
                 (change.flag is Optional.Unchanged || tools.flags) &&
                 (change.liked == null || tools.likes)
         if (!allowed) forbidden("share.tool_disabled")
@@ -396,7 +397,9 @@ class ReviewService(
             fields += "stars"
             data["stars"] = state.stars.value.toString()
         }
-        if (change.label is Optional.Set) fields += "label:${state.label?.name?.lowercase() ?: "none"}"
+        if (change.labels != null) {
+            fields += "labels:${state.labels.joinToString("+") { it.name.lowercase() }.ifEmpty { "none" }}"
+        }
         if (change.flag is Optional.Set) fields += "flag:${state.flag?.name?.lowercase() ?: "none"}"
         if (change.liked != null) fields += "liked:${state.liked}"
         data["fields"] = fields.joinToString(",")

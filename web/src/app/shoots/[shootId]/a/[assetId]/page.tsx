@@ -2,7 +2,7 @@
 import { ApiError, apiGet } from "@/api/server";
 import { LiveRefresh } from "@/components/gallery/LiveRefresh";
 import { Lightbox } from "@/components/lightbox/Lightbox";
-import type { AssetPicks } from "@/api/types";
+import type { AssetPicks, Shoot } from "@/api/types";
 import { assetQuery, gallerySearch, parseGalleryQuery } from "@/lib/gallery";
 import { lightboxData } from "@/lib/lightboxData";
 import type { Metadata } from "next";
@@ -24,6 +24,7 @@ export default async function StaffLightbox({ params, searchParams }: Props) {
   const query = parseGalleryQuery(await searchParams);
   const search = gallerySearch(query);
   let data;
+  let shoot: Shoot;
   let picks: AssetPicks | undefined;
   try {
     picks = await apiGet<AssetPicks>(`/assets/${assetId}/picks`);
@@ -46,6 +47,12 @@ export default async function StaffLightbox({ params, searchParams }: Props) {
     throw e;
   }
   if (data.asset.shootId !== shootId) notFound();
+  try {
+    shoot = await apiGet<Shoot>(`/shoots/${shootId}`);
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 404 || e.status === 403)) notFound();
+    throw e;
+  }
   const href = (id: string) => `/shoots/${shootId}/a/${id}${search}`;
   const n = data.neighbours;
   return (
@@ -62,7 +69,8 @@ export default async function StaffLightbox({ params, searchParams }: Props) {
         previousHref={n.previous ? href(n.previous.id) : undefined}
         nextHref={n.next ? href(n.next.id) : undefined}
         closeHref={`/shoots/${shootId}${search}`}
-        tools={{}}
+        // the team has every tool; only the look of the flags is the gallery's
+        tools={{ coloredFlags: shoot.enabledTools.coloredFlags }}
         canDownload
         versionsHref={`/shoots/${shootId}/a/${assetId}/versions`}
         clientFeedback={picks}

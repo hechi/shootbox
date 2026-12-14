@@ -70,7 +70,7 @@ upload "$GALLERY" ""
 LINK=$(curl -sf -b "$JAR" -H 'Content-Type: application/json' -d '{"role":"client"}' "$A/shoots/$GALLERY/shares" | json 'd["url"].split("/s/")[1]')
 GUEST=$(curl -sf -H 'Content-Type: application/json' -d '{"displayName":"Leia O."}' "$A/share/$LINK/session" | json 'd["sessionToken"]')
 mark() { curl -sf -X PUT -H "X-Share-Session: $GUEST" -H 'Content-Type: application/json' -d "$3" "$A/assets/${ASSET[$1]}/$2" >/dev/null; }
-mark 0401 rating '{"stars":5}'; mark 0401 label '{"label":"green"}'; mark 0401 flag '{"flag":"yes"}'
+mark 0401 rating '{"stars":5}'; mark 0401 labels '{"labels":["green","blue"]}'; mark 0401 flag '{"flag":"yes"}'
 mark 0402 rating '{"stars":3}'; mark 0402 like '{"liked":true}'
 export SHOOTBOX_E2E_API=$A SHOOTBOX_E2E_GALLERY=$GALLERY SHOOTBOX_E2E_GUEST=$GUEST SHOOTBOX_E2E_ASSET1=${ASSET[0401]} SHOOTBOX_E2E_ASSET3=${ASSET[0403]}
 

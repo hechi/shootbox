@@ -5,6 +5,7 @@ package syncer
 import (
 	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/shootbox/shootbox/cli/internal/xmp"
 )
@@ -62,18 +63,24 @@ func localStars(info xmp.Info) int {
 	return *info.Rating
 }
 
-// several is what a sidecar with more than one color label looks like to ShootBox, which keeps one.
-const several = "several"
+// localLabel is the set of color labels in a sidecar as one text, "red,blue" (see xmp.Key). None is "".
+func localLabel(info xmp.Info) string { return xmp.Key(info.Labels) }
 
-// localLabel is the color label in a sidecar as ShootBox names it.
-func localLabel(info xmp.Info) string {
-	switch len(info.Labels) {
-	case 0:
-		return ""
-	case 1:
-		return xmp.Labels[info.Labels[0]]
+// labelKey is a list of label names from the server as one text, in the same form.
+func labelKey(names []string) string {
+	known, err := xmp.ParseNames(names)
+	if err != nil {
+		return strings.Join(names, ",")
 	}
-	return several
+	return strings.Join(known, ",")
+}
+
+// labelNames is the other way round: the names in a text such as "red,blue".
+func labelNames(key string) []string {
+	if key == "" {
+		return nil
+	}
+	return strings.Split(key, ",")
 }
 
 func describeStars(n int) string {
@@ -86,11 +93,12 @@ func describeStars(n int) string {
 	return strconv.Itoa(n)
 }
 
+// describeLabel tells a set of labels for people: "none", "red", "red, blue".
 func describeLabel(l string) string {
 	if l == "" {
 		return "none"
 	}
-	return l
+	return strings.ReplaceAll(l, ",", ", ")
 }
 
 func sortedKeys[V any](m map[string]V) []string {

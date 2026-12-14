@@ -57,13 +57,36 @@ data class ReviewToolsDto(
     val clientUploads: Boolean? = null,
     val downloads: Boolean? = null,
     val approvals: Boolean? = null,
+    val coloredFlags: Boolean? = null,
 )
 
 fun ReviewToolsDto.toPatch() =
-    ReviewToolsPatch(stars, colorLabels, flags, likes, comments, annotations, clientUploads, downloads, approvals)
+    ReviewToolsPatch(
+        stars,
+        colorLabels,
+        flags,
+        likes,
+        comments,
+        annotations,
+        clientUploads,
+        downloads,
+        approvals,
+        coloredFlags,
+    )
 
 fun ReviewTools.toDto() =
-    ReviewToolsDto(stars, colorLabels, flags, likes, comments, annotations, clientUploads, downloads, approvals)
+    ReviewToolsDto(
+        stars,
+        colorLabels,
+        flags,
+        likes,
+        comments,
+        annotations,
+        clientUploads,
+        downloads,
+        approvals,
+        coloredFlags,
+    )
 
 @Serializable
 data class ShootStatsDto(
@@ -296,7 +319,7 @@ data class AssetDto(
 @Serializable
 data class ReviewSummaryDto(
     val stars: Double,
-    val label: String? = null,
+    val labels: List<String>,
     val flag: String? = null,
     val likes: Int,
     val comments: Int,
@@ -335,7 +358,7 @@ data class ClientMarkDto(
 data class ReviewStateDto(
     val assetId: String,
     val stars: Int,
-    val label: String? = null,
+    val labels: List<String>,
     val flag: String? = null,
     val liked: Boolean,
     val version: Long,
@@ -353,6 +376,7 @@ data class AssetCountsDto(
     val withComments: Int,
     val video: Int,
     val marked: Int,
+    val labelled: Int,
     val markedByClients: Int,
     val clients: List<ClientMarkDto>,
 )
@@ -367,6 +391,7 @@ fun AssetCounts.toDto() =
         withComments,
         video,
         marked,
+        labelled,
         markedByClients,
         clients.map { ClientMarkDto(it.id, it.name, it.files) },
     )
@@ -383,7 +408,7 @@ fun AssetView.toDto(): AssetDto {
                 stars =
                     rollup?.starsAverage?.let { Math.round(it * TENTH) / TENTH }
                         ?: (state?.stars?.value ?: 0).toDouble(),
-                label = (if (rollup != null) rollup.label else state?.label)?.name?.lowercase(),
+                labels = (if (rollup != null) rollup.labels else state?.labels.orEmpty()).names(),
                 flag = (if (rollup != null) rollup.flag else state?.flag)?.name?.lowercase(),
                 likes = rollup?.likes ?: if (state?.liked == true) 1 else 0,
                 comments = comments,
@@ -393,9 +418,7 @@ fun AssetView.toDto(): AssetDto {
                         ReviewStateDto(
                             it.assetId.value,
                             it.state.stars.value,
-                            it.state.label
-                                ?.name
-                                ?.lowercase(),
+                            it.state.labels.names(),
                             it.state.flag
                                 ?.name
                                 ?.lowercase(),
@@ -410,6 +433,9 @@ fun AssetView.toDto(): AssetDto {
 }
 
 private const val TENTH = 10.0
+
+/** The color labels as the API writes them: lower case, in the order of the enum. */
+fun Set<app.shootbox.domain.ColorLabel>.names(): List<String> = map { it.name.lowercase() }
 
 fun Asset.toDto() =
     AssetDto(

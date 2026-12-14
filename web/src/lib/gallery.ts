@@ -5,7 +5,8 @@ export type GalleryFilter =
   | { kind: "all" }
   | { kind: "stars" }
   | { kind: "labels" }
-  | { kind: "label"; label: ColorLabel }
+  /** Files with any of these colors. */
+  | { kind: "label"; labels: ColorLabel[] }
   | { kind: "flag"; flag: Flag }
   | { kind: "liked" }
   | { kind: "comments" }
@@ -28,8 +29,8 @@ type Params = Record<string, string | string[] | undefined>;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 /**
- * Reads `?f=` and `?sort=` of the page. `f` is all, stars, labels, label-red, flag-yes, liked, comments, video, clients
- * or client-<id>.
+ * Reads `?f=` and `?sort=` of the page. `f` is all, stars, labels, label-red, label-red,blue (any of them), flag-yes,
+ * liked, comments, video, clients or client-<id>.
  */
 export function parseGalleryQuery(params: Params): GalleryQuery {
   const f = first(params.f) ?? "all";
@@ -43,17 +44,35 @@ function parseFilter(f: string): GalleryFilter {
     return { kind: "clients", client: f.slice("client-".length) };
   if (f === "stars" || f === "labels" || f === "liked" || f === "comments" || f === "video")
     return { kind: f };
-  const label = labels.find((l) => f === `label-${l}`);
-  if (label) return { kind: "label", label };
+  const picked = parseLabelFilter(f);
+  if (picked) return { kind: "label", labels: picked };
   const flag = flags.find((x) => f === `flag-${x}`);
   if (flag) return { kind: "flag", flag };
   return { kind: "all" };
 }
 
+/** `label-red,blue` is the colors red and blue, in the order of `labels`. Each color at most once, else it is not a filter. */
+function parseLabelFilter(f: string): ColorLabel[] | null {
+  if (!f.startsWith("label-")) return null;
+  const names = f.slice("label-".length).split(",");
+  const picked = names.map((n) => labels.find((l) => l === n));
+  if (picked.some((l) => l === undefined) || new Set(picked).size !== picked.length) return null;
+  return labels.filter((l) => picked.includes(l));
+}
+
+/** The filter after a color was switched on or off. With none left it is no filter at all. */
+export function toggleLabel(filter: GalleryFilter, label: ColorLabel): GalleryFilter {
+  const have = filter.kind === "label" ? filter.labels : [];
+  const next = have.includes(label) ? have.filter((l) => l !== label) : [...have, label];
+  return next.length
+    ? { kind: "label", labels: labels.filter((l) => next.includes(l)) }
+    : { kind: "all" };
+}
+
 export function filterKey(filter: GalleryFilter): string {
   switch (filter.kind) {
     case "label":
-      return `label-${filter.label}`;
+      return `label-${filter.labels.join(",")}`;
     case "flag":
       return `flag-${filter.flag}`;
     case "clients":
@@ -78,7 +97,7 @@ export function assetQuery({ filter, sort }: GalleryQuery, limit = firstPage): s
       p.set("hasLabel", "true");
       break;
     case "label":
-      p.set("label", filter.label);
+      p.set("labels", filter.labels.join(","));
       break;
     case "flag":
       p.set("flag", filter.flag);
@@ -124,9 +143,12 @@ export function countFor(filter: GalleryFilter, counts: AssetCounts | undefined)
     case "stars":
       return counts.starsFourUp ?? 0;
     case "labels":
-      return labels.reduce((sum, l) => sum + (counts.labels?.[l] ?? 0), 0);
-    case "label":
-      return counts.labels?.[filter.label] ?? 0;
+      return counts.labelled ?? 0;
+    case "label": {
+      // files with two of the colors count under both, so only one color has an exact number
+      const [only, ...more] = filter.labels;
+      return only && more.length === 0 ? (counts.labels?.[only] ?? 0) : 0;
+    }
     case "flag":
       return counts.flags?.[filter.flag] ?? 0;
     case "liked":

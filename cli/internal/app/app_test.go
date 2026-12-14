@@ -190,6 +190,37 @@ func TestShootCanBeNamedBySlugNameOrId(t *testing.T) {
 	}
 }
 
+func TestPullTakesSeveralColorsAndWritesAllLabelsOfAFile(t *testing.T) {
+	c := newCLI(t)
+	c.login()
+	a, b := c.srv.Add("IMG_1.jpg"), c.srv.Add("IMG_2.jpg")
+	c.file("IMG_1.jpg")
+	c.file("IMG_2.jpg")
+	c.srv.Mark(a, 4, "red,blue", "", false, true)
+	c.srv.Mark(b, 3, "green", "", false, true)
+	// any of the colors: IMG_1 has blue, IMG_2 has neither
+	code, out, errOut := c.run("", "pull", "summer-campaign", "--into", c.dir, "--label", "Blue,purple")
+	if code != 0 || errOut != "" || !strings.Contains(out, "1 file updated") || !strings.Contains(out, "IMG_1.jpg: rating and labels") {
+		t.Fatalf("%d %q %q", code, out, errOut)
+	}
+	info, _ := xmp.Read(filepath.Join(c.dir, "IMG_1.jpg.xmp"))
+	if len(info.Labels) != 2 || info.Labels[0] != 0 || info.Labels[1] != 3 {
+		t.Fatalf("%+v", info)
+	}
+	if _, err := os.Stat(filepath.Join(c.dir, "IMG_2.jpg.xmp")); err == nil {
+		t.Fatal("a file that does not match was written")
+	}
+	// a push from the folder says what it would send
+	e := []int{0, 2, 3}
+	if _, err := xmp.Write(filepath.Join(c.dir, "IMG_1.jpg.xmp"), xmp.Edit{Labels: &e}); err != nil {
+		t.Fatal(err)
+	}
+	code, out, _ = c.run("", "push", "summer-campaign", "--from", c.dir, "--dry-run")
+	if code != 0 || !strings.Contains(out, "IMG_1.jpg: labels red, green, blue") {
+		t.Fatalf("%d %q", code, out)
+	}
+}
+
 func TestPullReportsWithoutAFolder(t *testing.T) {
 	c := newCLI(t)
 	c.login()
@@ -294,7 +325,7 @@ func TestPullChecksItsOptions(t *testing.T) {
 	c := newCLI(t)
 	c.login()
 	for _, args := range [][]string{
-		{"pull"}, {"pull", "a", "b"}, {"pull", "x", "--min-stars", "9"}, {"pull", "x", "--label", "orange"},
+		{"pull"}, {"pull", "a", "b"}, {"pull", "x", "--min-stars", "9"}, {"pull", "x", "--label", "orange"}, {"pull", "x", "--label", "red,"}, {"pull", "x", "--label", "red,orange"},
 		{"pull", "x", "--flag", "maybe-not"}, {"pull", "x", "--match", "path"}, {"pull", "x", "--prefer", "both"}, {"pull", "x", "--bogus"},
 	} {
 		if code, _, _ := c.run("", args...); code != ExitUsage {
@@ -367,10 +398,10 @@ func TestPushRatingsFile(t *testing.T) {
 	c.login()
 	a := c.srv.Add("IMG_1.jpg")
 	p := filepath.Join(t.TempDir(), "edit.json")
-	os.WriteFile(p, []byte(`[{"filename":"IMG_1.jpg","stars":4,"label":"blue"}]`), 0o644)
+	os.WriteFile(p, []byte(`[{"filename":"IMG_1.jpg","stars":4,"labels":["blue","Red"]}]`), 0o644)
 	code, out, _ := c.run("", "push", "summer-campaign", "--ratings", p, "--json")
 	var r map[string]any
-	if code != 0 || json.Unmarshal([]byte(out), &r) != nil || r["applied"] != float64(1) || a.Stars != 4 || a.Label != "blue" {
+	if code != 0 || json.Unmarshal([]byte(out), &r) != nil || r["applied"] != float64(1) || a.Stars != 4 || a.Label != "red,blue" {
 		t.Fatalf("%d %q", code, out)
 	}
 	os.WriteFile(p, []byte(`[{"filename":"IMG_9.jpg","stars":4}]`), 0o644)

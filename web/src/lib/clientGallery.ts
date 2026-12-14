@@ -7,15 +7,20 @@ export const trayLabels: ColorLabel[] = ["red", "yellow", "green", "blue", "purp
 export const menuLabels = trayLabels;
 
 /** A client's own marks on one file, as `review` gives them for a guest. */
-export type Marks = { stars: number; label: ColorLabel | null; flag: Flag | null; liked: boolean };
+export type Marks = { stars: number; labels: ColorLabel[]; flag: Flag | null; liked: boolean };
+
+/** The colors after one was switched on or off, always in the order of `trayLabels`. */
+export function toggled(labels: ColorLabel[], label: ColorLabel): ColorLabel[] {
+  const on = labels.includes(label) ? labels.filter((l) => l !== label) : [...labels, label];
+  return trayLabels.filter((l) => on.includes(l));
+}
 
 export function marksOf(
-  review:
-    { stars?: number; label?: ColorLabel | null; flag?: Flag | null; likes?: number } | undefined,
+  review: { stars?: number; labels?: ColorLabel[]; flag?: Flag | null; likes?: number } | undefined,
 ): Marks {
   return {
     stars: Math.round(review?.stars ?? 0),
-    label: review?.label ?? null,
+    labels: review?.labels ?? [],
     flag: review?.flag ?? null,
     liked: (review?.likes ?? 0) > 0,
   };
@@ -23,7 +28,7 @@ export function marksOf(
 
 /** A file counts as selected once the client marked it in any way. The server counts the same (`marked`). */
 export function isMarked(m: Marks): boolean {
-  return m.stars > 0 || m.label !== null || m.flag !== null || m.liked;
+  return m.stars > 0 || m.labels.length > 0 || m.flag !== null || m.liked;
 }
 
 const bump = (n: number | undefined, d: number) => Math.max(0, (n ?? 0) + d);
@@ -35,9 +40,10 @@ export function applyMarks(counts: AssetCounts, before: Marks, after: Marks): As
   next.starsFourUp = bump(counts.starsFourUp, d(before.stars >= 4, after.stars >= 4));
   next.liked = bump(counts.liked, d(before.liked, after.liked));
   next.marked = bump(counts.marked, d(isMarked(before), isMarked(after)));
-  if (before.label !== after.label) {
-    if (before.label) next.labels![before.label] = bump(next.labels![before.label], -1);
-    if (after.label) next.labels![after.label] = bump(next.labels![after.label], 1);
+  next.labelled = bump(counts.labelled, d(before.labels.length > 0, after.labels.length > 0));
+  for (const l of trayLabels) {
+    const d1 = d(before.labels.includes(l), after.labels.includes(l));
+    if (d1 !== 0) next.labels![l] = bump(next.labels![l], d1);
   }
   if (before.flag !== after.flag) {
     if (before.flag) next.flags![before.flag] = bump(next.flags![before.flag], -1);

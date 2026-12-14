@@ -16,7 +16,10 @@ function what(t: Translate, event: ActivityEvent): string {
   return str(event.data ?? {}, "asset") ?? t("activity.something");
 }
 
-/** One mark that changed, for example `label:green`. Several at once are told as "reviewed". */
+/**
+ * One mark that changed, for example `labels:green+blue`. Older entries have `label:green`, which is the same with
+ * one color. Several marks at once are told as "reviewed".
+ */
 function reviewSentence(t: Translate, event: ActivityEvent, vars: Record<string, string>): string {
   const data = event.data ?? {};
   const fields = (str(data, "fields") ?? "").split(",").filter(Boolean);
@@ -24,9 +27,15 @@ function reviewSentence(t: Translate, event: ActivityEvent, vars: Record<string,
   const [name, value] = (fields[0] ?? "").split(":");
   switch (name) {
     case "label":
-      return value && value !== "none"
-        ? t("activity.labeled", { ...vars, label: t(`label.${value}` as MessageKey) })
+    case "labels": {
+      const colors = (value ?? "").split("+").filter((c) => c && c !== "none");
+      return colors.length > 0
+        ? t("activity.labeled", {
+            ...vars,
+            label: colors.map((c) => t(`label.${c}` as MessageKey)).join(` ${t("activity.and")} `),
+          })
         : t("activity.unlabeled", vars);
+    }
     case "flag":
       return value && value !== "none"
         ? t("activity.flagged", { ...vars, flag: t(`flag.${value}` as MessageKey) })

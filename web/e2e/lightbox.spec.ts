@@ -28,6 +28,42 @@ test("the photographer goes through the files, marks, comments and draws", async
   await page.getByRole("button", { name: "Maybe" }).click();
   await expect(page.getByRole("button", { name: "Maybe" })).toHaveAttribute("aria-pressed", "true");
 
+  // several color labels at once, and they stay
+  await page.getByRole("button", { name: "Label red" }).click();
+  await page.getByRole("button", { name: "Label blue" }).click();
+  await expect(page.getByRole("button", { name: "Label red" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByRole("button", { name: "Label blue" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByText("Red + Blue. Click a color to add or remove it.")).toBeVisible();
+  await page.keyboard.press("r"); // the key takes red away again
+  await expect(page.getByRole("button", { name: "Label red" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await expect(page.getByRole("button", { name: "Label blue" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.getByRole("button", { name: "Label purple" }).click();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Label blue" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByRole("button", { name: "Label purple" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByRole("button", { name: "Label red" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+
   await page.getByRole("textbox", { name: "Add a comment" }).fill("Let me retouch the sky.");
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByText("Let me retouch the sky.")).toBeVisible();

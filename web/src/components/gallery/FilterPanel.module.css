@@ -97,7 +97,21 @@
 
 .labelActive {
   outline: 2px solid var(--text);
-  outline-offset: 1px;
+  outline-offset: 0;
+}
+
+/* the colors that are not in the filter, once there is one */
+.labelDim {
+  opacity: 0.4;
+}
+
+/* It sits in the gap above ARRANGE (screen 05), so it does not push the rest down. */
+.labelHint {
+  height: 15px;
+  margin: 2px 0 -17px 14px;
+  color: var(--text-4);
+  font-size: 11px;
+  line-height: 15px;
 }
 
 .sorts {

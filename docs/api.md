@@ -32,6 +32,7 @@ Never put a key in a repository or a script you share. Use an environment variab
 - Live updates of a shoot come from `GET /shoots/{shootId}/events` (Server-Sent Events).
 - `GET /health`, `GET /health/ready` and `GET /metrics` are for monitoring.
 - Sign-in and share-link endpoints are rate limited.
+- A file has a set of color labels, not one: `labels` is a list such as `["red", "blue"]`, always in the order red, yellow, green, blue, purple. `PUT /assets/{assetId}/labels` replaces the whole set, and `[]` clears it. The asset list and `GET /shoots/{shootId}/reviews` filter with `labels=red,blue` and return the files that have any of the colors. The single `label` of earlier versions is gone.
 - The ratings and labels endpoints that the command line client uses (`pull` and `push`) are `GET /shoots/{shootId}/reviews` and its companions under the Integrations tag.
 
 ## Command line client

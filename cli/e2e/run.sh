@@ -79,7 +79,7 @@ done
 LINK=$(curl -sf -b "$JAR" -H 'Content-Type: application/json' -d '{"role":"client"}' "$A/shoots/$SHOOT/shares" | json 'd["url"].split("/s/")[1]')
 GUEST=$(curl -sf -H 'Content-Type: application/json' -d '{"displayName":"Leia O."}' "$A/share/$LINK/session" | json 'd["sessionToken"]')
 mark() { curl -sf -X PUT -H "X-Share-Session: $GUEST" -H 'Content-Type: application/json' -d "$3" "$A/assets/${ASSET[$1]}/$2" >/dev/null; }
-mark 0401 rating '{"stars":5}'; mark 0401 label '{"label":"green"}'; mark 0401 like '{"liked":true}'; mark 0401 flag '{"flag":"yes"}'
+mark 0401 rating '{"stars":5}'; mark 0401 labels '{"labels":["green","blue"]}'; mark 0401 like '{"liked":true}'; mark 0401 flag '{"flag":"yes"}'
 mark 0402 rating '{"stars":3}'
 
 export SHOOTBOX_CONFIG=$WORK/config.json XDG_CACHE_HOME=$WORK/cache
@@ -96,11 +96,11 @@ check "shoots lists the shoot by slug" "e2e-summer" -- "$CLI" shoots
 check "pull reports without a folder" "2 files reported. 1 yes, 1 heart, 2 rated, 1 with a color label." -- "$CLI" pull e2e-summer
 expect_exit "pull writes sidecars" 0 "$CLI" pull e2e-summer --into "$FOLDER"
 [[ "$LAST_OUT" == *"2 files updated"* ]] || fail "pull output: $LAST_OUT"
-grep -q 'xmp:Rating="5"' "$FOLDER/IMG_0401.jpg.xmp" && grep -q 'xmp:Label="Green"' "$FOLDER/IMG_0401.jpg.xmp" \
-  && grep -q '<rdf:li>2</rdf:li>' "$FOLDER/IMG_0401.jpg.xmp" && pass "IMG_0401 has rating 5 and the green label" || fail "IMG_0401.jpg.xmp"
+grep -q 'xmp:Rating="5"' "$FOLDER/IMG_0401.jpg.xmp" && grep -q '<rdf:li>2</rdf:li>' "$FOLDER/IMG_0401.jpg.xmp" \
+  && grep -q '<rdf:li>3</rdf:li>' "$FOLDER/IMG_0401.jpg.xmp" && pass "IMG_0401 has rating 5 and the green and blue labels" || fail "IMG_0401.jpg.xmp"
 grep -q 'xmp:Rating="3"' "$FOLDER/IMG_0402.jpg.xmp" && pass "IMG_0402 has rating 3" || fail "IMG_0402.jpg.xmp"
 [[ ! -e "$FOLDER/IMG_0403.jpg.xmp" ]] && pass "an unmarked file gets no sidecar" || fail "IMG_0403 got a sidecar"
-check "pull with filters asks only for what matches" "The server reported 1 file" -- "$CLI" pull e2e-summer --into "$FOLDER" --min-stars 5 --label green --flag yes --dry-run
+check "pull with filters asks only for what matches" "The server reported 1 file" -- "$CLI" pull e2e-summer --into "$FOLDER" --min-stars 5 --label purple,blue --flag yes --dry-run
 check "a second pull finds nothing new" "0 files updated" -- "$CLI" pull e2e-summer --into "$FOLDER" --since last
 
 # ---- push what changed in the editor ----
@@ -134,10 +134,10 @@ STARS=$(curl -sf -b "$JAR" "$A/assets/${ASSET[0402]}/picks" | json '[p for p in 
 equal "the local rating won" "$STARS" 5
 
 # ---- a ratings file ----
-printf '[{"filename":"IMG_0403.jpg","stars":2,"label":"purple"}]' >"$WORK/edit.json"
+printf '[{"filename":"IMG_0403.jpg","stars":2,"labels":["purple","red"]}]' >"$WORK/edit.json"
 check "push --ratings" "1 change sent" -- "$CLI" push e2e-summer --ratings "$WORK/edit.json"
-LABEL=$(curl -sf -b "$JAR" "$A/assets/${ASSET[0403]}/picks" | json '[p for p in d["items"] if p["actorKind"]=="team"][0]["state"]["label"]')
-equal "the label from the file is on the server" "$LABEL" purple
+LABEL=$(curl -sf -b "$JAR" "$A/assets/${ASSET[0403]}/picks" | json '[p for p in d["items"] if p["actorKind"]=="team"][0]["state"]["labels"]')
+equal "the labels from the file are on the server" "$LABEL" "['red', 'purple']"
 expect_exit "a file that is not in the shoot is refused" 1 "$CLI" push e2e-summer --ratings <(printf '[{"filename":"NOPE.jpg","stars":2}]')
 
 # ---- a revision ----

@@ -13,7 +13,7 @@ info:
     - Clients with a link: `X-Share-Session` header, obtained from `POST /share/{token}/session`.
       A guest sees only the shoot of the link and only assets that are ready. They may use the review tools and downloads the link allows, never more than the shoot allows. A guest cannot pull or push reviews and cannot use staff endpoints.
 
-    Review state (stars, color label, flag, like) is set per actor and asset with PUT. Setting the same value twice is a no-op.
+    Review state (stars, color labels, flag, like) is set per actor and asset with PUT. Setting the same value twice is a no-op.
     Integrations pull deltas with `GET /shoots/{shootId}/reviews?since=` and push with `POST /shoots/{shootId}/reviews:apply`.
 
     Realtime: `GET /shoots/{shootId}/events` is Server-Sent Events. Each message is one `Event` as a line of JSON. Browsers reconnect by themselves and send `Last-Event-ID`.
@@ -502,10 +502,17 @@ paths:
             type: integer
             minimum: 1
             maximum: 5
-        - name: label
+        - name: labels
           in: query
+          description: Color labels, separated by commas (`red,blue`). Assets with any of them match.
+          style: form
+          explode: false
           schema:
-            $ref: "#/components/schemas/ColorLabel"
+            type: array
+            items:
+              $ref: "#/components/schemas/ColorLabel"
+            minItems: 1
+            uniqueItems: true
         - name: hasLabel
           in: query
           description: true for assets with any color label, false for those without.
@@ -1088,15 +1095,16 @@ paths:
           $ref: "#/components/responses/Error"
         "200":
           $ref: "#/components/responses/ReviewState"
-  /assets/{assetId}/label:
+  /assets/{assetId}/labels:
     put:
       tags: [Review]
-      operationId: setLabel
+      operationId: setLabels
       security:
         - sessionCookie: []
         - apiKey: []
         - shareSession: []
-      summary: Set the color label (null clears it)
+      summary: Set the color labels (an empty list clears them)
+      description: Replaces the whole set. An asset can have any of the five colors at once.
       parameters:
         - $ref: "#/components/parameters/AssetId"
       requestBody:
@@ -1105,12 +1113,10 @@ paths:
           application/json:
             schema:
               type: object
-              required: [label]
+              required: [labels]
               properties:
-                label:
-                  oneOf:
-                    - $ref: "#/components/schemas/ColorLabel"
-                    - type: "null"
+                labels:
+                  $ref: "#/components/schemas/ColorLabelSet"
       responses:
         "4XX":
           $ref: "#/components/responses/Error"
@@ -1216,8 +1222,8 @@ paths:
       operationId: pullReviews
       summary: Pull review changes since a cursor
       description: |
-        Returns the effective review state of assets that were marked by the team or by anybody on a share link, with the file name so editors can match files: the team's rating, label and flag, or where the team has none, what the clients chose (see `ReviewSummary`). `liked` is true if anybody liked it. `version` is the team's, and it is the one to send as `baseVersion` when pushing. An asset appears again when a client marks it. Use `nextCursor` as `since` on the next call.
-        The newest items can come again on the next call. Compare `version` to skip them. Filters apply to the returned state, not to what changed. `label` and `flag` are `null` when not set.
+        Returns the effective review state of assets that were marked by the team or by anybody on a share link, with the file name so editors can match files: the team's rating, labels and flag, or where the team has none, what the clients chose (see `ReviewSummary`). `liked` is true if anybody liked it. `version` is the team's, and it is the one to send as `baseVersion` when pushing. An asset appears again when a client marks it. Use `nextCursor` as `since` on the next call.
+        The newest items can come again on the next call. Compare `version` to skip them. Filters apply to the returned state, not to what changed. `labels` is empty and `flag` is `null` when not set.
       parameters:
         - $ref: "#/components/parameters/ShootId"
         - name: since
@@ -1231,10 +1237,17 @@ paths:
             type: integer
             minimum: 1
             maximum: 5
-        - name: label
+        - name: labels
           in: query
+          description: Color labels, separated by commas (`red,blue`). Assets with any of them match.
+          style: form
+          explode: false
           schema:
-            $ref: "#/components/schemas/ColorLabel"
+            type: array
+            items:
+              $ref: "#/components/schemas/ColorLabel"
+            minItems: 1
+            uniqueItems: true
         - name: flag
           in: query
           schema:
@@ -2691,6 +2704,13 @@ components:
     ColorLabel:
       type: string
       enum: [red, yellow, green, blue, purple]
+    ColorLabelSet:
+      type: array
+      description: Color labels. Any of the five can be set at once. Always in the order red, yellow, green, blue, purple, each at most once. Empty when there is none.
+      maxItems: 5
+      uniqueItems: true
+      items:
+        $ref: "#/components/schemas/ColorLabel"
     Flag:
       type: string
       enum: ["yes", maybe, "no"]
@@ -2878,6 +2898,9 @@ components:
         approvals:
           type: boolean
           description: Clients may approve a revision. On by default.
+        coloredFlags:
+          type: boolean
+          description: The look of the flags, not a tool. On (the default), a chosen Yes is green, Maybe yellow and No red. Off, all three are green. It applies to everybody who sees the shoot; a share link can only turn it off for its guests.
     ShootCreate:
       type: object
       required: [name, mode]
@@ -3113,6 +3136,7 @@ components:
               type: integer
             labels:
               type: object
+              description: How many assets have each color. An asset with several labels counts under each of them.
               additionalProperties:
                 type: integer
             flags:
@@ -3128,6 +3152,9 @@ components:
             marked:
               type: integer
               description: Files with any mark (stars, a label, a flag or a like). For a guest their own marks.
+            labelled:
+              type: integer
+              description: Files with any color label. Not the sum of `labels`, which counts a file under each of its colors.
             markedByClients:
               type: integer
               description: Files that any client marked. Only for team members, else 0.
@@ -3293,10 +3320,8 @@ components:
           type: integer
           minimum: 0
           maximum: 5
-        label:
-          oneOf:
-            - $ref: "#/components/schemas/ColorLabel"
-            - type: "null"
+        labels:
+          $ref: "#/components/schemas/ColorLabelSet"
         flag:
           oneOf:
             - $ref: "#/components/schemas/Flag"
@@ -3314,15 +3339,13 @@ components:
     ReviewSummary:
       type: object
       description: |
-        State shown in grids. For team members it is what the team and the clients chose together: the team's rating, or the average of the clients' ratings if the team has none (one decimal, 0 when nobody rated), the team's label and flag or the clients' most common ones (a tie goes to the first in the list of values), and `likes` counts everybody who liked it. `mine` is the team's own marks and is left out for assets nobody has marked. A client sees only their own marks here.
+        State shown in grids. For team members it is what the team and the clients chose together: the team's rating, or the average of the clients' ratings if the team has none (one decimal, 0 when nobody rated), the team's labels, or where the team has none, every color any client chose, and the team's flag or the clients' most common one (a tie goes to the first in the list of values), and `likes` counts everybody who liked it. `mine` is the team's own marks and is left out for assets nobody has marked. A client sees only their own marks here.
       properties:
         stars:
           type: number
           description: Rating of the shoot owner, or the average of clients if the owner has none.
-        label:
-          oneOf:
-            - $ref: "#/components/schemas/ColorLabel"
-            - type: "null"
+        labels:
+          $ref: "#/components/schemas/ColorLabelSet"
         flag:
           oneOf:
             - $ref: "#/components/schemas/Flag"
@@ -3349,7 +3372,7 @@ components:
           type: integer
         labels:
           type: object
-          description: How many clients chose each color. Every color is there.
+          description: How many clients chose each color. A client who chose several colors counts under each. Every color is there.
           additionalProperties:
             type: integer
         flags:
@@ -3398,7 +3421,7 @@ components:
             $ref: "#/components/schemas/ReviewChange"
     ReviewChange:
       type: object
-      description: "Fields that are left out stay as they are. `label: null` and `flag: null` clear the value."
+      description: "Fields that are left out stay as they are. `labels: []` clears the labels and `flag: null` clears the flag. `labels` replaces the whole set."
       required: [assetId, baseVersion]
       properties:
         assetId:
@@ -3413,10 +3436,8 @@ components:
           type: integer
           minimum: 0
           maximum: 5
-        label:
-          oneOf:
-            - $ref: "#/components/schemas/ColorLabel"
-            - type: "null"
+        labels:
+          $ref: "#/components/schemas/ColorLabelSet"
         flag:
           oneOf:
             - $ref: "#/components/schemas/Flag"

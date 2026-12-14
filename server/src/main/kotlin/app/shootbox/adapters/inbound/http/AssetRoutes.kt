@@ -11,7 +11,6 @@ import app.shootbox.application.UploadInit
 import app.shootbox.application.UploadService
 import app.shootbox.domain.AssetId
 import app.shootbox.domain.AssetKind
-import app.shootbox.domain.ColorLabel
 import app.shootbox.domain.FieldError
 import app.shootbox.domain.Flag
 import app.shootbox.domain.ShootId
@@ -97,7 +96,7 @@ private fun parseAssetFilter(q: Parameters): AssetFilter {
         kind = q.enumParam<AssetKind>("kind"),
         sort = sort,
         minStars = q.intParam("minStars", 1..MAX_STARS),
-        label = q.enumParam<ColorLabel>("label"),
+        labels = q.labelsParam("labels"),
         hasLabel = q.boolParam("hasLabel"),
         flag = q.enumParam<Flag>("flag"),
         liked = q.boolParam("liked"),

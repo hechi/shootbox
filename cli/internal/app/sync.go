@@ -43,7 +43,7 @@ func cmdPull(ctx context.Context, a *App, args []string) int {
 	into := fs.String("into", "", "folder with your image files. Ratings and color labels are written into their .xmp sidecars")
 	since := fs.String("since", "", "last for what changed since the last pull, or a cursor. Without it you get everything")
 	minStars := fs.Int("min-stars", 0, "only files with at least this many stars (1 to 5)")
-	label := fs.String("label", "", "only files with this color label ("+strings.Join(xmp.Labels, ", ")+")")
+	label := fs.String("label", "", "only files with any of these color labels, separated by commas, for example red,blue ("+strings.Join(xmp.Labels, ", ")+")")
 	flagName := fs.String("flag", "", "only files with this flag (yes, maybe, no)")
 	matchFlag := fs.String("match", "name", "how files are found in the folder: name (the same file name) or stem (the same name without the extension, for RAW files)")
 	prefer := fs.String("prefer", "", "when a rating or label changed here and on the server: remote or local wins. Without it you get a conflict to settle")
@@ -59,8 +59,12 @@ func cmdPull(ctx context.Context, a *App, args []string) int {
 	if *minStars < 0 || *minStars > 5 {
 		return a.usageError("--min-stars is from 1 to 5")
 	}
-	if _, valid := xmp.LabelIndex(*label); *label != "" && !valid {
-		return a.usageError("--label is one of %s", strings.Join(xmp.Labels, ", "))
+	var labelFilter []string
+	if *label != "" {
+		var err error
+		if labelFilter, err = xmp.ParseNames(strings.Split(*label, ",")); err != nil {
+			return a.usageError("--label takes color labels separated by commas: %v", err)
+		}
 	}
 	if *flagName != "" && *flagName != "yes" && *flagName != "maybe" && *flagName != "no" {
 		return a.usageError("--flag is yes, maybe or no")
@@ -83,7 +87,7 @@ func cmdPull(ctx context.Context, a *App, args []string) int {
 	}
 	res, err := syncer.Pull(ctx, c, syncer.PullOptions{
 		ShootID: shoot.ID, Server: cfg.Server, Dir: *into, Since: *since, Match: match, Prefer: pref, DryRun: *dry,
-		Filter: api.PullFilter{MinStars: *minStars, Label: strings.ToLower(*label), Flag: *flagName},
+		Filter: api.PullFilter{MinStars: *minStars, Labels: labelFilter, Flag: *flagName},
 	})
 	if err != nil {
 		return a.fail(err)
@@ -158,7 +162,7 @@ func printPull(a *App, shoot api.Shoot, ref, into string, r *syncer.PullResult) 
 func cmdPush(ctx context.Context, a *App, args []string) int {
 	fs := a.flags("push", "SHOOT (--from FOLDER | --ratings FILE) [options]")
 	from := fs.String("from", "", "folder with your image files. Ratings and color labels you changed in their .xmp sidecars are sent")
-	ratings := fs.String("ratings", "", `JSON file with changes: [{"filename": "IMG_1.jpg", "stars": 4, "label": "green"}]. A label of null clears it`)
+	ratings := fs.String("ratings", "", `JSON file with changes: [{"filename": "IMG_1.jpg", "stars": 4, "labels": ["green", "blue"]}]. labels is the whole set, and [] clears it`)
 	matchFlag := fs.String("match", "name", "how files are found in the folder: name or stem")
 	prefer := fs.String("prefer", "", "when the server changed a file since you pulled it: local overwrites it, remote keeps the server's value. Without it you get a conflict to settle")
 	dry := fs.Bool("dry-run", false, "show what would be sent and send nothing")
@@ -233,12 +237,12 @@ func printPush(a *App, shoot api.Shoot, ref, from string, r *syncer.PushResult) 
 			if p.Stars != nil {
 				what = append(what, fmt.Sprintf("rating %s", describe(*p.Stars)))
 			}
-			if p.Label != nil {
-				l := *p.Label
-				if l == "" {
-					l = "no label"
+			if p.Labels != nil {
+				l := "no labels"
+				if len(*p.Labels) > 0 {
+					l = "labels " + strings.Join(*p.Labels, ", ")
 				}
-				what = append(what, "label "+l)
+				what = append(what, l)
 			}
 			fmt.Fprintf(w, "  %s: %s\n", p.Filename, strings.Join(what, ", "))
 		}

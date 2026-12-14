@@ -544,7 +544,7 @@ class FakeReviews(
         .filter { (_, r) -> sinceMs == null || r.updatedAt!!.toEpochMilli() >= sinceMs }
         .filter { (_, r) ->
             (filter.minStars == null || r.stars >= filter.minStars) &&
-                (filter.label == null || r.label == filter.label) &&
+                (filter.labels == null || r.labels.any { it in filter.labels }) &&
                 (filter.flag == null || r.flag == filter.flag)
         }.sortedWith(compareBy({ it.second.updatedAt }, { it.first.value }))
         .map { (id, r) ->
@@ -552,7 +552,7 @@ class FakeReviews(
             val record =
                 ReviewRecord(
                     id,
-                    ReviewState(Stars(r.stars), r.label, r.flag, r.likes > 0, version),
+                    ReviewState(Stars(r.stars), r.labels, r.flag, r.likes > 0, version),
                     r.updatedAt,
                     r.updatedBy,
                 )

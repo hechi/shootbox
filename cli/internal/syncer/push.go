@@ -33,9 +33,10 @@ type PushOptions struct {
 
 // Planned is one change that is pushed.
 type Planned struct {
-	Filename string  `json:"filename"`
-	Stars    *int    `json:"stars,omitempty"`
-	Label    *string `json:"label,omitempty"` // "" clears the label
+	Filename string `json:"filename"`
+	Stars    *int   `json:"stars,omitempty"`
+	// Labels is the whole set of color labels. An empty list clears them.
+	Labels *[]string `json:"labels,omitempty"`
 }
 
 // PushResult is what a push did.
@@ -50,13 +51,13 @@ type PushResult struct {
 }
 
 type ratingEntry struct {
-	Filename string  `json:"filename"`
-	Stars    *int    `json:"stars"`
-	Label    *string `json:"label"`
-	HasLabel bool    `json:"-"`
+	Filename string    `json:"filename"`
+	Stars    *int      `json:"stars"`
+	Labels   *[]string `json:"labels"` // nil leaves the labels as they are, an empty list clears them
 }
 
-// readRatings reads the file of --ratings. A label of null clears the label, a missing label leaves it.
+// readRatings reads the file of --ratings. "labels" is the whole set of color labels, and [] clears it. Without
+// "labels" the labels stay as they are.
 func readRatings(path string) ([]ratingEntry, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -65,7 +66,7 @@ func readRatings(path string) ([]ratingEntry, error) {
 	var raw []map[string]json.RawMessage
 	dec := json.NewDecoder(bytes.NewReader(data))
 	if err := dec.Decode(&raw); err != nil {
-		return nil, fmt.Errorf("%s must be a list of {\"filename\", \"stars\", \"label\"}: %w", path, err)
+		return nil, fmt.Errorf("%s must be a list of {\"filename\", \"stars\", \"labels\"}: %w", path, err)
 	}
 	var out []ratingEntry
 	seen := map[string]bool{}
@@ -81,27 +82,28 @@ func readRatings(path string) ([]ratingEntry, error) {
 				if err := json.Unmarshal(v, &e.Stars); err != nil || e.Stars == nil || *e.Stars < 0 || *e.Stars > 5 {
 					return nil, fmt.Errorf("entry %d: stars must be a number from 0 to 5", i+1)
 				}
-			case "label":
-				e.HasLabel = true
-				if err := json.Unmarshal(v, &e.Label); err != nil {
-					return nil, fmt.Errorf("entry %d: label must be text or null", i+1)
+			case "labels":
+				var names []string
+				if err := json.Unmarshal(v, &names); err != nil || names == nil {
+					return nil, fmt.Errorf("entry %d: labels must be a list of color names, for example [\"red\", \"blue\"], or [] for none", i+1)
 				}
-				if e.Label != nil {
-					if _, ok := xmp.LabelIndex(*e.Label); !ok {
-						return nil, fmt.Errorf("entry %d: %q is not a color label (%s)", i+1, *e.Label, strings.Join(xmp.Labels, ", "))
-					}
-					l := strings.ToLower(*e.Label)
-					e.Label = &l
+				known, err := xmp.ParseNames(names)
+				if err != nil {
+					return nil, fmt.Errorf("entry %d: %w", i+1, err)
 				}
+				if known == nil {
+					known = []string{}
+				}
+				e.Labels = &known
 			default:
-				return nil, fmt.Errorf("entry %d: %q is not a known field (filename, stars, label)", i+1, k)
+				return nil, fmt.Errorf("entry %d: %q is not a known field (filename, stars, labels)", i+1, k)
 			}
 		}
 		if e.Filename == "" {
 			return nil, fmt.Errorf("entry %d has no filename", i+1)
 		}
-		if e.Stars == nil && !e.HasLabel {
-			return nil, fmt.Errorf("entry %d (%s) changes nothing: give stars or label", i+1, e.Filename)
+		if e.Stars == nil && e.Labels == nil {
+			return nil, fmt.Errorf("entry %d (%s) changes nothing: give stars or labels", i+1, e.Filename)
 		}
 		if seen[strings.ToLower(e.Filename)] {
 			return nil, fmt.Errorf("%s is listed twice", e.Filename)
@@ -119,20 +121,16 @@ type plan struct {
 	skipped []string
 }
 
-func (p *plan) add(filename, assetID string, version int64, stars *int, label *string, clear bool) {
+func (p *plan) add(filename, assetID string, version int64, stars *int, labels *[]string) {
 	c := api.Change{"assetId": assetID, "baseVersion": version}
 	pl := Planned{Filename: filename}
 	if stars != nil {
 		c["stars"] = *stars
 		pl.Stars = stars
 	}
-	if label != nil {
-		c["label"] = *label
-		pl.Label = label
-	} else if clear {
-		c["label"] = nil
-		empty := ""
-		pl.Label = &empty
+	if labels != nil {
+		c["labels"] = *labels
+		pl.Labels = labels
 	}
 	p.changes = append(p.changes, c)
 	p.shown = append(p.shown, pl)
@@ -160,8 +158,7 @@ func planFromFolder(st *state.State, o PushOptions) (*plan, error) {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 		var stars *int
-		var label *string
-		clear := false
+		var labels *[]string
 		ls, ll := localStars(info), localLabel(info)
 		switch {
 		case ls == -1:
@@ -169,16 +166,15 @@ func planFromFolder(st *state.State, o PushOptions) (*plan, error) {
 		case ls != base.Stars:
 			stars = &ls
 		}
-		switch {
-		case ll == several:
-			p.skipped = append(p.skipped, name+": has several color labels, ShootBox keeps one")
-		case ll != base.Label && ll == "":
-			clear = true
-		case ll != base.Label:
-			label = &ll
+		if ll != base.Label {
+			names := labelNames(ll)
+			if names == nil {
+				names = []string{}
+			}
+			labels = &names
 		}
-		if stars != nil || label != nil || clear {
-			p.add(name, base.AssetID, base.Version, stars, label, clear)
+		if stars != nil || labels != nil {
+			p.add(name, base.AssetID, base.Version, stars, labels)
 		}
 	}
 	return p, nil
@@ -220,8 +216,7 @@ func planFromFile(ctx context.Context, c *api.Client, st *state.State, o PushOpt
 				return nil, fmt.Errorf("%s is the name of %d files in this shoot", e.Filename, len(found))
 			}
 		}
-		clear := e.HasLabel && e.Label == nil
-		p.add(e.Filename, id, version, e.Stars, e.Label, clear)
+		p.add(e.Filename, id, version, e.Stars, e.Labels)
 	}
 	if len(unknown) > 0 {
 		return nil, fmt.Errorf("these files are not in the shoot: %s", strings.Join(unknown, ", "))
@@ -323,13 +318,10 @@ func settle(st *state.State, p *plan, applied api.ReviewState, res *PushResult) 
 			remoteWon = true
 		}
 	}
-	if pl.Label != nil {
-		have := ""
-		if applied.Label != nil {
-			have = *applied.Label
-		}
-		if have == *pl.Label {
-			f.Label = *pl.Label
+	if pl.Labels != nil {
+		want := labelKey(*pl.Labels)
+		if labelKey(applied.Labels) == want {
+			f.Label = want
 		} else {
 			remoteWon = true
 		}
@@ -350,14 +342,17 @@ func conflictsOf(name, assetID string, local map[string]any, remote api.ReviewSt
 		out = append(out, state.Conflict{Filename: name, AssetID: assetID, Field: "rating",
 			Local: describeStars(int(n)), Remote: describeStars(remote.Stars)})
 	}
-	if v, ok := local["label"]; ok {
-		l, _ := v.(string)
-		r := ""
-		if remote.Label != nil {
-			r = *remote.Label
+	if v, ok := local["labels"]; ok {
+		var names []string
+		if list, ok := v.([]any); ok {
+			for _, x := range list {
+				if s, ok := x.(string); ok {
+					names = append(names, s)
+				}
+			}
 		}
-		out = append(out, state.Conflict{Filename: name, AssetID: assetID, Field: "label",
-			Local: describeLabel(l), Remote: describeLabel(r)})
+		out = append(out, state.Conflict{Filename: name, AssetID: assetID, Field: "labels",
+			Local: describeLabel(labelKey(names)), Remote: describeLabel(labelKey(remote.Labels))})
 	}
 	return out
 }

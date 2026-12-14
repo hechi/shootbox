@@ -57,7 +57,7 @@ private fun Route.markRoutes(
     authn: Authn,
     reviews: ReviewService,
 ) {
-    for ((path, field) in listOf("rating" to "stars", "label" to "label", "flag" to "flag", "like" to "liked")) {
+    for ((path, field) in listOf("rating" to "stars", "labels" to "labels", "flag" to "flag", "like" to "liked")) {
         put("/assets/{assetId}/$path") {
             val p = authn.actor(call, writeScopes)
             val body = call.receive<JsonObject>()
@@ -166,7 +166,7 @@ private class PullQuery(
                 q.parsed("since", ::parseCursor),
                 ReviewPullFilter(
                     q.intParam("minStars", 1..MAX_STARS),
-                    q.enumParam<ColorLabel>("label"),
+                    q.labelsParam("labels"),
                     q.enumParam<Flag>("flag"),
                 ),
             )
@@ -188,7 +188,7 @@ private fun app.shootbox.application.ReviewDeltaRow.toJson(): JsonObject =
         put("state", record.toJson())
     }
 
-/** Absent fields stay unchanged. `null` clears a label or flag. Errors are collected, not thrown. */
+/** Absent fields stay unchanged. `null` clears a flag, `[]` the labels. Errors are collected, not thrown. */
 internal fun parseChange(
     body: JsonObject,
     prefix: String,
@@ -205,12 +205,7 @@ internal fun parseChange(
     }
     return ReviewChange(
         stars = field("stars", null, ::parseStars),
-        label =
-            field("label", Optional.Unchanged) { el ->
-                pickOrClear(el, ColorLabel.entries)?.let {
-                    Optional.Set(it.value)
-                }
-            },
+        labels = field("labels", null, ::parseLabels),
         flag =
             field(
                 "flag",
@@ -226,6 +221,12 @@ private fun parseStars(el: JsonElement?): Stars? =
         ?.intOrNull
         ?.takeIf { it in Stars.RANGE }
         ?.let(::Stars)
+
+/** A JSON list of color names, each at most once. An empty list is no label. Anything else is not valid. */
+private fun parseLabels(el: JsonElement?): Set<ColorLabel>? =
+    (el as? JsonArray)?.let { list ->
+        labelSet(list.map { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content })
+    }
 
 private fun parseBoolean(el: JsonElement?): Boolean? = (el as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
 
@@ -298,7 +299,7 @@ private fun ReviewRecord.toJson(): JsonObject =
     buildJsonObject {
         put("assetId", assetId.value)
         put("stars", state.stars.value)
-        put("label", state.label?.name?.lowercase())
+        put("labels", buildJsonArray { state.labels.names().forEach { add(JsonPrimitive(it)) } })
         put("flag", state.flag?.name?.lowercase())
         put("liked", state.liked)
         put("version", state.version)
@@ -311,7 +312,7 @@ private fun ReviewChangeRequest.toJson(): JsonObject =
         put("assetId", assetId.value)
         put("baseVersion", baseVersion)
         change.stars?.let { put("stars", it.value) }
-        (change.label as? Optional.Set)?.let { put("label", it.value?.name?.lowercase()) }
+        change.labels?.let { set -> put("labels", buildJsonArray { set.names().forEach { add(JsonPrimitive(it)) } }) }
         (change.flag as? Optional.Set)?.let { put("flag", it.value?.name?.lowercase()) }
         change.liked?.let { put("liked", it) }
     }

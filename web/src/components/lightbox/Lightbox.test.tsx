@@ -22,8 +22,8 @@ const asset: Asset = {
   review: {
     stars: 3,
     likes: 5,
-    label: "red",
-    mine: { assetId: "a6", version: 1, stars: 4, label: "green", liked: true },
+    labels: ["red"],
+    mine: { assetId: "a6", version: 1, stars: 4, labels: ["green"], liked: true },
   },
 };
 const comment: Comment = {
@@ -111,6 +111,90 @@ describe("Lightbox", () => {
       "/v1/assets/a6/flag",
       expect.objectContaining({ body: '{"flag":"maybe"}' }),
     );
+  });
+
+  it("colors a chosen flag: Yes green, Maybe yellow, No red, unless the gallery has that off", async () => {
+    fetchMock();
+    const { unmount } = show();
+    const pill = (name: string) => screen.getByRole("button", { name });
+    await act(async () => fireEvent.click(pill("Maybe")));
+    expect(pill("Maybe").getAttribute("aria-pressed")).toBe("true");
+    expect(pill("Maybe").className).toMatch(/flagOn/);
+    expect(pill("Maybe").className).toMatch(/flagMaybe/);
+    await act(async () => fireEvent.click(pill("No")));
+    expect(pill("No").className).toMatch(/flagNo/);
+    expect(pill("Maybe").className).not.toMatch(/flagOn|flagMaybe/); // only the chosen one
+    await act(async () => fireEvent.click(pill("Yes")));
+    expect(pill("Yes").className).toMatch(/flagOn/);
+    expect(pill("Yes").className).not.toMatch(/flagMaybe|flagNo/);
+    unmount();
+
+    // off: a chosen flag is green whichever it is
+    show({ tools: { coloredFlags: false } });
+    await act(async () => fireEvent.click(pill("Maybe")));
+    expect(pill("Maybe").className).toMatch(/flagOn/);
+    expect(pill("Maybe").className).not.toMatch(/flagMaybe/);
+    await act(async () => fireEvent.click(pill("No")));
+    expect(pill("No").className).toMatch(/flagOn/);
+    expect(pill("No").className).not.toMatch(/flagNo/);
+  });
+
+  it("switches colors on and off, several at once, and says which are on", async () => {
+    const f = fetchMock();
+    show();
+    // the team's own labels of the file are green
+    expect(screen.getByText("Green. Click a color to add or remove it.")).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Label blue" })));
+    expect(f).toHaveBeenLastCalledWith(
+      "/v1/assets/a6/labels",
+      expect.objectContaining({ body: '{"labels":["green","blue"]}' }),
+    );
+    expect(screen.getByRole("button", { name: "Label green" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Label blue" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    expect(screen.getByText("Green + Blue. Click a color to add or remove it.")).toBeTruthy();
+    // a check mark on each color that is on, so it is not the color alone
+    expect(screen.getByRole("button", { name: "Label blue" }).textContent).toBe("✓");
+    expect(screen.getByRole("button", { name: "Label red" }).textContent).toBe("");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Label green" })));
+    expect(f).toHaveBeenLastCalledWith(
+      "/v1/assets/a6/labels",
+      expect.objectContaining({ body: '{"labels":["blue"]}' }),
+    );
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Label blue" })));
+    expect(f).toHaveBeenLastCalledWith(
+      "/v1/assets/a6/labels",
+      expect.objectContaining({ body: '{"labels":[]}' }),
+    );
+    expect(screen.getByText("Click a color to add it.")).toBeTruthy();
+  });
+
+  it("toggles a color with its key, next to the ones that are on", async () => {
+    const f = fetchMock();
+    show();
+    await act(async () => fireEvent.keyDown(window, { key: "r" }));
+    expect(f).toHaveBeenLastCalledWith(
+      "/v1/assets/a6/labels",
+      expect.objectContaining({ body: '{"labels":["red","green"]}' }),
+    );
+    await act(async () => fireEvent.keyDown(window, { key: "g" }));
+    expect(f).toHaveBeenLastCalledWith(
+      "/v1/assets/a6/labels",
+      expect.objectContaining({ body: '{"labels":["red"]}' }),
+    );
+  });
+
+  it("takes the colors back when the server does not save them", async () => {
+    fetchMock({}, false);
+    show();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Label blue" })));
+    expect(screen.getByRole("button", { name: "Label blue" }).getAttribute("aria-pressed")).toBe(
+      "false",
+    );
+    expect(screen.getByText("Green. Click a color to add or remove it.")).toBeTruthy();
   });
 
   it("goes through the files and closes with the keys, and marks with them", async () => {
@@ -500,12 +584,12 @@ describe("Lightbox, client feedback", () => {
       {
         actor: "Leia O.",
         actorKind: "client" as const,
-        state: state("a6", { stars: 5, label: "green", flag: "yes" }),
+        state: state("a6", { stars: 5, labels: ["green"], flag: "yes" }),
       },
       {
         actor: "Lando C.",
         actorKind: "client" as const,
-        state: state("a6", { stars: 4, label: "green", flag: "maybe" }),
+        state: state("a6", { stars: 4, labels: ["green"], flag: "maybe" }),
       },
     ],
   };

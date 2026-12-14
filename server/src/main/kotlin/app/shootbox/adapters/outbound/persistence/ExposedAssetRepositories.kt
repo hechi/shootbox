@@ -35,13 +35,13 @@ import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.bitwiseAnd
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.inSubQuery
 import org.jetbrains.exposed.v1.core.intLiteral
 import org.jetbrains.exposed.v1.core.isNotNull
-import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.core.notInSubQuery
@@ -187,7 +187,9 @@ class ExposedAssetRepository(
                 starsFourUp = reviewed(cols.stars greaterEq FOUR_STARS).count().toInt(),
                 labels =
                     ColorLabel.entries
-                        .associateWith { l -> reviewed(cols.label eq l.name.lowercase()).count().toInt() },
+                        .associateWith { l ->
+                            reviewed((cols.labels bitwiseAnd LabelBits.bit(l)) neq 0).count().toInt()
+                        },
                 flags =
                     Flag.entries
                         .associateWith { f -> reviewed(cols.flag eq f.name.lowercase()).count().toInt() },
@@ -206,9 +208,10 @@ class ExposedAssetRepository(
                         .where { inShoot and (Assets.kind eq "video") }
                         .count()
                         .toInt(),
+                labelled = reviewed(cols.labels neq 0).count().toInt(),
                 marked =
                     reviewed(
-                        (cols.stars greater 0) or cols.label.isNotNull() or cols.flag.isNotNull() or
+                        (cols.stars greater 0) or (cols.labels neq 0) or cols.flag.isNotNull() or
                             (cols.likes greater 0),
                     ).count().toInt(),
             )
@@ -223,7 +226,7 @@ class ExposedAssetRepository(
         val reviewedJoin: (ColumnSet) -> Join,
         val only: Op<Boolean>,
         val stars: Column<Int>,
-        val label: Column<String?>,
+        val labels: Column<Int>,
         val flag: Column<String?>,
         val likes: ExpressionWithColumnType<Int>,
         val likesOf: (ResultRow) -> Int,
@@ -238,7 +241,7 @@ class ExposedAssetRepository(
                 reviewedJoin = { it.join(ReviewSummaries, JoinType.INNER, Assets.id, ReviewSummaries.assetId) },
                 only = Op.TRUE,
                 stars = ReviewSummaries.stars,
-                label = ReviewSummaries.label,
+                labels = ReviewSummaries.labels,
                 flag = ReviewSummaries.flag,
                 likes = ReviewSummaries.likes,
                 likesOf = { it.getOrNull(ReviewSummaries.likes) ?: 0 },
@@ -254,7 +257,7 @@ class ExposedAssetRepository(
                 reviewedJoin = { it.join(ReviewStates, JoinType.INNER, Assets.id, ReviewStates.assetId) },
                 only = ReviewStates.actorId eq actor,
                 stars = ReviewStates.stars,
-                label = ReviewStates.label,
+                labels = ReviewStates.labels,
                 flag = ReviewStates.flag,
                 likes = Case().When(ReviewStates.liked eq true, intLiteral(1)).Else(intLiteral(0)),
                 likesOf = { if (it.getOrNull(ReviewStates.liked) == true) 1 else 0 },
@@ -267,10 +270,12 @@ class ExposedAssetRepository(
     ): Op<Boolean> {
         var op: Op<Boolean> = Op.TRUE
         f.minStars?.let { op = op and (cols.stars greaterEq it) }
-        f.label?.let { op = op and (cols.label eq it.name.lowercase()) }
+        f.labels?.takeIf { it.isNotEmpty() }?.let {
+            op = op and ((cols.labels bitwiseAnd LabelBits.encode(it)) neq 0)
+        }
         when (f.hasLabel) {
-            true -> op = op and cols.label.isNotNull()
-            false -> op = op and cols.label.isNull()
+            true -> op = op and (cols.labels neq 0)
+            false -> op = op and (Coalesce(cols.labels, intLiteral(0)) eq 0)
             null -> Unit
         }
         f.flag?.let { op = op and (cols.flag eq it.name.lowercase()) }
@@ -301,7 +306,7 @@ class ExposedAssetRepository(
                 }
             person and
                 (
-                    (ReviewStates.stars greater 0) or ReviewStates.label.isNotNull() or
+                    (ReviewStates.stars greater 0) or (ReviewStates.labels neq 0) or
                         ReviewStates.flag.isNotNull() or (ReviewStates.liked eq true)
                 )
         }
