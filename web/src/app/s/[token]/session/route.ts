@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { apiBase } from "@/api/server";
+import { addPerson, cookieHeader, parsePeople, PEOPLE_COOKIE, serializePeople } from "@/lib/guests";
 import { ACCOUNT_COOKIE, GUEST_COOKIE, cookieValue, forwardHeaders, sameOrigin } from "@/lib/proxy";
 import type { NextRequest } from "next/server";
 
@@ -16,6 +17,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ token:
     return Response.json({ status: 403, code: "auth.cross_origin" }, { status: 403 });
   }
   const { token } = await context.params;
+  const people = parsePeople(cookieValue(req.headers.get("cookie"), PEOPLE_COOKIE));
   const headers = forwardHeaders(req.headers);
   // only the account's cookie goes on: a client who is signed in gets a session that is their account
   const account = cookieValue(req.headers.get("cookie"), ACCOUNT_COOKIE);
@@ -52,5 +54,18 @@ export async function POST(req: NextRequest, context: { params: Promise<{ token:
     "set-cookie",
     `${GUEST_COOKIE}=${encodeURIComponent(session.sessionToken)}; Path=/; HttpOnly; SameSite=Lax; Expires=${expires}${secure ? "; Secure" : ""}`,
   );
+  // the browser remembers who joined, so they can switch back later (screen 39); an account is not a person here
+  if (!account) {
+    out.headers.append(
+      "set-cookie",
+      cookieHeader(
+        PEOPLE_COOKIE,
+        serializePeople(
+          addPerson(people, token, { token: session.sessionToken, name: session.displayName }),
+        ),
+        secure,
+      ),
+    );
+  }
   return out;
 }

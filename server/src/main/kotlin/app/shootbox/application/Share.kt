@@ -62,6 +62,12 @@ interface GuestSessionAdmin {
         now: Instant,
     ): List<GuestSession>
 
+    /** Gives the session a new name, and with it the comments, drawings and marks it made. */
+    fun renameSession(
+        id: String,
+        displayName: String,
+    )
+
     fun bindSession(
         id: String,
         userId: String,
@@ -410,6 +416,41 @@ class GuestService(
             guest.accountId != null,
             link.guestsMayRegister,
         )
+    }
+
+    /**
+     * The guest of this link gives themselves another name. Their comments and drawings carry it from now on. A session
+     * that is a client's account is named by the account.
+     */
+    fun rename(
+        token: String,
+        address: String,
+        actor: Actor,
+        displayName: String?,
+    ): GuestInfo {
+        val guest = (actor as? Actor.Guest)?.guest ?: unauthorized("share.session_invalid")
+        val link = linkByToken(token, address)
+        if (link.id != guest.shareId) unauthorized("share.session_invalid")
+        val shoot = usable(link)
+        if (guest.accountId != null) conflict("share.session_is_account")
+        val name = cleanName(displayName)
+        if (name != guest.displayName) {
+            shares.renameSession(guest.sessionId, name)
+            audit.record(
+                AuditEntry(
+                    ids.newId(),
+                    shoot.orgId,
+                    shoot.id,
+                    name,
+                    "guest.renamed",
+                    mapOf("share" to link.id, "previous" to guest.displayName, "displayName" to name),
+                    now(),
+                    guest.sessionId,
+                    if (link.role == ShareRole.CLIENT) ActorKind.CLIENT else ActorKind.TEAM,
+                ),
+            )
+        }
+        return me(token, address, Actor.Guest(guest.copy(displayName = name)))
     }
 
     /** The link a guest session belongs to, checked against the address they came by. */

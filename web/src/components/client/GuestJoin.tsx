@@ -38,7 +38,12 @@ export function GuestJoin({
         }),
       });
       if (res.ok) {
-        router.refresh();
+        // from "Someone else" the address still asks for a name: go to the gallery; else load it again
+        if (new URLSearchParams(window.location.search).get("join") === "1") {
+          router.replace(`/s/${encodeURIComponent(token)}`);
+        } else {
+          router.refresh();
+        }
         return;
       }
       setError(

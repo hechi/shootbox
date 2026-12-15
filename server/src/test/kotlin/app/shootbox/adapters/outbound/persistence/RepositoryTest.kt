@@ -1081,6 +1081,63 @@ class RepositoryTest {
 
     @ParameterizedTest
     @EnumSource(DbKind::class)
+    fun `renaming a guest session renames its comments, drawings and marks, and nobody else's`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            val l = link(s.id, 1)
+            shares.create(l)
+            val a = newAsset(s.id, 1)
+            assets.create(a)
+            val leia = "00000000-0000-4000-8000-0000000000b1"
+            val luke = "00000000-0000-4000-8000-0000000000b2"
+            for ((n, id) in listOf(leia, luke).withIndex()) {
+                shares.createSession(
+                    app.shootbox.application.GuestSession(id, l.id, "hash-r$n", "Guest $n", t0, t0.plusSeconds(99)),
+                )
+            }
+            comments.create(comment(a, 1).copy(author = author(id = leia, name = "Leia O.")))
+            comments.create(comment(a, 2).copy(author = author(id = luke, name = "Luke S.")))
+            // a team member with the same id stays as they are
+            comments.create(
+                comment(a, 3).copy(author = author(app.shootbox.domain.AuthorKind.USER, leia, "Han S.", false)),
+            )
+            val pin =
+                app.shootbox.domain.Shape(
+                    app.shootbox.domain.ShapeType.PIN,
+                    listOf(app.shootbox.domain.Point(0.5, 0.5)),
+                )
+            annotations.create(
+                app.shootbox.domain.Annotation(
+                    "00000000-0000-4000-8000-000000008601",
+                    a.id,
+                    1,
+                    author(id = leia, name = "Leia O."),
+                    pin,
+                    null,
+                    null,
+                    t0,
+                ),
+            )
+            reviews.save(leia, rec(a, 1, 4).copy(updatedBy = "Leia O."), 0) shouldBe true
+            reviews.save(luke, rec(a, 1, 2).copy(updatedBy = "Luke S."), 0) shouldBe true
+
+            shares.renameSession(leia, "Leia Organa")
+
+            shares.findSessionById(leia)!!.displayName shouldBe "Leia Organa"
+            shares.findSessionById(luke)!!.displayName shouldBe "Guest 1"
+            comments.listForAsset(a.id).map { it.author.name } shouldContainExactly
+                listOf("Leia Organa", "Luke S.", "Han S.")
+            annotations
+                .listForAsset(a.id)
+                .single()
+                .author.name shouldBe "Leia Organa"
+            reviews.picks(a.id).associate { it.actorId to it.record.updatedBy } shouldBe
+                mapOf(leia to "Leia Organa", luke to "Luke S.")
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
     fun `many guests marking at once leave a rollup that matches all their marks`(kind: DbKind) =
         withDb(kind) {
             val s = shoot()

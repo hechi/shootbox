@@ -598,6 +598,11 @@ class MembersApiTest {
             // somebody who is not a client, no sign-in, no guest, or another link
             call(post, "/share/$link/claim", cookie = t, headers = guest(session)).status.value shouldBe 403
             call(post, "/share/$link/claim", headers = guest(session)).status.value shouldBe 401
+            // a session that is the account takes the account's name
+            call(patch, "/share/$link/me", """{"displayName":"Someone"}""", headers = guest(session)).let {
+                it.status.value shouldBe 409
+                it.bodyAsText() shouldContain "share.session_is_account"
+            }
             call(post, "/share/$link/claim", cookie = client).status.value shouldBe 401
             val other = newShoot(t, "Other")
             val (otherLink, _) = joinLink(other, t, "Rey")

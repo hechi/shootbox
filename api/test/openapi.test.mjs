@@ -118,6 +118,14 @@ test("a file can be renamed and given a caption and tags by the team", () => {
   assert.ok(spec.paths["/assets/{assetId}"].delete.description.includes("Permanent"));
 });
 
+test("a guest can change their own name", () => {
+  const op = spec.paths["/share/{token}/me"].patch;
+  assert.equal(op.operationId, "renameShareGuest");
+  assert.deepEqual(op.security, [{ shareSession: [] }]);
+  assert.deepEqual(op.requestBody.content["application/json"].schema.required, ["displayName"]);
+  assert.ok(op.description.includes("share.session_is_account"));
+});
+
 test("error responses use problem+json with a message code", () => {
   const err = spec.components.responses.Error.content["application/problem+json"].schema;
   assert.equal(err.$ref, "#/components/schemas/Problem");

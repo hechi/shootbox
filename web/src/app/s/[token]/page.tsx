@@ -6,6 +6,9 @@ import { BrandScope } from "@/components/brand/BrandScope";
 import { ClientGallery } from "@/components/client/ClientGallery";
 import { ClientHeader } from "@/components/client/ClientHeader";
 import { AutoJoin } from "@/components/client/AutoJoin";
+import { AutoSwitch } from "@/components/client/AutoSwitch";
+import { parsePeople, peopleOf, PEOPLE_COOKIE } from "@/lib/guests";
+import { GUEST_COOKIE } from "@/lib/proxy";
 import { LiveRefresh } from "@/components/gallery/LiveRefresh";
 import { GuestJoin } from "@/components/client/GuestJoin";
 import { Presentation } from "@/components/presentation/Presentation";
@@ -61,8 +64,12 @@ export default async function SharePage({ params, searchParams }: Props) {
       return <Gone title={t("gone.title")} text={t("gone.text")} />;
     throw e;
   }
+  const jar = await cookies();
+  const stored = parsePeople(jar.get(PEOPLE_COOKIE)?.value)[token] ?? [];
+  const search = await searchParams;
+  const someoneElse = search.join === "1";
   const guest = await guestOf(token);
-  if (!guest) {
+  if (!guest || someoneElse) {
     const join = (
       <GuestJoin
         token={token}
@@ -73,7 +80,12 @@ export default async function SharePage({ params, searchParams }: Props) {
     );
     return (
       <BrandScope theme={info.theme} accent={info.accentColor ?? defaultAccent[info.theme]}>
-        {!info.passwordRequired && (await signedInClient()) ? (
+        {someoneElse ? (
+          join
+        ) : stored.length > 0 ? (
+          // somebody joined this link in this browser before: they go on, the name page only if none is left
+          <AutoSwitch token={token} fallback={join} />
+        ) : !info.passwordRequired && (await signedInClient()) ? (
           <AutoJoin token={token} fallback={join} />
         ) : (
           join
@@ -81,7 +93,16 @@ export default async function SharePage({ params, searchParams }: Props) {
       </BrandScope>
     );
   }
-  const { filter } = parseGalleryQuery(await searchParams);
+  const { filter } = parseGalleryQuery(search);
+  const current = jar.get(GUEST_COOKIE)?.value;
+  // a client's account has its own name and no list of people
+  const people = guest.hasAccount
+    ? undefined
+    : peopleOf(
+        parsePeople(jar.get(PEOPLE_COOKIE)?.value),
+        token,
+        current ? { token: current, name: guest.displayName } : undefined,
+      ).map((p) => ({ name: p.name, current: p.token === current }));
   const api = assetQuery({ filter, sort: "name" });
   const page = await guestGet<AssetPage>(`/shoots/${guest.shootId}/assets?${api}`);
   const look = guest.branding;
@@ -114,6 +135,8 @@ export default async function SharePage({ params, searchParams }: Props) {
         studioName={guest.studioName}
         shootName={guest.shootName}
         guestName={guest.displayName}
+        token={token}
+        people={people}
       />
       <ClientGallery
         token={token}

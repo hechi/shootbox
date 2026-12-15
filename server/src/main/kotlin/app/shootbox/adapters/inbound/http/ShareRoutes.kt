@@ -3,6 +3,7 @@ package app.shootbox.adapters.inbound.http
 
 import app.shootbox.application.Change
 import app.shootbox.application.GuestAccountService
+import app.shootbox.application.GuestInfo
 import app.shootbox.application.GuestService
 import app.shootbox.application.ShareCreate
 import app.shootbox.application.ShareLink
@@ -163,25 +164,14 @@ private fun Route.publicShareRoutes(
         )
     }
     get("/share/{token}/me") {
-        val me = guests.me(call.token(), call.remoteAddress(settings), authn.actor(call))
-        val g = me.principal
-        call.response.header("Cache-Control", "no-store")
-        call.respond(
-            ShareGuestDto(
-                g.displayName,
-                g.shootId.value,
-                me.shootName,
-                me.studioName,
-                me.clientName,
-                me.coverAssetId,
-                me.shootDate?.toString(),
-                me.hasAccount,
-                me.guestsMayRegister,
-                me.branding.forLink(),
-                g.role.name.lowercase(),
-                g.tools.toDto(),
-            ),
-        )
+        call.respondGuest(guests.me(call.token(), call.remoteAddress(settings), authn.actor(call)))
+    }
+    patch("/share/{token}/me") {
+        val body = call.receive<JsonObject>()
+        val name =
+            (body["displayName"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                ?: invalid("displayName", "share.display_name.invalid")
+        call.respondGuest(guests.rename(call.token(), call.remoteAddress(settings), authn.actor(call), name))
     }
     post("/share/{token}/session") {
         val body = call.receive<JsonObject>()
@@ -357,4 +347,26 @@ private fun parseUpdate(body: JsonObject): ShareUpdate {
         )
     if (errors.isNotEmpty()) throw ValidationException(errors)
     return update
+}
+
+/** The guest of a link as `GET` and `PATCH /share/{token}/me` answer. */
+private suspend fun ApplicationCall.respondGuest(me: GuestInfo) {
+    val g = me.principal
+    response.header("Cache-Control", "no-store")
+    respond(
+        ShareGuestDto(
+            g.displayName,
+            g.shootId.value,
+            me.shootName,
+            me.studioName,
+            me.clientName,
+            me.coverAssetId,
+            me.shootDate?.toString(),
+            me.hasAccount,
+            me.guestsMayRegister,
+            me.branding.forLink(),
+            g.role.name.lowercase(),
+            g.tools.toDto(),
+        ),
+    )
 }

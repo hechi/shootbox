@@ -1668,6 +1668,41 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ShareGuest"
+    patch:
+      tags: [Shares]
+      operationId: renameShareGuest
+      summary: Change the name of the guest of this link
+      description: |
+        The guest's own name, for a session opened with a name (`X-Share-Session` of this link). The name is trimmed,
+        1 to 80 characters, without control characters (422 `share.display_name.invalid`). The comments and drawings
+        of the session show the new name from then on, and so does what the photographer sees of the client's marks.
+        A session that is a client's account takes its name from the account and cannot be renamed here
+        (409 `share.session_is_account`). Written to the audit log as `guest.renamed` with the old and the new name.
+      parameters:
+        - $ref: "#/components/parameters/ShareToken"
+      security:
+        - shareSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [displayName]
+              properties:
+                displayName:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: The guest, with the new name.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShareGuest"
   /share/{token}/claim:
     post:
       tags: [Shares]

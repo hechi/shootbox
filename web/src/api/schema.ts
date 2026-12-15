@@ -478,6 +478,9 @@ export interface paths {
          *     them). Guests need the downloads tool on their link and on the shoot. Files that are not ready are left out.
          *     A file name that appears twice gets " (2)" before its extension. At most two ZIP files are made at the same
          *     time on a server; others are told to try again (429 `download.busy`).
+         *
+         *     `assets` limits the ZIP to these files of the shoot, for a selection. Ids of other shoots are left out like
+         *     files that are not ready; when none is left, 404 `shoot.no_files`.
          */
         get: operations["downloadShoot"];
         put?: never;
@@ -929,7 +932,15 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change the name of the guest of this link
+         * @description The guest's own name, for a session opened with a name (`X-Share-Session` of this link). The name is trimmed,
+         *     1 to 80 characters, without control characters (422 `share.display_name.invalid`). The comments and drawings
+         *     of the session show the new name from then on, and so does what the photographer sees of the client's marks.
+         *     A session that is a client's account takes its name from the account and cannot be renamed here
+         *     (409 `share.session_is_account`). Written to the audit log as `guest.renamed` with the old and the new name.
+         */
+        patch: operations["renameShareGuest"];
         trace?: never;
     };
     "/share/{token}/claim": {
@@ -3187,7 +3198,10 @@ export interface operations {
     };
     downloadShoot: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Comma-separated ids of files of the shoot, at most 100. A malformed or longer list is 422 `download.assets_invalid`. */
+                assets?: string;
+            };
             header?: never;
             path: {
                 shootId: components["parameters"]["ShootId"];
@@ -3927,6 +3941,35 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description The guest. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareGuest"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    renameShareGuest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: components["parameters"]["ShareToken"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    displayName: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The guest, with the new name. */
             200: {
                 headers: {
                     [name: string]: unknown;

@@ -37,6 +37,8 @@ A client opens the link, enters a name, and reviews. They never need an account.
 
 Clients rate (1 to 5 stars), give a photo one or several color labels (click a color to add it, click again to take it away), flag it Yes, Maybe or No, like it, comment, and draw on the photo. In the lightbox, **Hide scribbles** (or S) shows the photo without the drawings for the visit, and **Fullscreen** (or F) shows it alone on the screen: Escape leaves full screen, the arrow keys go on to the next photo. When they are done they press **Send selection**.
 
+Two people can review on the same computer. Clicking the name at the top opens a menu: **+ Someone else** asks for another name, and each person who joined in this browser is listed there, so they can switch back to their own marks. **Change my name** fixes the name, and the photographer sees the new one. **Leave on this browser** makes the browser forget a person; their marks stay with the photographer but can no longer be changed from there.
+
 ## Inbox and activity
 
 - **Inbox** lists what needs an answer: unresolved client comments and selections that were sent. Reply goes to the photo. **Resolve** takes a comment out. **Open selection** opens the shoot with only the files that client marked.

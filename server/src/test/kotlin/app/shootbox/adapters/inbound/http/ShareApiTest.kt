@@ -3,6 +3,7 @@ package app.shootbox.adapters.inbound.http
 
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldStartWith
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsBytes
@@ -593,6 +594,68 @@ class ShareApiTest {
         }
 
     // ---- the client gallery ----
+
+    @Test
+    fun `a guest changes their name, and their comments and marks follow`() =
+        apiTest {
+            val w = world()
+            val link = link(w)
+            val token = tokenOf(link)
+            val s = join(link, "Leia O.")
+            val other = join(link, "Luke S.")
+            call(
+                post,
+                "/assets/${w.ready}/comments",
+                """{"body":"Love it"}""",
+                headers = guest(s),
+            ).status.value shouldBe
+                201
+            call(post, "/assets/${w.ready}/comments", """{"body":"Me too"}""", headers = guest(other))
+            call(put, "/assets/${w.ready}/rating", """{"stars":4}""", headers = guest(s))
+
+            val r = call(patch, "/share/$token/me", """{"displayName":"  Leia Organa "}""", headers = guest(s))
+            r.status.value shouldBe 200
+            conforms("/share/{token}/me", "patch", r, "ShareGuest")
+            parse(r.bodyAsText()).str("displayName") shouldBe "Leia Organa"
+            parse(call(get, "/share/$token/me", headers = guest(s)).bodyAsText()).str("displayName") shouldBe
+                "Leia Organa"
+            // the photographer sees the new name on the comment and on the marks; the other guest keeps theirs
+            val comments = parse(call(get, "/assets/${w.ready}/comments", cookie = w.t).bodyAsText()).items()
+            comments.map { it.str("author") }.toSet() shouldBe setOf("Leia Organa", "Luke S.")
+            call(get, "/assets/${w.ready}/picks", cookie = w.t).bodyAsText() shouldContain "Leia Organa"
+
+            // the same name again writes nothing; a wrong name or another link is refused
+            call(
+                patch,
+                "/share/$token/me",
+                """{"displayName":"Leia Organa"}""",
+                headers = guest(s),
+            ).status.value shouldBe
+                200
+            for (bad in listOf("""{"displayName":"   "}""", """{"displayName":7}""", "{}")) {
+                val e = call(patch, "/share/$token/me", bad, headers = guest(s))
+                e.status.value shouldBe 422
+                e.bodyAsText() shouldContain "share.display_name.invalid"
+            }
+            val second = tokenOf(link(w))
+            call(patch, "/share/$second/me", """{"displayName":"X"}""", headers = guest(s)).status.value shouldBe 401
+            call(patch, "/share/$token/me", """{"displayName":"X"}""").status.value shouldBe 401
+            call(patch, "/share/$token/me", """{"displayName":"X"}""", cookie = w.t).status.value shouldBe 401
+
+            val renamed =
+                harness.persistence.dataSource.connection.use { c ->
+                    c
+                        .createStatement()
+                        .executeQuery(
+                            "SELECT actor, data FROM audit_log WHERE action = 'guest.renamed'",
+                        ).use {
+                            generateSequence { if (it.next()) it.getString(1) to it.getString(2) else null }.toList()
+                        }
+                }
+            renamed.size shouldBe 1
+            renamed.single().first shouldBe "Leia Organa"
+            renamed.single().second shouldContain "Leia O."
+        }
 
     @Test
     fun `the link names the studio and a guest can ask who they are`() =

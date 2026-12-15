@@ -4,6 +4,7 @@ package app.shootbox.adapters.outbound.persistence
 import app.shootbox.application.GuestSession
 import app.shootbox.application.ShareLink
 import app.shootbox.application.ShareRepository
+import app.shootbox.domain.AuthorKind
 import app.shootbox.domain.ShareRole
 import app.shootbox.domain.ShootId
 import org.jetbrains.exposed.v1.core.JoinType
@@ -133,6 +134,24 @@ class ExposedShareRepository(
                 }.orderBy(ShareSessions.createdAt to SortOrder.ASC, ShareSessions.id to SortOrder.ASC)
                 .map { it.toSession() }
         }
+
+    override fun renameSession(
+        id: String,
+        displayName: String,
+    ) {
+        transaction(db) {
+            ShareSessions.update({ ShareSessions.id eq id }) { it[ShareSessions.displayName] = displayName }
+            val guest = AuthorKind.GUEST.name.lowercase()
+            Comments.update({ (Comments.authorId eq id) and (Comments.authorKind eq guest) }) {
+                it[authorName] = displayName
+            }
+            Annotations.update({ (Annotations.authorId eq id) and (Annotations.authorKind eq guest) }) {
+                it[authorName] = displayName
+            }
+            // the marks of the session show who set them
+            ReviewStates.update({ ReviewStates.actorId eq id }) { it[updatedBy] = displayName }
+        }
+    }
 
     override fun bindSession(
         id: String,

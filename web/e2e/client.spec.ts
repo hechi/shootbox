@@ -60,6 +60,55 @@ test("a client opens the link, picks photos, and the picks stay", async ({ page 
   await expect(photo(page, "IMG_0401.jpg")).toBeVisible();
 });
 
+test("two people on one browser switch, rename and leave (screens 39 to 41)", async ({ page }) => {
+  const link = env("SHOOTBOX_E2E_CLIENT_LINK");
+  const menu = (name: string) => page.getByRole("button", { name: `${name}: who is reviewing` });
+  await join(page, link, "Mara J.");
+  const first = photo(page, "IMG_0403.jpg");
+  await first.hover();
+  await first.getByRole("button", { name: "4 of 5 stars" }).click();
+  await expect(first).toHaveAccessibleName(/IMG_0403\.jpg, 4 stars/);
+
+  // somebody else takes the laptop: their own name, their own marks
+  await menu("Mara J.").click();
+  await expect(page.getByText("Reviewing on this browser")).toBeVisible();
+  await page.getByRole("link", { name: /Someone else/ }).click();
+  await page.getByLabel("Your name").fill("Kyle K.");
+  await page.getByRole("button", { name: "Open gallery" }).click();
+  await expect(menu("Kyle K.")).toBeVisible();
+  await expect(photo(page, "IMG_0403.jpg")).not.toHaveAccessibleName(/4 stars/);
+
+  // back to the first person, with her marks
+  await menu("Kyle K.").click();
+  await page.getByRole("button", { name: "Mara J.", exact: true }).click();
+  await expect(menu("Mara J.")).toBeVisible();
+  await expect(photo(page, "IMG_0403.jpg")).toHaveAccessibleName(/4 stars/);
+
+  // a new name; the marks stay
+  await menu("Mara J.").click();
+  await page.getByRole("button", { name: "Change my name" }).click();
+  await page.getByLabel("Your name").fill("Mara Jade");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(menu("Mara Jade")).toBeVisible();
+  await page.reload();
+  await expect(menu("Mara Jade")).toBeVisible();
+  await expect(photo(page, "IMG_0403.jpg")).toHaveAccessibleName(/4 stars/);
+
+  // this browser forgets her: Kyle goes on, and after him the name page comes
+  await menu("Mara Jade").click();
+  await page.getByRole("button", { name: "Leave on this browser…" }).click();
+  await expect(
+    page.getByRole("alertdialog", { name: "Remove Mara Jade from this browser?" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Remove" }).click();
+  await expect(menu("Kyle K.")).toBeVisible();
+  await menu("Kyle K.").click();
+  await expect(page.getByRole("button", { name: /Mara Jade/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Leave on this browser…" }).click();
+  await page.getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByLabel("Your name")).toBeVisible();
+});
+
 test("sending the selection reaches the photographer", async ({ page, browser }) => {
   await join(page, env("SHOOTBOX_E2E_CLIENT_LINK"), "Finn");
   const tile = photo(page, "IMG_0403.jpg");

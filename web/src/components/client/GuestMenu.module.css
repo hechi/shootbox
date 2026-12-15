@@ -1,0 +1,276 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* screens 39 to 41: the client's name and who is reviewing on this browser */
+.root {
+  position: relative;
+}
+
+.chip {
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 10px;
+  height: 48px;
+  /* the chip reaches past the name to the right, as on screen 39 */
+  margin-right: -34px;
+  padding: 0 18px 0 10px;
+  border: 0;
+  border-radius: 24px;
+  background: none;
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 17px;
+  cursor: pointer;
+}
+
+.chip:hover,
+.chipOpen {
+  background: var(--surface-active);
+}
+
+.avatar {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.chevron {
+  margin-left: -2px;
+  color: var(--text-4);
+  font-size: 12px;
+}
+
+.menu {
+  position: absolute;
+  z-index: 40;
+  top: 56px;
+  right: -98px;
+  box-sizing: border-box;
+  width: 260px;
+  padding: 15px 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 40%);
+}
+
+.heading {
+  margin: 0 16px 9px;
+  color: var(--heading-quiet);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 1.5px;
+  line-height: 13px;
+  text-transform: uppercase;
+}
+
+.people {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0 8px;
+  list-style: none;
+}
+
+.person {
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 40px;
+  padding: 0 12px 0 7px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 17px;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.person:hover,
+.current {
+  background: var(--surface-active);
+}
+
+.current {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.personAvatar {
+  display: grid;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.personName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.check {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.plus {
+  margin-right: -4px;
+  padding-left: 1px;
+}
+
+.divider {
+  height: 1px;
+  margin: 4px 0 0;
+  background: var(--line);
+}
+
+.actions {
+  display: grid;
+  padding: 5px 0 0;
+}
+
+.action {
+  height: 36px;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 17px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.action:hover {
+  background: var(--surface-active);
+}
+
+.danger {
+  color: var(--no);
+}
+
+.form {
+  display: grid;
+  padding: 15px 16px 4px;
+}
+
+.label {
+  margin-bottom: 7px;
+  color: var(--heading-quiet);
+  font-size: 11px;
+  letter-spacing: 1.5px;
+  line-height: 13px;
+  text-transform: uppercase;
+}
+
+.input {
+  /* a text field is wider than the menu by itself: it takes the column's width */
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  height: 44px;
+  padding: 0 13px;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  outline: none;
+  background: var(--surface-active);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+}
+
+.hint {
+  margin: 6px 0 0;
+  color: var(--heading-quiet);
+  font-size: 11px;
+  line-height: 15px;
+}
+
+.buttons {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.leaveButtons {
+  margin-top: 7px;
+}
+
+.cancel {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-4);
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.save,
+.remove {
+  height: 32px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 16px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.save {
+  min-width: 64px;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.remove {
+  min-width: 80px;
+  padding: 0 12px;
+  background: #b3261e;
+  color: #fff;
+}
+
+.question {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 19px;
+}
+
+.body {
+  margin: 4px 0 0;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.error {
+  margin: 8px 16px 0;
+  color: var(--no);
+  font-size: 12px;
+}

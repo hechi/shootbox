@@ -658,6 +658,15 @@ class FakeShares : ShareRepository {
             s.expiresAt.isAfter(now) && links[s.shareId]?.shootId == shootId
         }.sortedBy { it.createdAt }
 
+    override fun renameSession(
+        id: String,
+        displayName: String,
+    ) {
+        sessions.entries.firstOrNull { it.value.id == id }?.let {
+            sessions[it.key] = it.value.copy(displayName = displayName)
+        }
+    }
+
     override fun bindSession(
         id: String,
         userId: String,
