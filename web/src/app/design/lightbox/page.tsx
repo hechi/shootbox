@@ -21,6 +21,7 @@ export default async function DesignLightbox({
     clients?: string;
     hidden?: string;
     info?: string;
+    caption?: string;
   }>;
 }) {
   if (process.env.SHOOTBOX_DESIGN_FIXTURES !== "1") notFound();
@@ -44,6 +45,8 @@ export default async function DesignLightbox({
           width: width || 960,
           height: height || 640,
           ...(query.info ? infoAsset : {}),
+          // screen 26 with the caption the team wrote
+          ...(query.caption ? { caption: infoAsset.caption } : {}),
         }}
         comments={f.comments}
         annotations={phone ? [] : f.annotations}
@@ -59,8 +62,8 @@ export default async function DesignLightbox({
         initialHideScribbles={query.hidden !== undefined}
         revisions={query.versions ? clientVersionsFixture : undefined}
         clientFeedback={query.clients ? clientFeedbackFixture : undefined}
-        // screen 36: the Info tab, with a new name being typed
-        canEdit
+        // screen 36: the Info tab, with a new name being typed; screen 26 is a client's view, without it
+        canEdit={!query.versions}
         initialTab={query.info ? "info" : "feedback"}
         infoPreset={query.info ? { stem: "pier_golden_hour" } : undefined}
       />

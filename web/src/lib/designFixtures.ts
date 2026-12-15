@@ -990,8 +990,8 @@ export const clientFeedbackFixture: AssetPicks = {
     average: 4.3,
     rated: 3,
     likes: 3,
-    labels: { red: 0, yellow: 0, green: 2, blue: 0, purple: 1 },
-    flags: { yes: 2, maybe: 1, no: 0 },
+    labels: { red: 1, yellow: 0, green: 2, blue: 0, purple: 0 },
+    flags: { yes: 1, maybe: 1, no: 1 },
     clients: 4,
   },
   quiet: ["Luke S."],
@@ -1012,9 +1012,9 @@ export const clientFeedbackFixture: AssetPicks = {
       state: { assetId: "a6", version: 1, stars: 4, labels: ["green"], flag: "maybe", liked: true },
     },
     {
-      actor: "Chewie W.",
+      actor: "Chewie",
       actorKind: "client",
-      state: { assetId: "a6", version: 1, stars: 4, labels: ["purple"], flag: "yes", liked: true },
+      state: { assetId: "a6", version: 1, stars: 4, labels: ["red"], flag: "no", liked: true },
     },
   ],
 };

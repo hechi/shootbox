@@ -561,7 +561,8 @@ export function Lightbox({
                     </button>
                   </>
                 ) : null}
-                {canFull ? (
+                {/* in the proofing theme the button sits in the brightness row instead (screen 14) */}
+                {canFull && !proof ? (
                   <button
                     type="button"
                     className={`${styles.tool} ${styles.fullscreen}`}
@@ -684,9 +685,8 @@ export function Lightbox({
         ) : (
           <h2 className={styles.panelTitle}>{t("lightbox.feedback")}</h2>
         )}
-        {mode === "guest" && current.caption ? (
-          <p className={styles.caption}>{current.caption}</p>
-        ) : null}
+        {/* those who cannot open the Info tab, clients above all, read the caption here */}
+        {!canEdit && current.caption ? <p className={styles.caption}>{current.caption}</p> : null}
         {tab === "info" ? (
           <FileInfo
             asset={current}

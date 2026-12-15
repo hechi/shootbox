@@ -741,6 +741,12 @@ describe("Lightbox full screen", () => {
     expect(request).not.toHaveBeenCalled();
   });
 
+  it("has one button in the proofing theme, in the brightness row", () => {
+    support(true);
+    show({ theme: "light-gray" });
+    expect(screen.getAllByRole("button", { name: /Fullscreen/ })).toHaveLength(1);
+  });
+
   it("shows the picture alone, with F and the button, and leaves it with Escape or F", async () => {
     support(true);
     const f = fetchMock();
@@ -940,7 +946,7 @@ describe("Lightbox info (screen 36)", () => {
   });
 
   it("shows clients the caption, and no tags", () => {
-    show({ mode: "guest", api: "/g/v1", asset: info, canEdit: false });
+    show({ mode: "guest", api: "/g/v1", asset: info });
     expect(screen.getByText("Golden hour.")).toBeTruthy();
     expect(screen.queryByText("pier")).toBeNull();
   });

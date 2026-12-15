@@ -378,6 +378,11 @@ section:has(.flags) .section {
   min-width: 48px;
 }
 
+/* "Maybe" a little tighter, so Yes, Maybe, No and the heart stay on one row of the panel (288px) */
+.flag:nth-child(2) {
+  padding: 0 11px;
+}
+
 .heart {
   min-width: 96px;
   padding: 0 14px;

@@ -20,6 +20,8 @@ export default function DesignVideo() {
       strip={f.assets.map((a) => ({ asset: a, href: "#" }))}
       closeHref="#"
       tools={{}}
+      // the team's lightbox has the Feedback and Info tabs (screens 18 and 36)
+      canEdit
       canDownload
       gradients={f.gradients}
       initialVideo={{ timeMs: 7000, selection: { startMs: 7000, endMs: 9000 }, playing: true }}
