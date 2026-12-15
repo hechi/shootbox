@@ -100,6 +100,67 @@ test("the photographer goes through the files, marks, comments and draws", async
   await page.reload();
   await expect(page.locator("svg path")).toHaveCount(0);
 
+  // scribbles can be left off the picture for the visit, and come back with S or the pen
+  const paths = page.locator("svg path");
+  const heading = page.getByRole("heading", { level: 1 });
+  await page.getByRole("button", { name: "Pen", exact: true }).click();
+  const pic = (await page.getByRole("img", { name: "Photo IMG_0402.jpg" }).boundingBox())!;
+  await page.mouse.move(pic.x + pic.width * 0.3, pic.y + pic.height * 0.3);
+  await page.mouse.down();
+  await page.mouse.move(pic.x + pic.width * 0.5, pic.y + pic.height * 0.5, { steps: 8 });
+  await page.mouse.up();
+  await expect(paths).toHaveCount(1);
+  await page.getByRole("button", { name: "Hide scribbles" }).click();
+  await expect(paths).toHaveCount(0);
+  const showScribbles = page.getByRole("button", { name: "Show scribbles" });
+  await expect(showScribbles).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("ArrowRight");
+  await expect(heading).toHaveText(/IMG_0403\.jpg\s*3 \/ 3/);
+  await expect(showScribbles).toBeVisible(); // still off in the next file
+  await page.keyboard.press("ArrowLeft");
+  await expect(heading).toHaveText(/IMG_0402\.jpg/);
+  await expect(paths).toHaveCount(0);
+  await page.keyboard.press("s");
+  await expect(paths).toHaveCount(1); // the same scribble, not lost
+  await page.keyboard.press("S");
+  await expect(paths).toHaveCount(0);
+  await page.getByRole("button", { name: "Pen", exact: true }).click();
+  await expect(paths).toHaveCount(1); // the pen shows them again
+
+  // full screen: the picture alone, filling the screen, with only moving on, S and F
+  const fullscreen = () => page.evaluate(() => document.fullscreenElement !== null);
+  const feedback = page.getByRole("heading", { name: "Feedback", exact: true });
+  await page.keyboard.press("f");
+  await expect.poll(fullscreen).toBe(true);
+  await expect(feedback).toBeHidden();
+  await expect(page.getByRole("link", { name: "‹ Close" })).toBeHidden();
+  await expect(paths).toHaveCount(1);
+  const big = (await page.getByRole("img", { name: "Photo IMG_0402.jpg" }).boundingBox())!;
+  const view = page.viewportSize()!;
+  expect(big.width >= view.width - 1 || big.height >= view.height - 1).toBe(true);
+  await expect(page.getByText(/Esc leaves fullscreen/)).toBeVisible();
+  await page.keyboard.press("1"); // not given in full screen
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("img", { name: "Photo IMG_0403.jpg" })).toBeVisible();
+  expect(await fullscreen()).toBe(true);
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByRole("img", { name: "Photo IMG_0402.jpg" })).toBeVisible();
+  const url = page.url();
+  await page.keyboard.press("Escape");
+  await expect.poll(fullscreen).toBe(false);
+  await expect(feedback).toBeVisible();
+  expect(page.url()).toBe(url); // Escape left full screen and did not close
+  await expect(page.getByRole("button", { name: "Clear the stars" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  ); // still the 5 from before, the 1 was not given
+  await page.getByRole("button", { name: /Fullscreen/ }).click();
+  await expect.poll(fullscreen).toBe(true);
+  await page.keyboard.press("f");
+  await expect.poll(fullscreen).toBe(false);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(paths).toHaveCount(0);
+
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(new RegExp(`/shoots/${env("SHOOTBOX_E2E_GALLERY")}(\\?|$)`));
 });

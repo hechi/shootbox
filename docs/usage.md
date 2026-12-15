@@ -26,7 +26,7 @@ A client opens the link, enters a name, and reviews. They never need an account.
 
 ## What clients do
 
-Clients rate (1 to 5 stars), give a photo one or several color labels (click a color to add it, click again to take it away), flag it Yes, Maybe or No, like it, comment, and draw on the photo. When they are done they press **Send selection**.
+Clients rate (1 to 5 stars), give a photo one or several color labels (click a color to add it, click again to take it away), flag it Yes, Maybe or No, like it, comment, and draw on the photo. In the lightbox, **Hide scribbles** (or S) shows the photo without the drawings for the visit, and **Fullscreen** (or F) shows it alone on the screen: Escape leaves full screen, the arrow keys go on to the next photo. When they are done they press **Send selection**.
 
 ## Inbox and activity
 

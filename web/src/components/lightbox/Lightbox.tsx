@@ -42,6 +42,8 @@ const penColors = [
 // the extra look of a chosen flag when the gallery has "Colored flags" on; Yes is the green of every chosen flag
 const flagColor = { yes: "", maybe: styles.flagMaybe, no: styles.flagNo } as const;
 
+const HIDE_KEY = "sb.lightbox.scribblesHidden";
+
 const flagKeys = {
   yes: "lightbox.flagYes",
   maybe: "lightbox.flagMaybe",
@@ -102,6 +104,7 @@ export function Lightbox({
   versionsHref,
   gradients,
   initialPen = false,
+  initialHideScribbles = false,
   initialVideo,
   canvasBrightness = 50,
   showColorProfile = true,
@@ -129,6 +132,8 @@ export function Lightbox({
   gradients?: Record<string, [string, string]>;
   /** Start with the pen on, for design checks. */
   initialPen?: boolean;
+  /** Start with the scribbles left off the picture, for design checks (screen 32). */
+  initialHideScribbles?: boolean;
   /** Where a clip stands, for design checks: the time, the selected section, and whether it plays. */
   initialVideo?: { timeMs: number; selection: Range | null; playing: boolean };
   /** How bright the neutral canvas of the proofing theme starts, until the person moves the slider. */
@@ -156,6 +161,24 @@ export function Lightbox({
   const [brightness, setBrightness] = useState(canvasBrightness);
   const root = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  /** Scribbles are only left off the picture: they stay in `annotations` and on the server. Lasts for the visit. */
+  const [hideScribbles, setHidden] = useState(false);
+  /** Whether the browser can show an element full screen, and whether the lightbox is. */
+  const [canFull, setCanFull] = useState(false);
+  const [full, setFull] = useState(false);
+  const [hint, setHint] = useState(false);
+  /** When the browser itself ended full screen (its own Escape), so that the same Escape does not close the lightbox. */
+  const leftFullAt = useRef(0);
+  /** True while the lightbox asked to leave full screen, so that this does not count as the browser's Escape. */
+  const exiting = useRef(false);
+  /** The lightbox is made anew for every file, so "hidden" is kept for the visit in the session, until it is closed. */
+  const setHideScribbles = (hide: boolean | ((was: boolean) => boolean)) => {
+    const next = typeof hide === "function" ? hide(hideScribbles) : hide;
+    setHidden(next);
+    if (next) sessionStorage.setItem(HIDE_KEY, "1");
+    else sessionStorage.removeItem(HIDE_KEY);
+  };
+  const leave = () => sessionStorage.removeItem(HIDE_KEY);
   const [timeMs, setTimeMs] = useState(initialVideo?.timeMs ?? 0);
   const [selection, setSelection] = useState<Range | null>(initialVideo?.selection ?? null);
   const [viewed, setViewed] = useState<number | null>(null);
@@ -185,6 +208,43 @@ export function Lightbox({
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the saved choice is only readable in the browser
     setBrightness(saved);
   }, []);
+
+  useEffect(() => {
+    // iPhone Safari has no full screen for pictures; there the button is left out
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- only the browser knows
+    setCanFull(document.fullscreenEnabled === true);
+    // the whole page is the full screen element, so it stays while the next file is shown
+    const on = () => document.fullscreenElement === document.documentElement;
+    setFull(on());
+    setHidden(initialHideScribbles || sessionStorage.getItem(HIDE_KEY) === "1");
+    const onChange = () => {
+      const now = on();
+      if (!now && !exiting.current) leftFullAt.current = Date.now();
+      exiting.current = false;
+      setFull(now);
+      setHint(now);
+    };
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, [initialHideScribbles]);
+
+  useEffect(() => {
+    if (!hint) return;
+    const timer = window.setTimeout(() => setHint(false), 4000);
+    return () => window.clearTimeout(timer);
+  }, [hint]);
+
+  const exitFullscreen = () => {
+    exiting.current = true;
+    void document.exitFullscreen().catch(() => {
+      exiting.current = false;
+    });
+  };
+
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) exitFullscreen();
+    else void document.documentElement.requestFullscreen().catch(() => undefined);
+  };
 
   /** The version on show: drawings belong to one version and only those of it are shown. */
   const shownRevision =
@@ -280,6 +340,8 @@ export function Lightbox({
     setTimeMs(at);
   };
 
+  const canDraw = tools.annotations !== false && !proof;
+
   // keys work anywhere in the lightbox, except while typing
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -306,7 +368,18 @@ export function Lightbox({
         root.current?.querySelector<HTMLInputElement>("input[name=body]")?.focus();
       } else if (e.key === "ArrowLeft" && previousHref) router.push(previousHref);
       else if (e.key === "ArrowRight" && nextHref) router.push(nextHref);
-      else if (e.key === "Escape") router.push(closeHref);
+      else if (e.key === "Escape") {
+        // in full screen Escape only leaves it; the browser may also tell us a moment after it did
+        if (document.fullscreenElement) exitFullscreen();
+        else if (full || Date.now() - leftFullAt.current < 400) return;
+        else {
+          leave();
+          router.push(closeHref);
+        }
+      } else if ((e.key === "f" || e.key === "F") && canFull && !isVideo) toggleFullscreen();
+      else if ((e.key === "s" || e.key === "S") && canDraw && !isVideo) setHideScribbles((h) => !h);
+      else if (full)
+        return; // nothing is marked on a picture whose marks are not on the screen
       else if (/^[0-5]$/.test(e.key) && tools.stars !== false) change({ stars: Number(e.key) });
       else if ((e.key === "h" || e.key === "H") && tools.likes !== false)
         change({ liked: !marks.liked });
@@ -332,12 +405,11 @@ export function Lightbox({
   const media = (kind: string) =>
     `${api}/assets/${asset.id}/renditions/${kind}${viewed ? `?revision=${viewed}` : revisionQuery(asset)}`;
   const versionBar = !isVideo && revisions && revisions.length > 0;
-  const canDraw = tools.annotations !== false && !proof;
 
   return (
     <div
       ref={root}
-      className={`${styles.box} ${proof ? styles.proof : ""} ${isVideo ? styles.videoBox : proof ? "" : styles.photoBox}`}
+      className={`${styles.box} ${proof ? styles.proof : ""} ${isVideo ? styles.videoBox : proof ? "" : styles.photoBox} ${full ? styles.full : ""}`}
       data-theme={theme}
       style={
         proof ? ({ "--canvas": `hsl(0 0% ${30 + brightness * 0.5}%)` } as CSSProperties) : undefined
@@ -348,7 +420,7 @@ export function Lightbox({
         {t("lightbox.keys")}
       </p>
       <header className={styles.head}>
-        <Link href={closeHref} className={styles.close}>
+        <Link href={closeHref} className={styles.close} onClick={leave}>
           {t("lightbox.close")}
         </Link>
         <h1 className={styles.title}>
@@ -418,44 +490,71 @@ export function Lightbox({
               />
             )}
             <Annotations
-              items={shown}
+              items={hideScribbles ? [] : shown}
               aspect={aspect}
               drawing={pen}
               color={penColor}
               onDraw={draw}
             />
-            {canDraw ? (
+            {canDraw || canFull ? (
               <div className={styles.tools}>
-                <button
-                  type="button"
-                  className={`${styles.tool} ${pen ? styles.toolOn : ""}`}
-                  aria-pressed={pen}
-                  onClick={() => setPen(!pen)}
-                >
-                  {t("lightbox.pen")}
-                </button>
-                <button
-                  type="button"
-                  className={styles.tool}
-                  onClick={undo}
-                  disabled={mine.length === 0}
-                >
-                  {t("lightbox.undo")}
-                </button>
-                {penColors.map((c) => (
+                {canDraw ? (
+                  <>
+                    <button
+                      type="button"
+                      className={`${styles.tool} ${pen ? styles.toolOn : ""}`}
+                      aria-pressed={pen}
+                      onClick={() => {
+                        if (!pen) setHideScribbles(false); // drawing on a picture without its scribbles would confuse
+                        setPen(!pen);
+                      }}
+                    >
+                      {t("lightbox.pen")}
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.tool}
+                      onClick={undo}
+                      disabled={mine.length === 0 || hideScribbles}
+                    >
+                      {t("lightbox.undo")}
+                    </button>
+                    {penColors.map((c) => (
+                      <button
+                        key={c.name}
+                        type="button"
+                        className={`${styles.penColor} ${penColor === c.value ? styles.penOn : ""}`}
+                        style={{ background: c.value }}
+                        aria-label={t("lightbox.penColor", { color: t(`color.${c.name}`) })}
+                        aria-pressed={penColor === c.value}
+                        onClick={() => {
+                          setPenColor(c.value);
+                          setHideScribbles(false);
+                          setPen(true);
+                        }}
+                      />
+                    ))}
+                    <button
+                      type="button"
+                      className={`${styles.tool} ${hideScribbles ? styles.toolOn : ""}`}
+                      aria-pressed={hideScribbles}
+                      aria-keyshortcuts="S"
+                      onClick={() => setHideScribbles(!hideScribbles)}
+                    >
+                      {t(hideScribbles ? "lightbox.showScribbles" : "lightbox.hideScribbles")}
+                    </button>
+                  </>
+                ) : null}
+                {canFull ? (
                   <button
-                    key={c.name}
                     type="button"
-                    className={`${styles.penColor} ${penColor === c.value ? styles.penOn : ""}`}
-                    style={{ background: c.value }}
-                    aria-label={t("lightbox.penColor", { color: t(`color.${c.name}`) })}
-                    aria-pressed={penColor === c.value}
-                    onClick={() => {
-                      setPenColor(c.value);
-                      setPen(true);
-                    }}
-                  />
-                ))}
+                    className={`${styles.tool} ${styles.fullscreen}`}
+                    aria-keyshortcuts="F"
+                    onClick={toggleFullscreen}
+                  >
+                    {t("lightbox.fullscreen")}
+                  </button>
+                ) : null}
               </div>
             ) : null}
           </div>
@@ -479,6 +578,16 @@ export function Lightbox({
             />
           </label>
           <span className={styles.proofNote}>{t("lightbox.proofTheme")}</span>
+          {canFull ? (
+            <button
+              type="button"
+              className={`${styles.tool} ${styles.fullscreenProof}`}
+              aria-keyshortcuts="F"
+              onClick={toggleFullscreen}
+            >
+              {t("lightbox.fullscreen")}
+            </button>
+          ) : null}
           {showColorProfile ? (
             <span className={styles.icc}>
               {asset.colorProfile
@@ -722,6 +831,12 @@ export function Lightbox({
           {error}
         </p>
       </aside>
+      {full && hint ? (
+        <p className={styles.fullHint} role="status">
+          {t("lightbox.fullscreenHint")}
+          {canDraw ? `   ${t("lightbox.fullscreenHintScribbles")}` : ""}
+        </p>
+      ) : null}
     </div>
   );
 }

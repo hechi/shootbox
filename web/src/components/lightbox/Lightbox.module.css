@@ -111,11 +111,23 @@
 
 .tools {
   position: absolute;
+  right: 24px;
   bottom: 12px;
   left: 24px;
   display: flex;
   align-items: center;
   gap: 12px;
+  /* the drawing below the row stays reachable between the buttons */
+  pointer-events: none;
+}
+
+.tools > * {
+  pointer-events: auto;
+}
+
+/* the button at the right end (screen 08) */
+.fullscreen {
+  margin-left: auto;
 }
 
 .tool {
@@ -144,7 +156,7 @@
   font-weight: 600;
 }
 
-.tool + .tool {
+.tool:nth-child(2) {
   margin-right: 20px;
 }
 
@@ -548,6 +560,7 @@ section:has(.flags) .section {
 }
 
 .proofBar {
+  position: relative;
   display: grid;
   grid-column: 1;
   grid-row: 3;
@@ -1445,5 +1458,76 @@ button.option:hover {
 
   .approve {
     margin-left: 0;
+  }
+}
+
+/* "Fullscreen" in the proofing theme (screen 14) sits at the right end of the brightness row */
+.fullscreenProof {
+  position: absolute;
+  top: 16px;
+  right: 64px;
+  background: rgb(26 26 26 / 10%);
+  color: #222;
+}
+
+/* ---- full screen (screen 33): the picture alone ---- */
+.box.full {
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+}
+
+.full .head,
+.full .strip,
+.full .panel,
+.full .proofBar,
+.full .tools,
+.full .mobileActions {
+  display: none;
+}
+
+.full .stage {
+  width: 100vw;
+  height: 100vh;
+  min-height: 0;
+  padding: 0;
+}
+
+.full .fit {
+  border-radius: 0;
+}
+
+.fullHint {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  margin: 0;
+  padding: 8px 20px;
+  border-radius: 16px;
+  background: rgb(11 11 13 / 60%);
+  color: #fff;
+  font-size: 13px;
+  line-height: 16px;
+  white-space: pre;
+  transform: translateX(-50%);
+  animation: fullHintOut 4s ease forwards;
+  pointer-events: none;
+}
+
+@keyframes fullHintOut {
+  0%,
+  75% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fullHint {
+    animation: none;
   }
 }

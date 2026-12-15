@@ -65,6 +65,7 @@ const fetchMock = (body: unknown = {}, ok = true) => {
 };
 
 afterEach(() => {
+  sessionStorage.clear();
   vi.unstubAllGlobals();
   push.mockReset();
 });
@@ -515,6 +516,74 @@ describe("Lightbox on a phone", () => {
     },
   });
 
+  it("leaves the scribbles off the picture on a click or with S, and shows the same ones again", async () => {
+    const f = fetchMock({});
+    const { container } = show({
+      asset: { ...asset, currentRevision: 1 },
+      annotations: [stroke("old", 1, true), stroke("theirs", 1, false)],
+    });
+    const paths = () => container.querySelectorAll("svg path").length;
+    expect(paths()).toBe(2);
+    const toggle = () => screen.getByRole("button", { name: /^(Hide|Show) scribbles$/ });
+    expect(toggle().textContent).toBe("Hide scribbles");
+    await act(async () => fireEvent.click(toggle()));
+    expect(paths()).toBe(0);
+    expect(toggle().textContent).toBe("Show scribbles");
+    expect(toggle().getAttribute("aria-pressed")).toBe("true");
+    // a hidden drawing is not taken back by mistake
+    expect((screen.getByRole("button", { name: "Undo" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(f).not.toHaveBeenCalled(); // nothing is deleted or saved: they are only not shown
+    await act(async () => fireEvent.keyDown(window, { key: "s" }));
+    expect(paths()).toBe(2);
+    expect(toggle().textContent).toBe("Hide scribbles");
+    await act(async () => fireEvent.keyDown(window, { key: "S" }));
+    expect(paths()).toBe(0);
+    // the pen, or a pen color, shows them again: nobody draws on a bare picture
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Pen" })));
+    expect(paths()).toBe(2);
+    await act(async () => fireEvent.keyDown(window, { key: "s" }));
+    expect(paths()).toBe(0);
+    await act(async () =>
+      fireEvent.click(screen.getAllByRole("button", { name: /^Pen color/ })[1]!),
+    );
+    expect(paths()).toBe(2);
+  });
+
+  it("keeps the scribbles off for the visit, in the next file too, until the lightbox is closed", async () => {
+    const stroked = {
+      asset: { ...asset, currentRevision: 1 },
+      annotations: [stroke("old", 1, true)],
+    };
+    const first = show(stroked);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Hide scribbles" })));
+    first.unmount();
+    // the next file: a new lightbox
+    const next = show(stroked);
+    expect(next.container.querySelectorAll("svg path")).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Show scribbles" })).toBeTruthy();
+    // closing it ends the visit
+    fireEvent.click(screen.getByRole("link", { name: "‹ Close" }));
+    next.unmount();
+    const reopened = show(stroked);
+    expect(reopened.container.querySelectorAll("svg path")).toHaveLength(1);
+    // so does Escape
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Hide scribbles" })));
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(push).toHaveBeenLastCalledWith("/close");
+    reopened.unmount();
+    expect(show(stroked).container.querySelectorAll("svg path")).toHaveLength(1);
+  });
+
+  it("has no scribble switch, and no S key, where drawing is off", async () => {
+    const { container } = show({
+      annotations: [stroke("theirs", 1, false)],
+      tools: { annotations: false },
+    });
+    expect(screen.queryByRole("button", { name: /scribbles$/ })).toBeNull();
+    fireEvent.keyDown(window, { key: "s" });
+    expect(container.querySelectorAll("svg path")).toHaveLength(1);
+  });
+
   it("takes back a drawing made in an earlier visit, but not another person's", async () => {
     const f = fetchMock({});
     const { container } = show({
@@ -617,5 +686,132 @@ describe("Lightbox, client feedback", () => {
     expect(screen.queryByRole("region", { name: "Client feedback" })).toBeNull();
     show({ mode: "guest", api: "/g/v1", clientFeedback: picks as never });
     expect(screen.queryByRole("region", { name: "Client feedback" })).toBeNull();
+  });
+});
+
+describe("Lightbox full screen", () => {
+  const original = {
+    enabled: Object.getOwnPropertyDescriptor(document, "fullscreenEnabled"),
+    element: Object.getOwnPropertyDescriptor(document, "fullscreenElement"),
+  };
+  let current: Element | null = null;
+  const request = vi.fn();
+  const exit = vi.fn();
+
+  const enter = (el: Element) => {
+    current = el;
+    document.dispatchEvent(new Event("fullscreenchange"));
+  };
+  const leave = () => {
+    current = null;
+    document.dispatchEvent(new Event("fullscreenchange"));
+  };
+
+  const support = (on: boolean) => {
+    Object.defineProperty(document, "fullscreenEnabled", { configurable: true, value: on });
+    Object.defineProperty(document, "fullscreenElement", {
+      configurable: true,
+      get: () => current,
+    });
+    request.mockImplementation(async function (this: Element) {
+      enter(this);
+    });
+    exit.mockImplementation(async () => leave());
+    HTMLElement.prototype.requestFullscreen = request;
+    document.exitFullscreen = exit;
+  };
+
+  afterEach(() => {
+    current = null;
+    request.mockReset();
+    exit.mockReset();
+    for (const [key, d] of Object.entries(original)) {
+      const name = key === "enabled" ? "fullscreenEnabled" : "fullscreenElement";
+      if (d) Object.defineProperty(document, name, d);
+      else delete (document as unknown as Record<string, unknown>)[name];
+    }
+  });
+
+  it("has no button where the browser cannot show the picture full screen", () => {
+    support(false);
+    show();
+    expect(screen.queryByRole("button", { name: /Fullscreen/ })).toBeNull();
+    fireEvent.keyDown(window, { key: "f" });
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("shows the picture alone, with F and the button, and leaves it with Escape or F", async () => {
+    support(true);
+    const f = fetchMock();
+    const { container } = show();
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.className).not.toMatch(/full\b/);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /Fullscreen/ })));
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(root.className).toMatch(/_full_/);
+    expect(screen.getByText(/Esc leaves fullscreen ← → next photo S scribbles/)).toBeTruthy();
+
+    // only moving on, S and F work; nothing is marked on a picture without its marks
+    await act(async () => fireEvent.keyDown(window, { key: "3" }));
+    await act(async () => fireEvent.keyDown(window, { key: "r" }));
+    await act(async () => fireEvent.keyDown(window, { key: "h" }));
+    expect(f).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(push).toHaveBeenLastCalledWith("/next");
+    push.mockClear();
+
+    // Escape leaves full screen and does not close the lightbox; a second Escape does
+    await act(async () => fireEvent.keyDown(window, { key: "Escape" }));
+    expect(exit).toHaveBeenCalledTimes(1);
+    expect(root.className).not.toMatch(/_full_/);
+    expect(push).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(push).toHaveBeenLastCalledWith("/close");
+    push.mockClear();
+
+    // F goes in and out
+    await act(async () => fireEvent.keyDown(window, { key: "f" }));
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(root.className).toMatch(/_full_/);
+    await act(async () => fireEvent.keyDown(window, { key: "F" }));
+    expect(exit).toHaveBeenCalledTimes(2);
+    expect(root.className).not.toMatch(/_full_/);
+    // the lightbox left full screen itself, so the next Escape closes it at once
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(push).toHaveBeenLastCalledWith("/close");
+    push.mockClear();
+
+    // the browser's own Escape ends full screen; the same key press does not also close the lightbox
+    await act(async () => fireEvent.keyDown(window, { key: "f" }));
+    await act(async () => leave());
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("closes the lightbox with Escape when it is not full screen, and leaves out S where drawing is off", () => {
+    support(true);
+    show({ tools: { annotations: false } });
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(push).toHaveBeenLastCalledWith("/close");
+    // the button is there without the pen row
+    expect(screen.getByRole("button", { name: /Fullscreen/ })).toBeTruthy();
+  });
+
+  it("fades the hint away after a few seconds", async () => {
+    support(true);
+    vi.useFakeTimers();
+    try {
+      show({ tools: { annotations: false } });
+      await act(async () => {
+        enter(document.documentElement);
+      });
+      expect(screen.getByText(/^Esc leaves fullscreen ← → next photo$/)).toBeTruthy();
+      await act(async () => {
+        vi.advanceTimersByTime(4100);
+      });
+      expect(screen.queryByText(/Esc leaves fullscreen/)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

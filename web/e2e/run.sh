@@ -115,4 +115,4 @@ WEB_PID=$!
 for _ in $(seq 1 60); do curl -s -o /dev/null "http://127.0.0.1:$WEB_PORT/login" && break; sleep 0.5; done
 
 cd "$WEB"
-SHOOTBOX_WEB_URL=http://127.0.0.1:$WEB_PORT pnpm exec playwright test
+SHOOTBOX_WEB_URL=http://127.0.0.1:$WEB_PORT pnpm exec playwright test "$@"

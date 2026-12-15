@@ -13,7 +13,13 @@ import { notFound } from "next/navigation";
 export default async function DesignLightbox({
   searchParams,
 }: {
-  searchParams: Promise<{ theme?: string; size?: string; versions?: string; clients?: string }>;
+  searchParams: Promise<{
+    theme?: string;
+    size?: string;
+    versions?: string;
+    clients?: string;
+    hidden?: string;
+  }>;
 }) {
   if (process.env.SHOOTBOX_DESIGN_FIXTURES !== "1") notFound();
   const f = lightboxFixture(new Date());
@@ -40,7 +46,9 @@ export default async function DesignLightbox({
         tools={{}}
         canDownload
         gradients={f.gradients}
-        initialPen={!phone}
+        // screen 32: the scribbles left off, and so the pen off too
+        initialPen={!phone && !query.hidden}
+        initialHideScribbles={query.hidden !== undefined}
         revisions={query.versions ? clientVersionsFixture : undefined}
         clientFeedback={query.clients ? clientFeedbackFixture : undefined}
       />
