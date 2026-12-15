@@ -32,6 +32,10 @@ data class Asset(
     val createdAt: Instant,
     /** Clients see the earlier versions too. Off: only the newest version shown to them. */
     val earlierVersionsVisible: Boolean = true,
+    /** A text about the file, written by the team. Clients see it. */
+    val caption: String? = null,
+    /** Words the team gives the file. Never shown to clients. */
+    val tags: List<String> = emptyList(),
 )
 
 /** What a file really is, decided from its bytes. */
@@ -124,6 +128,56 @@ object Filenames {
         return cleaned
     }
 
+    /** The text after the last dot, or empty when there is none. */
+    fun extension(name: String): String = name.substringAfterLast('.', "")
+
+    /**
+     * The name a download gets: the file's current name, with the extension of the version's own file when that
+     * differs (a version may be a PNG of a JPG file).
+     */
+    fun downloadName(
+        assetName: String,
+        versionName: String,
+    ): String {
+        val ext = extension(versionName)
+        if (ext.isEmpty() || ext.equals(extension(assetName), ignoreCase = true)) return assetName
+        val dot = assetName.lastIndexOf('.')
+        val stem = if (dot > 0) assetName.substring(0, dot) else assetName
+        return "$stem.$ext"
+    }
+
     private const val SPACE = 0x20
     private const val DELETE = 0x7F
+}
+
+/** Cleaning and checking what the team may change on a file. Pure: no lookups. */
+object AssetRules {
+    const val MAX_CAPTION = 1000
+
+    /** Trimmed; an empty text is no caption. */
+    fun cleanCaption(raw: String?): String? {
+        val caption = raw?.trim().orEmpty()
+        if (caption.length > MAX_CAPTION) {
+            throw ValidationException(listOf(FieldError("caption", "asset.caption.too_long")))
+        }
+        return caption.ifEmpty { null }
+    }
+
+    fun cleanTags(raw: List<String>): List<String> = Tags.clean(raw, "asset.tags", ignoreCase = true)
+
+    /**
+     * The new name of a file, cleaned. It has to be a usable name and keep the extension of [current]
+     * (the text after the last dot, case does not matter). Whether another file has the name is not known here.
+     */
+    fun cleanFilename(
+        raw: String,
+        current: String,
+    ): String {
+        val name =
+            Filenames.clean(raw) ?: throw ValidationException(listOf(FieldError("filename", "asset.filename.invalid")))
+        if (!Filenames.extension(name).equals(Filenames.extension(current), ignoreCase = true)) {
+            throw ValidationException(listOf(FieldError("filename", "asset.filename.extension")))
+        }
+        return name
+    }
 }

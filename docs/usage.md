@@ -16,7 +16,16 @@ Invite people under **Team**. A person who got a share link and wants an account
 
 1. Press **New shoot**. Give it a name and the client's name, and choose the mode: *collaboration* (clients review) or *presentation* (clients look and download).
 2. Upload photos (JPG is the proofing format) and MP4 clips. Thumbnails, previews and video versions are made for you. Your originals are never changed.
-3. In the gallery you can filter by stars, color labels, flag, hearts, comments or video (switch on several colors and you see the photos that have any of them), sort by name, date or hearts, and hide file names or ratings. Arrow keys move the selection and Enter opens the lightbox.
+3. Later you add more files with **+ Add files** in the bar of the shoot, or by dropping them on the gallery. They upload while you keep working; a card at the bottom right shows how far each file is.
+4. In the gallery you can filter by stars, color labels, flag, hearts, comments or video (switch on several colors and you see the photos that have any of them), sort by name, date or hearts, and hide file names or ratings. Arrow keys move the selection and Enter opens the lightbox.
+
+### Several files, renaming, removing
+
+Shift-click picks every file from the last one you clicked; Cmd-click (Ctrl on Windows and Linux) adds or takes away one file. A bar then offers **Add to collection**, **Download** (one ZIP, up to 100 files) and **Remove…**. Escape or **Clear** lets the files go.
+
+Removing is permanent: the file, all its versions, comments and drawings and what clients marked on it are deleted. ShootBox asks first and names the files. There is no trash.
+
+In the lightbox, the **Info** tab shows what the file is and lets you change its name (the extension stays, and no other file of the shoot may have the name), a **caption** that clients see, and **tags** that only your team sees. **Save** keeps the changes; downloads and Darktable sync use the new name. **Remove file…** is there too.
 
 ## Share it
 

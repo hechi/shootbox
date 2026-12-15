@@ -2,7 +2,8 @@
 import { ApiError, apiGet } from "@/api/server";
 import { LiveRefresh } from "@/components/gallery/LiveRefresh";
 import { Lightbox } from "@/components/lightbox/Lightbox";
-import type { AssetPicks, Shoot } from "@/api/types";
+import type { AssetPicks, Shoot, User } from "@/api/types";
+import { mayManageFiles } from "@/lib/files";
 import { assetQuery, gallerySearch, parseGalleryQuery } from "@/lib/gallery";
 import { lightboxData } from "@/lib/lightboxData";
 import type { Metadata } from "next";
@@ -25,6 +26,7 @@ export default async function StaffLightbox({ params, searchParams }: Props) {
   const search = gallerySearch(query);
   let data;
   let shoot: Shoot;
+  let me: User;
   let picks: AssetPicks | undefined;
   try {
     picks = await apiGet<AssetPicks>(`/assets/${assetId}/picks`);
@@ -48,7 +50,7 @@ export default async function StaffLightbox({ params, searchParams }: Props) {
   }
   if (data.asset.shootId !== shootId) notFound();
   try {
-    shoot = await apiGet<Shoot>(`/shoots/${shootId}`);
+    [shoot, me] = await Promise.all([apiGet<Shoot>(`/shoots/${shootId}`), apiGet<User>("/me")]);
   } catch (e) {
     if (e instanceof ApiError && (e.status === 404 || e.status === 403)) notFound();
     throw e;
@@ -74,6 +76,7 @@ export default async function StaffLightbox({ params, searchParams }: Props) {
         canDownload
         versionsHref={`/shoots/${shootId}/a/${assetId}/versions`}
         clientFeedback={picks}
+        canEdit={mayManageFiles(me.role)}
       />
       <LiveRefresh shootId={shootId} />
     </>

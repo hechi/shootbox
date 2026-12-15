@@ -34,6 +34,12 @@ type Written struct {
 	Fields   []string `json:"fields"`
 }
 
+// RenamedFile is a file that has another name on the server than it has here. The local file keeps its name.
+type RenamedFile struct {
+	Local  string `json:"local"`
+	Server string `json:"server"`
+}
+
 // AmbiguousFile is a file name that fits several files.
 type AmbiguousFile struct {
 	Filename   string   `json:"filename"`
@@ -52,6 +58,7 @@ type PullResult struct {
 	Written   []Written        `json:"written"`
 	UpToDate  int              `json:"upToDate"`
 	Missing   []string         `json:"missing"`
+	Renamed   []RenamedFile    `json:"renamed"`
 	Ambiguous []AmbiguousFile  `json:"ambiguous"`
 	Conflicts []state.Conflict `json:"conflicts"`
 	// Kept are files whose rating or label was changed here. They wait for a push.
@@ -99,10 +106,30 @@ func Pull(ctx context.Context, c *api.Client, o PullOptions) (*PullResult, error
 		}
 		pend := map[string]state.Pending{}
 		var conflicts []state.Conflict
+		local := localNames(st)
 		for _, it := range items {
+			serverName := ""
+			if name, ok := local[it.AssetID]; ok && name != it.Filename {
+				// Renamed on the server: the state still knows the file under its local name.
+				// The server repeats an item until the cursor moves on: say it once.
+				known := st.Files[name].ServerName
+				if known == "" {
+					known = st.Pending[name].ServerName
+				}
+				if known != it.Filename {
+					res.Renamed = append(res.Renamed, RenamedFile{Local: name, Server: it.Filename})
+				}
+				serverName = it.Filename
+				it.Filename = name
+			}
 			p := pullOne(res, st, ix, it, o, &conflicts)
 			if p != nil {
+				p.ServerName = serverName
 				pend[it.Filename] = *p
+			}
+			if f, ok := st.Files[it.Filename]; ok && f.AssetID == it.AssetID {
+				f.ServerName = serverName
+				st.Files[it.Filename] = f
 			}
 		}
 		st.Pending = pend
@@ -120,11 +147,31 @@ func Pull(ctx context.Context, c *api.Client, o PullOptions) (*PullResult, error
 	return res, nil
 }
 
+// localNames maps an asset id to the name the file has here, from the files in sync and the pending ones.
+func localNames(st *state.State) map[string]string {
+	out := map[string]string{}
+	for name, p := range st.Pending {
+		if p.AssetID != "" {
+			out[p.AssetID] = name
+		}
+	}
+	for name, f := range st.Files {
+		if f.AssetID != "" {
+			out[f.AssetID] = name
+		}
+	}
+	return out
+}
+
 // withPending adds the files that could not be written last time to the ones the server reported now.
 func withPending(items []api.DeltaItem, st *state.State, f api.PullFilter) []api.DeltaItem {
 	seen := map[string]bool{}
+	local := localNames(st)
 	for _, it := range items {
 		seen[it.Filename] = true
+		if name, ok := local[it.AssetID]; ok {
+			seen[name] = true // reported under its new name
+		}
 	}
 	out := append([]api.DeltaItem(nil), items...)
 	for _, name := range sortedKeys(st.Pending) {

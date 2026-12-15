@@ -97,6 +97,16 @@ class LiveServiceTest {
     }
 
     @Test
+    fun `team members hear about renamed and removed files, clients do not`() {
+        val (team, _) = collect()
+        val (client, _) = collect(guest())
+        bus.publish(row("asset.updated"))
+        bus.publish(row("asset.deleted"))
+        team.map { it.action } shouldBe listOf("asset.updated", "asset.deleted")
+        client shouldBe emptyList()
+    }
+
+    @Test
     fun `a client only gets the announced revisions of the team`() {
         val (got, _) = collect(guest())
         bus.publish(row("comment.created"))

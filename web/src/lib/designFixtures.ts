@@ -21,6 +21,7 @@ import type {
   Revision,
 } from "@/api/types";
 import type { CardShoot } from "./shootCard";
+import type { UploadPreset } from "./upload";
 
 /**
  * The data of the reference screen 03, for checking the layout against the picture. The page that uses it exists
@@ -305,6 +306,31 @@ export function lightboxFixture(now: Date) {
     gradients: Object.fromEntries(galleryGradients.slice(0, 8).map((g, i) => [`l${i + 1}`, g])),
   };
 }
+
+/** Screen 37: four files on their way, two of them up. */
+export const uploadFixture: UploadPreset = {
+  over: true,
+  items: [
+    { name: "IMG_0501.jpg", size: 1000, state: "done", sent: 1000 },
+    { name: "IMG_0502.jpg", size: 1000, state: "done", sent: 1000 },
+    { name: "IMG_0503.jpg", size: 1000, state: "uploading", sent: 480 },
+    { name: "IMG_0504.jpg", size: 1000, state: "queued", sent: 0 },
+  ],
+};
+
+/** Screen 36: what the Info tab says about IMG_0406.jpg. */
+export const infoAsset = {
+  mimeType: "image/jpeg",
+  size: 4_200_000,
+  width: 3000,
+  height: 2000,
+  capturedAt: "2026-12-12T18:42:00Z",
+  colorProfile: "sRGB IEC61966-2.1",
+  createdAt: "2026-12-12T10:00:00Z",
+  currentRevision: 3,
+  caption: "Golden hour on the pier, before the crowd arrived.",
+  tags: ["pier", "sunset"],
+} satisfies Partial<Asset>;
 
 /** The data of the reference screen 13: three versions of IMG_0406.jpg and the comments on them. */
 export const versionsFixture = {

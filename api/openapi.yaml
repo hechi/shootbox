@@ -691,19 +691,38 @@ paths:
     patch:
       tags: [Assets]
       operationId: updateAsset
-      summary: Change a setting of a file
+      summary: Change the name, caption, tags or a setting of a file
       description: |
-        Team members only. `earlierVersionsVisible` false keeps the earlier versions to the team: clients then see only the newest version shown to them, with the comments and drawings on it. Their own comments on earlier versions stay, but out of their sight. True (the default) shows them all the versions that are shown to clients.
+        Team members only. Fields that are left out stay as they are; at least one is needed. Every change is written to the audit log (`asset.updated`, with the old and the new file name when it changed).
+
+        `filename` renames the file. Its extension has to stay the same (case does not matter), and no other file of the shoot may have the name (case does not matter): `asset.filename.extension` and `asset.filename.taken`. Downloads, ZIPs and `GET /shoots/{shootId}/reviews` use the new name. `caption` is trimmed; an empty text or `null` removes it. `tags` replaces all tags; they are trimmed, empty ones and repeats (case does not matter) are dropped, at most 20 of at most 40 characters each.
+
+        `earlierVersionsVisible` false keeps the earlier versions to the team: clients then see only the newest version shown to them, with the comments and drawings on it. Their own comments on earlier versions stay, but out of their sight. True (the default) shows them all the versions that are shown to clients.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [earlierVersionsVisible]
+              minProperties: 1
               properties:
                 earlierVersionsVisible:
                   type: boolean
+                filename:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                caption:
+                  oneOf:
+                    - type: string
+                      maxLength: 1000
+                    - type: "null"
+                tags:
+                  type: array
+                  maxItems: 20
+                  items:
+                    type: string
+                    maxLength: 40
       responses:
         "4XX":
           $ref: "#/components/responses/Error"
@@ -717,6 +736,8 @@ paths:
       tags: [Assets]
       operationId: deleteAsset
       summary: Remove an asset from the shoot
+      description: |
+        Team members (not clients) only. Permanent: the original, every version, the renditions, the comments, drawings and marks of the file are deleted and cannot be brought back. Written to the audit log as `asset.deleted` with the file name.
       responses:
         "4XX":
           $ref: "#/components/responses/Error"
@@ -835,8 +856,17 @@ paths:
         them). Guests need the downloads tool on their link and on the shoot. Files that are not ready are left out.
         A file name that appears twice gets " (2)" before its extension. At most two ZIP files are made at the same
         time on a server; others are told to try again (429 `download.busy`).
+
+        `assets` limits the ZIP to these files of the shoot, for a selection. Ids of other shoots are left out like
+        files that are not ready; when none is left, 404 `shoot.no_files`.
       parameters:
         - $ref: "#/components/parameters/ShootId"
+        - name: assets
+          in: query
+          required: false
+          description: Comma-separated ids of files of the shoot, at most 100. A malformed or longer list is 422 `download.assets_invalid`.
+          schema:
+            type: string
       responses:
         "200":
           description: The ZIP file, written while it is sent. Its length is not known in advance.
@@ -1732,7 +1762,7 @@ paths:
       summary: Live events as Server-Sent Events
       description: |
         The connection stays open and news arrives as it happens. Each message has `id` (the event id), `event` (the event type) and `data` (an `Event` as one line of JSON). A line `: ping` comes every 10 seconds while nothing happens, so proxies keep the connection open. Behind nginx, `X-Accel-Buffering: no` is already set.
-        Team members get all events of the shoot, `asset.processed` when a file is ready and `presence.changed` when somebody else opens or closes the shoot (see `GET /shoots/{shootId}/viewers`). A client gets the news meant for clients, as in `GET /activity`, and `asset.processed` when a new version of a file (the second or later) that clients may see is ready, so a page that is open can show it. The news of the start of a version (`revision.created`) comes earlier, and only when the photographer told the clients.
+        Team members get all events of the shoot, `asset.processed` when a file is ready, `asset.updated` and `asset.deleted` when a file is renamed, gets a caption or tags, or is removed, and `presence.changed` when somebody else opens or closes the shoot (see `GET /shoots/{shootId}/viewers`). A client gets the news meant for clients, as in `GET /activity`, and `asset.processed` when a new version of a file (the second or later) that clients may see is ready, so a page that is open can show it. The news of the start of a version (`revision.created`) comes earlier, and only when the photographer told the clients.
         After a reconnect, send `Last-Event-ID` with the last event id you saw. The events after it, up to 200, come first and then the live ones. A reader that is too slow loses the oldest queued events and can ask for them the same way.
         Access is checked before anything is sent, so a wrong session gets a normal error response.
       parameters:
@@ -3112,6 +3142,17 @@ components:
         earlierVersionsVisible:
           type: boolean
           description: Clients see the earlier versions of this file. False shows them only the newest version shown to clients.
+        caption:
+          type: string
+          maxLength: 1000
+          description: A text about the file, written by the team. Clients see it. Left out when there is none.
+        tags:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 40
+          description: Words the team gives the file, in the order they were added. Only for team members; left out for guests.
         review:
           $ref: "#/components/schemas/ReviewSummary"
         createdAt:
@@ -3777,6 +3818,8 @@ components:
             - gallery.visited
             - asset.uploaded
             - asset.processed
+            - asset.updated
+            - asset.deleted
             - asset.downloaded
             - shoot.downloaded
             - review.changed

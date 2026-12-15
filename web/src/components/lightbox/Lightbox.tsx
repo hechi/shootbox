@@ -23,8 +23,10 @@ import { commentTimecode, FRAME_MS, onShow, type Range } from "@/lib/video";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { RemoveFiles } from "@/components/gallery/RemoveFiles";
 import { Annotations } from "./Annotations";
 import { ClientFeedback } from "./ClientFeedback";
+import { FileInfo } from "./FileInfo";
 import { VersionBar } from "./VersionBar";
 import { VideoStage } from "./VideoStage";
 import styles from "./Lightbox.module.css";
@@ -110,6 +112,9 @@ export function Lightbox({
   showColorProfile = true,
   revisions,
   clientFeedback,
+  canEdit = false,
+  initialTab = "feedback",
+  infoPreset,
 }: {
   mode: "staff" | "guest";
   /** "/v1" for the photographer, "/g/v1" on a share link. */
@@ -144,6 +149,12 @@ export function Lightbox({
   revisions?: Revision[];
   /** What the clients chose on this file, for the photographer (screen 29). */
   clientFeedback?: AssetPicks;
+  /** The person may rename and remove the file and edit its caption and tags: the panel gets an Info tab. */
+  canEdit?: boolean;
+  /** The tab of the panel at first, for design checks (screen 36). */
+  initialTab?: "feedback" | "info";
+  /** For design checks: a new name being typed in the Info tab. */
+  infoPreset?: { stem: string };
 }) {
   const t = useT();
   const router = useRouter();
@@ -184,6 +195,11 @@ export function Lightbox({
   const [viewed, setViewed] = useState<number | null>(null);
   const isVideo = asset.kind === "video";
   const proof = theme === "light-gray";
+  const [tab, setTab] = useState<"feedback" | "info">(canEdit ? initialTab : "feedback");
+  /** The file as last saved in the Info tab, until the page the server sends has it too. */
+  const [saved, setSaved] = useState<Asset | null>(null);
+  const current = saved && saved.id === asset.id ? saved : asset;
+  const [removing, setRemoving] = useState(false);
 
   // another file: start from what the server sent for it
   useEffect(() => {
@@ -424,7 +440,7 @@ export function Lightbox({
           {t("lightbox.close")}
         </Link>
         <h1 className={styles.title}>
-          <span className={styles.filename}>{asset.filename}</span>
+          <span className={styles.filename}>{current.filename}</span>
           <span className={styles.position}>
             {t(isVideo ? "video.position" : "lightbox.position", { index: index + 1, total })}
           </span>
@@ -650,161 +666,200 @@ export function Lightbox({
       </nav>
 
       <aside className={`${styles.panel} ${clientFeedback ? styles.panelTall : ""}`}>
-        <h2 className={styles.panelTitle}>{t("lightbox.feedback")}</h2>
-        {tools.stars !== false ? (
-          <section>
-            <h3 className={styles.section}>{t("lightbox.rating")}</h3>
-            <div className={styles.ratingRow}>
-              <span className={styles.stars} role="group" aria-label={t("lightbox.rating")}>
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    className={styles.star}
-                    aria-label={
-                      n === marks.stars ? t("client.rateClear") : t("client.rate", { count: n })
-                    }
-                    aria-pressed={n <= marks.stars}
-                    onClick={() => change({ stars: n === marks.stars ? 0 : n })}
-                  >
-                    {n <= marks.stars ? "★" : "☆"}
-                  </button>
-                ))}
-              </span>
-              {proof ? <span className={styles.hint}>{t("lightbox.pressKeys")}</span> : null}
-            </div>
-          </section>
+        {canEdit ? (
+          <div className={styles.tabs} role="tablist" aria-label={t("info.tabs")}>
+            {(["feedback", "info"] as const).map((name) => (
+              <button
+                key={name}
+                type="button"
+                role="tab"
+                aria-selected={tab === name}
+                className={`${styles.tab} ${tab === name ? styles.tabOn : ""}`}
+                onClick={() => setTab(name)}
+              >
+                {t(name === "info" ? "info.tab" : "lightbox.feedback")}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <h2 className={styles.panelTitle}>{t("lightbox.feedback")}</h2>
+        )}
+        {mode === "guest" && current.caption ? (
+          <p className={styles.caption}>{current.caption}</p>
         ) : null}
-        {tools.colorLabels !== false ? (
-          <section>
-            <h3 className={`${styles.section} ${styles.strong}`}>{t("lightbox.colorLabel")}</h3>
-            <div className={styles.labels}>
-              {trayLabels.map((l) => (
-                <button
-                  key={l}
-                  type="button"
-                  className={`${styles.label} ${marks.labels.includes(l) ? styles.labelOn : ""}`}
-                  style={{ background: `var(--label-${l})` }}
-                  aria-label={t("client.label", { label: t(`label.${l}`) })}
-                  aria-pressed={marks.labels.includes(l)}
-                  onClick={() => change({ labels: toggled(marks.labels, l) })}
-                >
-                  {marks.labels.includes(l) ? (
-                    <span className={styles.labelCheck} aria-hidden="true">
-                      ✓
-                    </span>
-                  ) : null}
-                </button>
-              ))}
-            </div>
-            <p className={styles.labelHint}>
-              {marks.labels.length > 0
-                ? t("lightbox.colorLabelHint", {
-                    names: marks.labels
-                      .map((l) => t(`label.${l}`).replace(/^./u, (c) => c.toLocaleUpperCase()))
-                      .join(" + "),
-                  })
-                : t("lightbox.colorLabelNone")}
-            </p>
-          </section>
-        ) : null}
-        {tools.flags !== false || tools.likes !== false ? (
-          <section>
-            {!isVideo ? <h3 className={styles.section}>{t("lightbox.flag")}</h3> : null}
-            <div className={styles.flags}>
-              {tools.flags !== false
-                ? (["yes", "maybe", "no"] as const).map((f) => (
-                    <button
-                      key={f}
-                      type="button"
-                      className={`${styles.flag} ${marks.flag === f ? styles.flagOn : ""} ${
-                        marks.flag === f && tools.coloredFlags !== false ? flagColor[f] : ""
-                      }`}
-                      aria-pressed={marks.flag === f}
-                      onClick={() => change({ flag: marks.flag === f ? null : f })}
-                    >
-                      {t(flagKeys[f])}
-                    </button>
-                  ))
-                : null}
-              {tools.likes !== false ? (
-                <button
-                  type="button"
-                  className={`${styles.flag} ${styles.heart} ${marks.liked ? styles.heartOn : ""}`}
-                  aria-pressed={marks.liked}
-                  onClick={() => change({ liked: !marks.liked })}
-                >
-                  {mode === "staff"
-                    ? marks.liked
-                      ? t("lightbox.liked", { count: likes })
-                      : t("lightbox.likeCount", { count: likes })
-                    : marks.liked
-                      ? t("lightbox.likedMine")
-                      : t("lightbox.like")}
-                </button>
-              ) : null}
-            </div>
-          </section>
-        ) : null}
-        {mode === "staff" && clientFeedback ? <ClientFeedback picks={clientFeedback} /> : null}
-        {tools.comments !== false ? (
-          <section className={`${styles.commentsSection} ${sheet ? styles.sheetOpen : ""}`}>
-            <button type="button" className={styles.sheetClose} onClick={() => setSheet(false)}>
-              {t("lightbox.commentsClose")}
-            </button>
-            <h3 className={`${styles.section} ${styles.strong}`}>
-              {t(isVideo ? "video.comments" : "lightbox.comments")}
-            </h3>
-            <ol className={styles.comments}>
-              {comments.length === 0 ? (
-                <li className={styles.noComments}>{t("lightbox.noComments")}</li>
-              ) : null}
-              {(isVideo ? onTimeline(comments) : comments).map((c) => (
-                <li
-                  key={c.id}
-                  className={`${styles.comment} ${c.authorIsClient === false ? styles.team : ""} ${c.resolved ? styles.resolved : ""}`}
-                >
-                  <p className={styles.commentHead}>
-                    {isVideo && c.timecode ? (
+        {tab === "info" ? (
+          <FileInfo
+            asset={current}
+            api={api}
+            preset={infoPreset}
+            onSaved={(a) => {
+              setSaved(a);
+              router.refresh();
+            }}
+            onRemove={() => setRemoving(true)}
+          />
+        ) : (
+          <>
+            {tools.stars !== false ? (
+              <section>
+                <h3 className={styles.section}>{t("lightbox.rating")}</h3>
+                <div className={styles.ratingRow}>
+                  <span className={styles.stars} role="group" aria-label={t("lightbox.rating")}>
+                    {[1, 2, 3, 4, 5].map((n) => (
                       <button
+                        key={n}
                         type="button"
-                        className={`${styles.chip} ${onShow(c.timecode, timeMs) ? styles.chipNow : ""}`}
-                        aria-label={t("video.jump", { time: formatDuration(c.timecode.startMs) })}
-                        onClick={() => {
-                          seek(c.timecode!.startMs);
-                          setSelection(c.timecode!.endMs !== undefined ? { ...c.timecode! } : null);
-                        }}
+                        className={styles.star}
+                        aria-label={
+                          n === marks.stars ? t("client.rateClear") : t("client.rate", { count: n })
+                        }
+                        aria-pressed={n <= marks.stars}
+                        onClick={() => change({ stars: n === marks.stars ? 0 : n })}
                       >
-                        {formatDuration(c.timecode.startMs)}
+                        {n <= marks.stars ? "★" : "☆"}
                       </button>
-                    ) : null}
-                    <span>{shortName(c.author)}</span>
-                    <span className={styles.when}>{relativeTime(t, c.createdAt)}</span>
-                    {c.resolved ? (
-                      <span className={styles.when}>{t("lightbox.resolved")}</span>
-                    ) : null}
-                  </p>
-                  <p className={styles.commentBody}>{c.body}</p>
-                </li>
-              ))}
-            </ol>
-            <form className={styles.compose} onSubmit={send}>
-              {!proof ? (
-                <button type="submit" className={styles.send}>
-                  {t("lightbox.send")}
+                    ))}
+                  </span>
+                  {proof ? <span className={styles.hint}>{t("lightbox.pressKeys")}</span> : null}
+                </div>
+              </section>
+            ) : null}
+            {tools.colorLabels !== false ? (
+              <section>
+                <h3 className={`${styles.section} ${styles.strong}`}>{t("lightbox.colorLabel")}</h3>
+                <div className={styles.labels}>
+                  {trayLabels.map((l) => (
+                    <button
+                      key={l}
+                      type="button"
+                      className={`${styles.label} ${marks.labels.includes(l) ? styles.labelOn : ""}`}
+                      style={{ background: `var(--label-${l})` }}
+                      aria-label={t("client.label", { label: t(`label.${l}`) })}
+                      aria-pressed={marks.labels.includes(l)}
+                      onClick={() => change({ labels: toggled(marks.labels, l) })}
+                    >
+                      {marks.labels.includes(l) ? (
+                        <span className={styles.labelCheck} aria-hidden="true">
+                          ✓
+                        </span>
+                      ) : null}
+                    </button>
+                  ))}
+                </div>
+                <p className={styles.labelHint}>
+                  {marks.labels.length > 0
+                    ? t("lightbox.colorLabelHint", {
+                        names: marks.labels
+                          .map((l) => t(`label.${l}`).replace(/^./u, (c) => c.toLocaleUpperCase()))
+                          .join(" + "),
+                      })
+                    : t("lightbox.colorLabelNone")}
+                </p>
+              </section>
+            ) : null}
+            {tools.flags !== false || tools.likes !== false ? (
+              <section>
+                {!isVideo ? <h3 className={styles.section}>{t("lightbox.flag")}</h3> : null}
+                <div className={styles.flags}>
+                  {tools.flags !== false
+                    ? (["yes", "maybe", "no"] as const).map((f) => (
+                        <button
+                          key={f}
+                          type="button"
+                          className={`${styles.flag} ${marks.flag === f ? styles.flagOn : ""} ${
+                            marks.flag === f && tools.coloredFlags !== false ? flagColor[f] : ""
+                          }`}
+                          aria-pressed={marks.flag === f}
+                          onClick={() => change({ flag: marks.flag === f ? null : f })}
+                        >
+                          {t(flagKeys[f])}
+                        </button>
+                      ))
+                    : null}
+                  {tools.likes !== false ? (
+                    <button
+                      type="button"
+                      className={`${styles.flag} ${styles.heart} ${marks.liked ? styles.heartOn : ""}`}
+                      aria-pressed={marks.liked}
+                      onClick={() => change({ liked: !marks.liked })}
+                    >
+                      {mode === "staff"
+                        ? marks.liked
+                          ? t("lightbox.liked", { count: likes })
+                          : t("lightbox.likeCount", { count: likes })
+                        : marks.liked
+                          ? t("lightbox.likedMine")
+                          : t("lightbox.like")}
+                    </button>
+                  ) : null}
+                </div>
+              </section>
+            ) : null}
+            {mode === "staff" && clientFeedback ? <ClientFeedback picks={clientFeedback} /> : null}
+            {tools.comments !== false ? (
+              <section className={`${styles.commentsSection} ${sheet ? styles.sheetOpen : ""}`}>
+                <button type="button" className={styles.sheetClose} onClick={() => setSheet(false)}>
+                  {t("lightbox.commentsClose")}
                 </button>
-              ) : null}
-              <input
-                name="body"
-                className={styles.input}
-                placeholder={isVideo ? timePlaceholder() : t("lightbox.addComment")}
-                aria-label={t("lightbox.addComment")}
-                maxLength={4000}
-                autoComplete="off"
-              />
-            </form>
-          </section>
-        ) : null}
+                <h3 className={`${styles.section} ${styles.strong}`}>
+                  {t(isVideo ? "video.comments" : "lightbox.comments")}
+                </h3>
+                <ol className={styles.comments}>
+                  {comments.length === 0 ? (
+                    <li className={styles.noComments}>{t("lightbox.noComments")}</li>
+                  ) : null}
+                  {(isVideo ? onTimeline(comments) : comments).map((c) => (
+                    <li
+                      key={c.id}
+                      className={`${styles.comment} ${c.authorIsClient === false ? styles.team : ""} ${c.resolved ? styles.resolved : ""}`}
+                    >
+                      <p className={styles.commentHead}>
+                        {isVideo && c.timecode ? (
+                          <button
+                            type="button"
+                            className={`${styles.chip} ${onShow(c.timecode, timeMs) ? styles.chipNow : ""}`}
+                            aria-label={t("video.jump", {
+                              time: formatDuration(c.timecode.startMs),
+                            })}
+                            onClick={() => {
+                              seek(c.timecode!.startMs);
+                              setSelection(
+                                c.timecode!.endMs !== undefined ? { ...c.timecode! } : null,
+                              );
+                            }}
+                          >
+                            {formatDuration(c.timecode.startMs)}
+                          </button>
+                        ) : null}
+                        <span>{shortName(c.author)}</span>
+                        <span className={styles.when}>{relativeTime(t, c.createdAt)}</span>
+                        {c.resolved ? (
+                          <span className={styles.when}>{t("lightbox.resolved")}</span>
+                        ) : null}
+                      </p>
+                      <p className={styles.commentBody}>{c.body}</p>
+                    </li>
+                  ))}
+                </ol>
+                <form className={styles.compose} onSubmit={send}>
+                  {!proof ? (
+                    <button type="submit" className={styles.send}>
+                      {t("lightbox.send")}
+                    </button>
+                  ) : null}
+                  <input
+                    name="body"
+                    className={styles.input}
+                    placeholder={isVideo ? timePlaceholder() : t("lightbox.addComment")}
+                    aria-label={t("lightbox.addComment")}
+                    maxLength={4000}
+                    autoComplete="off"
+                  />
+                </form>
+              </section>
+            ) : null}
+          </>
+        )}
         <div className={styles.mobileActions}>
           {tools.comments !== false ? (
             <button
@@ -831,6 +886,20 @@ export function Lightbox({
           {error}
         </p>
       </aside>
+      {removing ? (
+        <RemoveFiles
+          api={api}
+          files={[{ id: asset.id, filename: current.filename }]}
+          onClose={() => setRemoving(false)}
+          onRemoved={(_, all) => {
+            if (!all) return;
+            // the file is gone: on to the next one, or back to the gallery
+            leave();
+            router.replace(nextHref ?? previousHref ?? closeHref);
+            router.refresh();
+          }}
+        />
+      ) : null}
       {full && hint ? (
         <p className={styles.fullHint} role="status">
           {t("lightbox.fullscreenHint")}

@@ -3,6 +3,7 @@
 
 import type { Shoot } from "@/api/types";
 import { useT } from "@/i18n/provider";
+import { uploadReason } from "@/lib/files";
 import { formatBytes } from "@/lib/format";
 import {
   filesFromDrop,
@@ -320,7 +321,7 @@ export function NewShoot({
                     </div>
                     {i.state === "failed" ? (
                       <p className={styles.fileError} role="alert">
-                        {t("new.fileFailed", { reason: reasonOf(t, i.error) })}
+                        {t("new.fileFailed", { reason: uploadReason(t, i.error) })}
                       </p>
                     ) : null}
                   </li>
@@ -338,11 +339,4 @@ export function NewShoot({
       </div>
     </div>
   );
-}
-
-function reasonOf(t: ReturnType<typeof useT>, code: string | undefined): string {
-  if (code === "http.415" || code?.startsWith("upload.type") || code?.includes("unsupported"))
-    return t("new.reason.415");
-  if (code === "network" || !code) return t("new.reason.network");
-  return t("new.reason.other", { code });
 }

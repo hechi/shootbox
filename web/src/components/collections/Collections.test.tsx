@@ -237,7 +237,7 @@ describe("AddToCollection", () => {
   const tile = { left: 574, top: 340, right: 824, bottom: 530 };
   const onClose = vi.fn();
   const open = (preset?: { collections: typeof collectionsFixture.items; memberOf: string[] }) =>
-    wrap(<AddToCollection assetId="a6" tile={tile} onClose={onClose} preset={preset} />);
+    wrap(<AddToCollection assetIds={["a6"]} tile={tile} onClose={onClose} preset={preset} />);
 
   beforeEach(() => onClose.mockReset());
 
@@ -279,6 +279,28 @@ describe("AddToCollection", () => {
     expect(
       screen.getByRole("menuitemcheckbox", { name: /Portfolio 2026/ }).getAttribute("aria-checked"),
     ).toBe("false");
+  });
+
+  it("adds several files at once and does not take them out again", async () => {
+    const calls = stub((c) =>
+      c.url === "/v1/collections" ? json({ items: collectionsFixture.items }) : json({ added: 3 }),
+    );
+    await act(async () => {
+      wrap(<AddToCollection assetIds={["a3", "a6", "a7"]} tile={tile} onClose={onClose} />);
+    });
+    const weddings = screen.getByRole("menuitemcheckbox", { name: /Weddings, best of/ });
+    await act(async () => {
+      fireEvent.click(weddings);
+    });
+    await act(async () => {
+      fireEvent.click(weddings);
+    });
+    // no membership of one file is asked for, and the second click does nothing
+    expect(calls).toEqual([
+      { url: "/v1/collections", method: "GET", body: undefined },
+      { url: "/v1/collections/c2/assets", method: "POST", body: { assetIds: ["a3", "a6", "a7"] } },
+    ]);
+    expect(weddings.getAttribute("aria-checked")).toBe("true");
   });
 
   it("makes a collection and puts the photo in it", async () => {

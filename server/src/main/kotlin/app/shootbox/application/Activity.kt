@@ -241,7 +241,14 @@ class ActivityService(
             )
 
         /** Things that are announced live but are too small for the feed. */
-        val LIVE_ONLY = mapOf("asset.processed" to "asset.processed", PRESENCE_CHANGED to PRESENCE_CHANGED)
+        val LIVE_ONLY =
+            mapOf(
+                "asset.processed" to "asset.processed",
+                // a file was renamed, got a caption or tags, or was removed: open galleries of the team load again
+                "asset.updated" to "asset.updated",
+                "asset.deleted" to "asset.deleted",
+                PRESENCE_CHANGED to PRESENCE_CHANGED,
+            )
         val TEAM_ACTIONS = TYPES.keys
 
         /** Somebody opened or closed the shoot. Only sent live, to the team, and never stored. */

@@ -22,6 +22,11 @@ import app.shootbox.domain.OrgId
 import app.shootbox.domain.ROLLUP_ACTOR
 import app.shootbox.domain.ShootId
 import app.shootbox.domain.TEAM_ACTOR
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
 import org.jetbrains.exposed.v1.core.Case
 import org.jetbrains.exposed.v1.core.Coalesce
 import org.jetbrains.exposed.v1.core.Column
@@ -43,6 +48,7 @@ import org.jetbrains.exposed.v1.core.inSubQuery
 import org.jetbrains.exposed.v1.core.intLiteral
 import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.core.less
+import org.jetbrains.exposed.v1.core.lowerCase
 import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.core.notInSubQuery
 import org.jetbrains.exposed.v1.core.or
@@ -84,6 +90,8 @@ class ExposedAssetRepository(
                 it[createdBy] = asset.createdBy
                 it[createdAt] = asset.createdAt.toEpochMilli()
                 it[earlierVersionsVisible] = asset.earlierVersionsVisible
+                it[caption] = asset.caption
+                it[tags] = JsonArray(asset.tags.map(::JsonPrimitive)).toString()
             }
         }
     }
@@ -98,6 +106,17 @@ class ExposedAssetRepository(
                 .where { (Assets.id eq id.value) and (Assets.shootId eq shootId.value) }
                 .singleOrNull()
                 ?.toAsset()
+        }
+
+    override fun findByFilename(
+        shootId: ShootId,
+        filename: String,
+    ): List<Asset> =
+        transaction(db) {
+            Assets
+                .selectAll()
+                .where { (Assets.shootId eq shootId.value) and (Assets.filename.lowerCase() eq filename.lowercase()) }
+                .map { it.toAsset() }
         }
 
     override fun findById(id: AssetId): Asset? =
@@ -379,6 +398,8 @@ class ExposedAssetRepository(
                 it[originalKey] = asset.originalKey
                 it[sha256] = asset.sha256
                 it[earlierVersionsVisible] = asset.earlierVersionsVisible
+                it[caption] = asset.caption
+                it[tags] = JsonArray(asset.tags.map(::JsonPrimitive)).toString()
             }
         }
     }
@@ -423,29 +444,31 @@ class ExposedAssetRepository(
                 ?.get(Assets.id)
         Shoots.update({ (Shoots.id eq shootId) and (Shoots.coverAssetId eq deleted) }) { it[coverAssetId] = next }
     }
-
-    private fun ResultRow.toAsset() =
-        Asset(
-            id = AssetId(this[Assets.id]),
-            shootId = ShootId(this[Assets.shootId]),
-            kind = AssetKind.valueOf(this[Assets.kind].uppercase()),
-            filename = this[Assets.filename],
-            state = AssetState.valueOf(this[Assets.state].uppercase()),
-            mimeType = this[Assets.mimeType],
-            size = this[Assets.size],
-            width = this[Assets.width],
-            height = this[Assets.height],
-            durationMs = this[Assets.durationMs],
-            colorProfile = this[Assets.colorProfile],
-            capturedAt = this[Assets.capturedAt]?.toInstant(),
-            currentRevision = this[Assets.currentRevision],
-            originalKey = this[Assets.originalKey],
-            sha256 = this[Assets.sha256],
-            createdBy = this[Assets.createdBy],
-            createdAt = this[Assets.createdAt].toInstant(),
-            earlierVersionsVisible = this[Assets.earlierVersionsVisible],
-        )
 }
+
+private fun ResultRow.toAsset() =
+    Asset(
+        id = AssetId(this[Assets.id]),
+        shootId = ShootId(this[Assets.shootId]),
+        kind = AssetKind.valueOf(this[Assets.kind].uppercase()),
+        filename = this[Assets.filename],
+        state = AssetState.valueOf(this[Assets.state].uppercase()),
+        mimeType = this[Assets.mimeType],
+        size = this[Assets.size],
+        width = this[Assets.width],
+        height = this[Assets.height],
+        durationMs = this[Assets.durationMs],
+        colorProfile = this[Assets.colorProfile],
+        capturedAt = this[Assets.capturedAt]?.toInstant(),
+        currentRevision = this[Assets.currentRevision],
+        originalKey = this[Assets.originalKey],
+        sha256 = this[Assets.sha256],
+        createdBy = this[Assets.createdBy],
+        createdAt = this[Assets.createdAt].toInstant(),
+        earlierVersionsVisible = this[Assets.earlierVersionsVisible],
+        caption = this[Assets.caption],
+        tags = Json.parseToJsonElement(this[Assets.tags]).jsonArray.map { it.jsonPrimitive.content },
+    )
 
 class ExposedUploadRepository(
     private val db: Database,

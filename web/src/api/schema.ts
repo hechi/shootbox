@@ -390,13 +390,20 @@ export interface paths {
         get: operations["getAsset"];
         put?: never;
         post?: never;
-        /** Remove an asset from the shoot */
+        /**
+         * Remove an asset from the shoot
+         * @description Team members (not clients) only. Permanent: the original, every version, the renditions, the comments, drawings and marks of the file are deleted and cannot be brought back. Written to the audit log as `asset.deleted` with the file name.
+         */
         delete: operations["deleteAsset"];
         options?: never;
         head?: never;
         /**
-         * Change a setting of a file
-         * @description Team members only. `earlierVersionsVisible` false keeps the earlier versions to the team: clients then see only the newest version shown to them, with the comments and drawings on it. Their own comments on earlier versions stay, but out of their sight. True (the default) shows them all the versions that are shown to clients.
+         * Change the name, caption, tags or a setting of a file
+         * @description Team members only. Fields that are left out stay as they are; at least one is needed. Every change is written to the audit log (`asset.updated`, with the old and the new file name when it changed).
+         *
+         *     `filename` renames the file. Its extension has to stay the same (case does not matter), and no other file of the shoot may have the name (case does not matter): `asset.filename.extension` and `asset.filename.taken`. Downloads, ZIPs and `GET /shoots/{shootId}/reviews` use the new name. `caption` is trimmed; an empty text or `null` removes it. `tags` replaces all tags; they are trimmed, empty ones and repeats (case does not matter) are dropped, at most 20 of at most 40 characters each.
+         *
+         *     `earlierVersionsVisible` false keeps the earlier versions to the team: clients then see only the newest version shown to them, with the comments and drawings on it. Their own comments on earlier versions stay, but out of their sight. True (the default) shows them all the versions that are shown to clients.
          */
         patch: operations["updateAsset"];
         trace?: never;
@@ -999,7 +1006,7 @@ export interface paths {
         /**
          * Live events as Server-Sent Events
          * @description The connection stays open and news arrives as it happens. Each message has `id` (the event id), `event` (the event type) and `data` (an `Event` as one line of JSON). A line `: ping` comes every 10 seconds while nothing happens, so proxies keep the connection open. Behind nginx, `X-Accel-Buffering: no` is already set.
-         *     Team members get all events of the shoot, `asset.processed` when a file is ready and `presence.changed` when somebody else opens or closes the shoot (see `GET /shoots/{shootId}/viewers`). A client gets the news meant for clients, as in `GET /activity`, and `asset.processed` when a new version of a file (the second or later) that clients may see is ready, so a page that is open can show it. The news of the start of a version (`revision.created`) comes earlier, and only when the photographer told the clients.
+         *     Team members get all events of the shoot, `asset.processed` when a file is ready, `asset.updated` and `asset.deleted` when a file is renamed, gets a caption or tags, or is removed, and `presence.changed` when somebody else opens or closes the shoot (see `GET /shoots/{shootId}/viewers`). A client gets the news meant for clients, as in `GET /activity`, and `asset.processed` when a new version of a file (the second or later) that clients may see is ready, so a page that is open can show it. The news of the start of a version (`revision.created`) comes earlier, and only when the photographer told the clients.
          *     After a reconnect, send `Last-Event-ID` with the last event id you saw. The events after it, up to 200, come first and then the live ones. A reader that is too slow loses the oldest queued events and can ask for them the same way.
          *     Access is checked before anything is sent, so a wrong session gets a normal error response.
          */
@@ -1802,6 +1809,10 @@ export interface components {
             currentRevision?: number;
             /** @description Clients see the earlier versions of this file. False shows them only the newest version shown to clients. */
             earlierVersionsVisible?: boolean;
+            /** @description A text about the file, written by the team. Clients see it. Left out when there is none. */
+            caption?: string;
+            /** @description Words the team gives the file, in the order they were added. Only for team members; left out for guests. */
+            tags?: string[];
             review?: components["schemas"]["ReviewSummary"];
             createdAt: components["schemas"]["Timestamp"];
         };
@@ -2146,7 +2157,7 @@ export interface components {
         Event: {
             id: string;
             /** @enum {string} */
-            type: "gallery.visited" | "asset.uploaded" | "asset.processed" | "asset.downloaded" | "shoot.downloaded" | "review.changed" | "comment.created" | "annotation.created" | "revision.created" | "revision.approved" | "revision.approval_withdrawn" | "share.created" | "share.revoked" | "delivery.ready" | "presence.changed" | "selection.sent";
+            type: "gallery.visited" | "asset.uploaded" | "asset.processed" | "asset.updated" | "asset.deleted" | "asset.downloaded" | "shoot.downloaded" | "review.changed" | "comment.created" | "annotation.created" | "revision.created" | "revision.approved" | "revision.approval_withdrawn" | "share.created" | "share.revoked" | "delivery.ready" | "presence.changed" | "selection.sent";
             shootId: components["schemas"]["Id"];
             assetId?: components["schemas"]["Id"];
             actor?: string;
@@ -3076,7 +3087,10 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    earlierVersionsVisible: boolean;
+                    earlierVersionsVisible?: boolean;
+                    filename?: string;
+                    caption?: string | null;
+                    tags?: string[];
                 };
             };
         };

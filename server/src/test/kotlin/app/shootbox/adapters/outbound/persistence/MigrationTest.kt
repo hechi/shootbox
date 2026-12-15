@@ -220,4 +220,30 @@ class MigrationTest {
             }
         }
     }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `V19 gives existing assets no caption and an empty tag list`(kind: DbKind) {
+        val cfg = Databases.wiped(kind)
+        migrate(cfg, "18")
+        seedAssets(cfg, mapOf("a-one" to ("ready" to "originals/s1/a/1"), "a-two" to ("processing" to null)))
+
+        migrate(cfg, null)
+
+        DriverManager.getConnection(cfg.url, cfg.user, cfg.password).use { c ->
+            c.createStatement().use { st ->
+                st.rows("SELECT id, caption, tags, filename FROM assets ORDER BY id") shouldBe
+                    listOf(listOf("a-one", null, "[]", "a-one.jpg"), listOf("a-two", null, "[]", "a-two.jpg"))
+                // new rows may leave both out, and may hold a caption and tags
+                st.execute(
+                    "INSERT INTO assets (id, shoot_id, kind, filename, state, current_revision, created_at) " +
+                        "VALUES ('a-three', 's1', 'photo', 'c.jpg', 'ready', 1, 5)",
+                )
+                st.execute("""UPDATE assets SET caption = 'Hello', tags = '["a","b"]' WHERE id = 'a-one'""")
+                st.rows("SELECT tags, caption FROM assets WHERE id = 'a-three'").single() shouldBe listOf("[]", null)
+                st.rows("SELECT tags, caption FROM assets WHERE id = 'a-one'").single() shouldBe
+                    listOf("""["a","b"]""", "Hello")
+            }
+        }
+    }
 }

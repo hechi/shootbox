@@ -149,6 +149,14 @@ equal "the revision is ready" "$(curl -sf -b "$JAR" "$A/assets/${ASSET[0401]}/re
 equal "the revision has its label and note" "$(curl -sf -b "$JAR" "$A/assets/${ASSET[0401]}/revisions" | json 'd["items"][0]["label"] + "/" + d["items"][0]["note"]')" "Retouched/Skin softened"
 equal "the asset now shows revision 2" "$(curl -sf -b "$JAR" "$A/assets/${ASSET[0401]}" | json 'd["currentRevision"]')" 2
 
+# ---- a file renamed on the server keeps its local file and sidecar ----
+expect_exit "pull links IMG_0403 to its asset" 0 "$CLI" pull e2e-summer --into "$FOLDER" --prefer remote
+curl -sf -b "$JAR" -X PATCH -H 'Content-Type: application/json' -d '{"filename":"pier.jpg"}' "$A/assets/${ASSET[0403]}" >/dev/null
+curl -sf -b "$JAR" -X PUT -H 'Content-Type: application/json' -d '{"stars":3}' "$A/assets/${ASSET[0403]}/rating" >/dev/null
+check "pull says the server renamed a file" "IMG_0403.jpg is now called pier.jpg on the server" -- "$CLI" pull e2e-summer --into "$FOLDER"
+grep -q 'xmp:Rating="3"' "$FOLDER/IMG_0403.jpg.xmp" && pass "the rating went into the sidecar of the local name" || fail "IMG_0403.jpg.xmp"
+[[ ! -e "$FOLDER/pier.jpg.xmp" ]] && pass "no sidecar under the new name" || fail "pier.jpg.xmp was written"
+
 # ---- a wrong key ----
 expect_exit "a wrong key is refused" 1 env SHOOTBOX_API_KEY=sbk_wrong "$CLI" shoots
 [[ "$LAST_OUT" == *"did not accept the API key"* ]] || fail "wrong key output: $LAST_OUT"

@@ -142,6 +142,9 @@ func printPull(a *App, shoot api.Shoot, ref, into string, r *syncer.PullResult) 
 	if len(r.Kept) > 0 {
 		fmt.Fprintf(w, "%s changed here and left alone. Send them with: shootbox push %s --from %s\n", plural(len(r.Kept), "file was", "files were"), ref, into)
 	}
+	for _, x := range r.Renamed {
+		fmt.Fprintf(w, "%s is now called %s on the server; the local file keeps its name.\n", x.Local, x.Server)
+	}
 	if len(r.Missing) > 0 {
 		fmt.Fprintf(w, "%s not found in %s: %s. They are written when they show up.\n", plural(len(r.Missing), "file was", "files were"), into, list(r.Missing, 5))
 	}

@@ -4,6 +4,7 @@ package app.shootbox.application
 import app.shootbox.domain.Asset
 import app.shootbox.domain.AssetId
 import app.shootbox.domain.AssetState
+import app.shootbox.domain.Filenames
 import app.shootbox.domain.Revision
 import app.shootbox.domain.RevisionState
 import app.shootbox.domain.ShootId
@@ -401,7 +402,7 @@ class MediaAccess(
                 a.id,
                 "asset.downloaded",
                 mapOf(
-                    "filename" to r.filename,
+                    "filename" to Filenames.downloadName(a.filename, r.filename),
                     "revision" to r.number.toString(),
                 ),
                 now(),
@@ -417,6 +418,8 @@ class MediaAccess(
     fun archive(
         actor: Actor,
         shootId: ShootId,
+        /** Only these files, for a selection; null is every file. */
+        only: Set<AssetId>? = null,
     ): ShootArchive {
         val access = gate.shoot(actor, shootId)
         if (access.guest != null && !access.guest.tools.downloads) forbidden("share.downloads_disabled")
@@ -427,10 +430,11 @@ class MediaAccess(
         do {
             val page = assets.list(shootId, AssetFilter(readyOnly = true), after, ARCHIVE_PAGE)
             for (a in page.items) {
+                if (only != null && a.id !in only) continue
                 val r = seen.current(a, access)
                 val key = r?.originalKey
                 if (r == null || key == null || r.state != RevisionState.READY) continue
-                entries += ArchiveEntry(uniqueName(r.filename, names), key)
+                entries += ArchiveEntry(uniqueName(Filenames.downloadName(a.filename, r.filename), names), key)
             }
             after = page.next
         } while (after != null)
@@ -456,7 +460,12 @@ class MediaAccess(
         val r = revisions.find(asset.id, revision) ?: notFound("revision.not_found")
         if (kind == ORIGINAL) {
             val key = r.originalKey ?: notFound("asset.not_ready")
-            return MediaFile(key, r.mimeType ?: "application/octet-stream", storage.size(key), r.filename)
+            return MediaFile(
+                key,
+                r.mimeType ?: "application/octet-stream",
+                storage.size(key),
+                Filenames.downloadName(asset.filename, r.filename),
+            )
         }
         val wire = RenditionKind.fromWire(kind) ?: notFound("rendition.not_found")
         val rendition = renditions.find(assetId, revision, wire) ?: notFound("rendition.not_found")

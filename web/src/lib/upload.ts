@@ -12,6 +12,22 @@ export type UploadItem = {
   error?: string;
 };
 
+/** Uploads as plain data, for design checks: a page made on the server cannot hand over files. */
+export type UploadPreset = {
+  over: boolean;
+  items: { name: string; size: number; state: UploadState; sent: number }[];
+};
+
+/** The upload items of a preset, with empty files of the given sizes. */
+export function presetItems(preset: UploadPreset): UploadItem[] {
+  return preset.items.map((i, n) => ({
+    id: -(n + 1),
+    file: new File([new Uint8Array(i.size)], i.name),
+    state: i.state,
+    sent: i.sent,
+  }));
+}
+
 type Deps = {
   fetch: typeof fetch;
   /** Waits before a part is tried again. */

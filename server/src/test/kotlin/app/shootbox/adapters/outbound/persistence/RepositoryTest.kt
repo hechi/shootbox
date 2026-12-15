@@ -496,9 +496,52 @@ class RepositoryTest {
                     colorProfile = null,
                     capturedAt = null,
                     earlierVersionsVisible = false,
+                    caption = "Golden hour, \"quoted\" and ünïcode",
+                    tags = listOf("sky", "Sea, \"blue\"", "ü"),
                 )
             assets.update(changed)
             assets.find(s.id, a.id) shouldBe changed
+            assets.update(changed.copy(caption = null, tags = emptyList()))
+            assets.find(s.id, a.id) shouldBe changed.copy(caption = null, tags = emptyList())
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `a new asset has no caption and no tags, and one made with them keeps them`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            val plain = newAsset(s.id, 1)
+            val tagged = newAsset(s.id, 2).copy(caption = "Hello", tags = listOf("a", "b"))
+            assets.create(plain)
+            assets.create(tagged)
+            assets.find(s.id, plain.id)!!.let {
+                it.caption shouldBe null
+                it.tags shouldBe emptyList()
+            }
+            assets.find(s.id, tagged.id) shouldBe tagged
+            assets.list(s.id, AssetFilter(), null, 10).items.map { it.tags } shouldBe
+                listOf(emptyList(), listOf("a", "b"))
+        }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `assets are found by name in one shoot, whatever the case`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            val other = shoot().copy(id = ShootId("00000000-0000-4000-8000-0000000000aa"), name = "Other")
+            shoots.create(other)
+            val a = newAsset(s.id, 1, name = "Beach.JPG")
+            val b = newAsset(s.id, 2, name = "Sea.jpg")
+            val c = newAsset(other.id, 3, name = "Beach.jpg")
+            listOf(a, b, c).forEach(assets::create)
+            assets.findByFilename(s.id, "beach.jpg").map { it.id } shouldBe listOf(a.id)
+            assets.findByFilename(s.id, "BEACH.JPG").map { it.id } shouldBe listOf(a.id)
+            assets.findByFilename(other.id, "beach.jpg").map { it.id } shouldBe listOf(c.id)
+            assets.findByFilename(s.id, "Beach").size shouldBe 0
+            assets.findByFilename(s.id, "Be_ch.jpg").size shouldBe 0
+            assets.findByFilename(s.id, "%.jpg").size shouldBe 0
         }
 
     @ParameterizedTest

@@ -267,6 +267,32 @@ func TestPullWritesSidecarsAndTellsWhatHappened(t *testing.T) {
 	}
 }
 
+func TestPullSaysWhenAFileWasRenamedOnTheServer(t *testing.T) {
+	c := newCLI(t)
+	c.login()
+	a := c.srv.Add("IMG_0401.jpg")
+	c.file("IMG_0401.jpg")
+	c.srv.Mark(a, 3, "", "", false, true)
+	if code, out, errOut := c.run("", "pull", "summer-campaign", "--into", c.dir); code != 0 {
+		t.Fatalf("%d %q %q", code, out, errOut)
+	}
+	c.srv.Rename(a, "pier.jpg")
+	c.srv.Mark(a, 5, "", "", false, true)
+	code, out, errOut := c.run("", "pull", "summer-campaign", "--into", c.dir, "--since", "last")
+	want := "IMG_0401.jpg is now called pier.jpg on the server; the local file keeps its name."
+	if code != 0 || errOut != "" || !strings.Contains(out, want) || !strings.Contains(out, "IMG_0401.jpg: rating") {
+		t.Fatalf("%d %q %q", code, out, errOut)
+	}
+	info, _ := xmp.Read(filepath.Join(c.dir, "IMG_0401.jpg.xmp"))
+	if info.Rating == nil || *info.Rating != 5 || fileExists(filepath.Join(c.dir, "pier.jpg.xmp")) {
+		t.Fatalf("%+v", info)
+	}
+	code, out, _ = c.run("", "pull", "summer-campaign", "--into", c.dir, "--since", "last", "--json")
+	if code != 0 || !strings.Contains(out, `"renamed": null`) {
+		t.Fatalf("%d %q", code, out)
+	}
+}
+
 func TestPullConflictsGiveExitCodeThreeAndAHint(t *testing.T) {
 	c := newCLI(t)
 	c.login()

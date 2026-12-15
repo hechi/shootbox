@@ -12,6 +12,7 @@ export function AssetTile({
   asset,
   view,
   selected,
+  picked = false,
   focusable,
   gradient,
   onSelect,
@@ -23,10 +24,13 @@ export function AssetTile({
   asset: Asset;
   view: ViewSettings;
   selected: boolean;
+  /** One of several files picked for the selection bar: it gets a check. */
+  picked?: boolean;
   focusable: boolean;
   /** A fixed picture for design checks. */
   gradient?: [string, string];
-  onSelect: () => void;
+  /** With the keys of a click (Shift, Cmd or Ctrl), or without them when the file only got the focus. */
+  onSelect: (mods?: { shift: boolean; toggle: boolean }) => void;
   onOpen?: () => void;
   /** Opens the "add to collection" menu of this file, next to its picture. */
   onCollect?: (tile: HTMLElement) => void;
@@ -61,9 +65,9 @@ export function AssetTile({
         aria-label={described}
         tabIndex={focusable ? 0 : -1}
         data-asset={asset.id}
-        onClick={onSelect}
+        onClick={(e) => onSelect({ shift: e.shiftKey, toggle: e.metaKey || e.ctrlKey })}
         onDoubleClick={onOpen}
-        onFocus={onSelect}
+        onFocus={() => onSelect()}
         style={
           gradient ? { background: `linear-gradient(${gradient[0]}, ${gradient[1]})` } : undefined
         }
@@ -95,6 +99,11 @@ export function AssetTile({
           ) : null}
           {likes > 0 ? <span className={styles.likes}>♥ {likes}</span> : null}
         </span>
+        {picked ? (
+          <span className={styles.check} aria-hidden="true">
+            ✓
+          </span>
+        ) : null}
         {comments > 0 ? (
           <span className={styles.comments} aria-hidden="true">
             {t.plural("gallery.comments", comments)}

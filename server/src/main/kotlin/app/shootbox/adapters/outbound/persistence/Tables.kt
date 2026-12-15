@@ -68,6 +68,8 @@ object Assets : Table("assets") {
     val createdBy = varchar("created_by", 100).nullable()
     val createdAt = long("created_at")
     val earlierVersionsVisible = bool("earlier_versions_visible").default(true)
+    val caption = varchar("caption", 1000).nullable()
+    val tags = text("tags").default("[]")
     override val primaryKey = PrimaryKey(id)
 }
 

@@ -188,6 +188,7 @@ func planFromFile(ctx context.Context, c *api.Client, st *state.State, o PushOpt
 		return nil, err
 	}
 	p := &plan{names: map[string]string{}}
+	byAsset := localNames(st) // a file renamed on the server is still known here under its local name
 	var assets map[string][]api.Asset
 	var unknown []string
 	for _, e := range entries {
@@ -216,7 +217,13 @@ func planFromFile(ctx context.Context, c *api.Client, st *state.State, o PushOpt
 				return nil, fmt.Errorf("%s is the name of %d files in this shoot", e.Filename, len(found))
 			}
 		}
-		p.add(e.Filename, id, version, e.Stars, e.Labels)
+		name := e.Filename
+		if local, ok := byAsset[id]; ok {
+			if f, ok := st.Files[local]; ok {
+				name, version = local, f.Version
+			}
+		}
+		p.add(name, id, version, e.Stars, e.Labels)
 	}
 	if len(unknown) > 0 {
 		return nil, fmt.Errorf("these files are not in the shoot: %s", strings.Join(unknown, ", "))

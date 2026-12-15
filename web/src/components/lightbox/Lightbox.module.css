@@ -1531,3 +1531,47 @@ button.option:hover {
     animation: none;
   }
 }
+
+/* screen 36: Feedback and Info, for the team members who edit the file */
+.tabs {
+  display: flex;
+  gap: 20px;
+}
+
+.tab {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-4);
+  font-family: inherit;
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 22px;
+  cursor: pointer;
+}
+
+.tabOn {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.tabOn::after {
+  position: absolute;
+  bottom: -9px;
+  left: 0;
+  width: calc(100% + 3px);
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+  content: "";
+}
+
+/* what the team wrote about the file, for clients */
+.caption {
+  margin: 12px 0 0;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}

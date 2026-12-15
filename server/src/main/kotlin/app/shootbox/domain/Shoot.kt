@@ -77,8 +77,6 @@ data class Shoot(
 ) {
     companion object {
         const val MAX_NAME = 200
-        const val MAX_TAGS = 20
-        const val MAX_TAG_LENGTH = 40
 
         fun cleanName(raw: String): String {
             val name = raw.trim()
@@ -101,16 +99,7 @@ data class Shoot(
             return c.ifEmpty { null }
         }
 
-        fun cleanTags(raw: List<String>): List<String> {
-            val tags = raw.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-            val errors =
-                buildList {
-                    if (tags.size > MAX_TAGS) add(FieldError("tags", "shoot.tags.too_many"))
-                    if (tags.any { it.length > MAX_TAG_LENGTH }) add(FieldError("tags", "shoot.tags.too_long"))
-                }
-            if (errors.isNotEmpty()) throw ValidationException(errors)
-            return tags
-        }
+        fun cleanTags(raw: List<String>): List<String> = Tags.clean(raw, "shoot.tags", ignoreCase = false)
     }
 }
 

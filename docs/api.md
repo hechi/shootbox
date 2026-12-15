@@ -33,6 +33,9 @@ Never put a key in a repository or a script you share. Use an environment variab
 - `GET /health`, `GET /health/ready` and `GET /metrics` are for monitoring.
 - Sign-in and share-link endpoints are rate limited.
 - A file has a set of color labels, not one: `labels` is a list such as `["red", "blue"]`, always in the order red, yellow, green, blue, purple. `PUT /assets/{assetId}/labels` replaces the whole set, and `[]` clears it. The asset list and `GET /shoots/{shootId}/reviews` filter with `labels=red,blue` and return the files that have any of the colors. The single `label` of earlier versions is gone.
+- Files are added to a shoot that exists the same way as to a new one: `POST /shoots/{shootId}/assets`, the parts, then `POST /uploads/{uploadId}/complete`.
+- `PATCH /assets/{assetId}` changes any of `filename` (same extension, unique in the shoot), `caption` (`null` clears it), `tags` (replaces them) and `earlierVersionsVisible`. Tags are for the team and are left out for share sessions; the caption is shown to clients.
+- `DELETE /assets/{assetId}` removes a file for good, with every version, comment, drawing and mark. There is no bulk call: send one per file. `GET /shoots/{shootId}/download?assets=id,id` makes a ZIP of up to 100 chosen files.
 - The ratings and labels endpoints that the command line client uses (`pull` and `push`) are `GET /shoots/{shootId}/reviews` and its companions under the Integrations tag.
 
 ## Command line client

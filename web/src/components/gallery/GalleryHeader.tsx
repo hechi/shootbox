@@ -4,6 +4,7 @@ import { viewingText } from "@/lib/gallery";
 import type { Badge } from "@/lib/shootCard";
 import type { ReviewTools, ShareLink, ShootMode } from "@/api/types";
 import { ShareButton } from "@/components/share/ShareDialog";
+import { AddFilesButton } from "./AddFiles";
 import Link from "next/link";
 import styles from "./GalleryHeader.module.css";
 
@@ -53,6 +54,7 @@ export function GalleryHeader({
         ) : null}
       </p>
       <div className={styles.actions}>
+        <AddFilesButton className={`${styles.button} ${styles.outline} ${styles.add}`} />
         {/* Sync gets its own screen. Until then the button says it is not ready. */}
         <button
           type="button"

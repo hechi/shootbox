@@ -314,6 +314,9 @@ data class AssetDto(
     val review: ReviewSummaryDto? = null,
     val createdAt: String,
     val earlierVersionsVisible: Boolean = true,
+    val caption: String? = null,
+    /** Left out (null) for guests. */
+    val tags: List<String>? = null,
 )
 
 @Serializable
@@ -403,6 +406,7 @@ fun AssetCounts.toDto() =
 fun AssetView.toDto(): AssetDto {
     val state = review?.state
     return asset.toDto().copy(
+        tags = if (guest) null else asset.tags,
         review =
             ReviewSummaryDto(
                 stars =
@@ -454,6 +458,8 @@ fun Asset.toDto() =
         currentRevision = currentRevision,
         createdAt = createdAt.toString(),
         earlierVersionsVisible = earlierVersionsVisible,
+        caption = caption,
+        tags = tags,
     )
 
 @Serializable

@@ -121,3 +121,9 @@ a.button {
   color: var(--on-accent);
   font-weight: 700;
 }
+
+/* "+ Add files": the outline button, a little narrower and not bold */
+.add {
+  width: 128px;
+  font-weight: 400;
+}

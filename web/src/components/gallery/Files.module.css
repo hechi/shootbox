@@ -1,0 +1,314 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+/* ---- adding files (screen 37) ---- */
+
+.area {
+  min-height: 100vh;
+}
+
+/* over the grid, from its left edge to the right end of four tiles */
+.drop {
+  position: fixed;
+  z-index: 30;
+  top: 92px;
+  right: 68px;
+  bottom: 32px;
+  left: 300px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--accent);
+  border-radius: 16px;
+  background: rgb(14 14 16 / 82%);
+  pointer-events: none;
+}
+
+.dropTitle {
+  margin: 0;
+  color: var(--accent);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 24px;
+}
+
+.dropHint {
+  margin: 12px 0 0;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 17px;
+}
+
+.progress {
+  position: fixed;
+  z-index: 31;
+  right: 24px;
+  bottom: 24px;
+  box-sizing: border-box;
+  width: 340px;
+  padding: 17px 20px 19px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.progressHead {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.progressTitle {
+  flex: 1;
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 17px;
+}
+
+.progressCount {
+  margin-right: 7px;
+  color: var(--text-4);
+  font-size: 13px;
+  line-height: 16px;
+}
+
+.progressClose {
+  padding: 0 0 0 4px;
+  border: 0;
+  background: none;
+  color: var(--text-4);
+  font: inherit;
+  font-size: 18px;
+  line-height: 16px;
+  cursor: pointer;
+}
+
+.rows {
+  max-height: 104px;
+  margin: 13px 0 10px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  gap: 12px;
+  font-size: 13px;
+  line-height: 26px;
+}
+
+.rowName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowState {
+  color: var(--text-4);
+  white-space: nowrap;
+}
+
+.bad .rowState {
+  color: var(--no);
+}
+
+.bar {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--track);
+}
+
+.barFill {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+/* ---- several files selected (screen 34) ---- */
+
+.selectionBar {
+  position: fixed;
+  z-index: 20;
+  bottom: 36px;
+  /* the middle of the grid: 40px in from the filter panel, the width of four tiles at 1440px */
+  left: calc(300px + (100vw - 368px) / 2);
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 8px;
+  height: 52px;
+  padding: 0 23px 0 23px;
+  transform: translateX(-50%);
+  border: 1px solid var(--line);
+  border-radius: 26px;
+  background: var(--surface-active);
+  white-space: nowrap;
+}
+
+.selectionCount {
+  width: 72px;
+  margin-right: 22px;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 17px;
+}
+
+.barButton {
+  height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--surface-strong);
+  justify-content: center;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 16px;
+  cursor: pointer;
+}
+
+a.barButton {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.barCollect {
+  min-width: 150px;
+}
+
+.barDownload {
+  min-width: 94px;
+}
+
+.barDanger {
+  min-width: 98px;
+  padding: 0 18px;
+  background: #b3261e;
+  color: #fff;
+  font-weight: 600;
+}
+
+.barClear {
+  margin-left: 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-4);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 16px;
+  cursor: pointer;
+}
+
+.selectHint {
+  position: fixed;
+  z-index: 20;
+  bottom: 7px;
+  left: 300px;
+  margin: 0;
+  color: var(--text-4);
+  font-size: 12px;
+  line-height: 15px;
+}
+
+/* ---- removing files (screen 35) ---- */
+
+.backdrop {
+  position: fixed;
+  z-index: 40;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(8 8 10 / 72%);
+}
+
+.dialog {
+  box-sizing: border-box;
+  width: 520px;
+  max-width: calc(100vw - 32px);
+  padding: 30px 32px 32px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.dialogTitle {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 29px;
+}
+
+.dialogBody {
+  margin: 15px 0 7px;
+  overflow-wrap: anywhere;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.warning {
+  margin: 0;
+  padding: 11px 16px 13px;
+  border-radius: 12px;
+  background: rgb(179 38 30 / 18%);
+  color: #f2b8b5;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.dialogError {
+  margin: 12px 0 0;
+  color: var(--no);
+  font-size: 13px;
+}
+
+.dialogActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 16px;
+  margin-top: 29px;
+}
+
+.cancel,
+.confirm {
+  height: 48px;
+  border-radius: 24px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 17px;
+  cursor: pointer;
+}
+
+.cancel {
+  min-width: 112px;
+  padding: 0 31px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.confirm {
+  min-width: 156px;
+  padding: 0 24px;
+  border: 0;
+  background: #b3261e;
+  color: #fff;
+  font-weight: 700;
+}
+
+.confirm:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}

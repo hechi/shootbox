@@ -5,6 +5,7 @@ import { Gallery } from "@/components/gallery/Gallery";
 import { LiveRefresh } from "@/components/gallery/LiveRefresh";
 import { getT } from "@/i18n/server";
 import { mayArchive } from "@/lib/archive";
+import { mayManageFiles } from "@/lib/files";
 import { assetQuery, parseGalleryQuery } from "@/lib/gallery";
 import { badgeOf } from "@/lib/shootCard";
 import type { Metadata } from "next";
@@ -79,6 +80,7 @@ export default async function ShootPage({ params, searchParams }: Props) {
         sentAt={sent}
         canCollect={canCollect}
         canArchive={mayArchive(me.role) && shoot.status !== "archived"}
+        canManage={mayManageFiles(me.role)}
       />
       <LiveRefresh shootId={shoot.id} />
     </>

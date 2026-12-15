@@ -71,6 +71,12 @@ keeps the rating it has here. A file that is rejected in Darktable counts as cha
 
 Files that are not in the folder yet are remembered and written by the next pull when they show up.
 
+If a file is renamed on the server, the CLI follows it by its id. The sidecar of the local file is still updated, the
+local file keeps its name (your files are never renamed), and the pull says so: `IMG_0401.jpg is now called pier.jpg
+on the server; the local file keeps its name.` (`renamed` in `--json`). A later `push` sends the changes of that file
+as before. In a `--ratings` file you can name a file by its local name or by its current name on the server. Only files this folder has synced before can be followed; a rename alone does not show in `pull --since last`
+(the cursor follows marks), so it is reported with the next change of the file or by a full `pull`.
+
 ## Push: from your editor to the server
 
 ```

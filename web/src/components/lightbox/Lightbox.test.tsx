@@ -2,12 +2,13 @@
 import type { Annotation, Asset, Comment } from "@/api/types";
 import { en } from "@/i18n/en";
 import { I18nProvider } from "@/i18n/provider";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Lightbox } from "./Lightbox";
 
 const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh: vi.fn() }) }));
+const replace = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace, refresh: vi.fn() }) }));
 
 const asset: Asset = {
   id: "a6",
@@ -813,5 +814,134 @@ describe("Lightbox full screen", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("Lightbox info (screen 36)", () => {
+  const info = {
+    ...asset,
+    mimeType: "image/jpeg",
+    size: 4_200_000,
+    capturedAt: "2026-12-12T18:42:00Z",
+    currentRevision: 3,
+    caption: "Golden hour.",
+    tags: ["pier"],
+  };
+  type Call = { url: string; method: string; body?: unknown };
+  const stub = (respond: (c: Call) => Response) => {
+    const calls: Call[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const c = {
+          url,
+          method: init?.method ?? "GET",
+          body: init?.body ? JSON.parse(String(init.body)) : undefined,
+        };
+        calls.push(c);
+        return respond(c);
+      }),
+    );
+    return calls;
+  };
+
+  it("has no Info tab for people who may not edit the file", () => {
+    show();
+    expect(screen.queryByRole("tab", { name: "Info" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Feedback" })).toBeTruthy();
+  });
+
+  it("shows the details and saves only what changed", async () => {
+    const calls = stub(
+      (c) =>
+        new Response(
+          JSON.stringify({ ...info, filename: "pier.jpg", tags: ["pier", "sunset"], ...c.body! }),
+          { status: 200 },
+        ),
+    );
+    show({ asset: info, canEdit: true });
+    fireEvent.click(screen.getByRole("tab", { name: "Info" }));
+    expect(screen.getByRole("tab", { name: "Info" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.queryByRole("group", { name: "Rating" })).toBeNull();
+    expect(screen.getByText("JPEG photo")).toBeTruthy();
+    expect(screen.getByText("3000 × 2000 · 4.2 MB")).toBeTruthy();
+    expect(screen.getByText("12 Dec 2026, 18:42")).toBeTruthy();
+    expect(screen.getByText("V3 of 3")).toBeTruthy();
+    expect(screen.getByText(".jpg")).toBeTruthy();
+
+    const name = screen.getByLabelText("File name") as HTMLInputElement;
+    expect(name.value).toBe("IMG_0406");
+    // typing in the field does not mark the file
+    fireEvent.keyDown(name, { key: "5" });
+    fireEvent.change(name, { target: { value: "pier" } });
+    fireEvent.click(screen.getByRole("button", { name: "+ Add tag" }));
+    const tag = screen.getByLabelText("New tag");
+    fireEvent.change(tag, { target: { value: "sunset" } });
+    fireEvent.keyDown(tag, { key: "Enter" });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    });
+    expect(calls).toEqual([
+      {
+        url: "/v1/assets/a6",
+        method: "PATCH",
+        body: { filename: "pier.jpg", tags: ["pier", "sunset"] },
+      },
+    ]);
+    expect(screen.getByText("Saved.")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("pier.jpg6 / 248");
+  });
+
+  it("says why a name is refused", async () => {
+    stub(
+      () =>
+        new Response(
+          JSON.stringify({
+            code: "validation",
+            errors: [{ field: "filename", code: "asset.filename.taken" }],
+          }),
+          { status: 422 },
+        ),
+    );
+    show({ asset: info, canEdit: true, initialTab: "info" });
+    fireEvent.change(screen.getByLabelText("File name"), { target: { value: "IMG_0407" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    });
+    expect(screen.getByText("Another file in this shoot has this name.")).toBeTruthy();
+  });
+
+  it("clears the caption, takes a tag away, and asks before removing the file", async () => {
+    const calls = stub((c) =>
+      c.method === "DELETE"
+        ? new Response(null, { status: 204 })
+        : new Response(JSON.stringify({ ...info, caption: undefined, tags: [] }), { status: 200 }),
+    );
+    show({ asset: info, canEdit: true, initialTab: "info" });
+    fireEvent.change(screen.getByLabelText("Caption"), { target: { value: "  " } });
+    fireEvent.click(screen.getByRole("button", { name: "Remove the tag pier" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    });
+    expect(calls[0]!.body).toEqual({ caption: null, tags: [] });
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove file…" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Remove 1 file for good?" });
+    // the lightbox's keys stay quiet while the question is open
+    fireEvent.keyDown(within(dialog).getByRole("button", { name: "Cancel" }), {
+      key: "ArrowRight",
+    });
+    expect(push).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "Remove 1 file" }));
+    });
+    expect(calls.at(-1)).toEqual({ url: "/v1/assets/a6", method: "DELETE", body: undefined });
+    expect(replace).toHaveBeenCalledWith("/next");
+  });
+
+  it("shows clients the caption, and no tags", () => {
+    show({ mode: "guest", api: "/g/v1", asset: info, canEdit: false });
+    expect(screen.getByText("Golden hour.")).toBeTruthy();
+    expect(screen.queryByText("pier")).toBeNull();
   });
 });

@@ -6,6 +6,7 @@ import {
   clientFeedbackFixture,
   lightboxFixture,
   clientVersionsFixture,
+  infoAsset,
 } from "@/lib/designFixtures";
 import { notFound } from "next/navigation";
 
@@ -19,6 +20,7 @@ export default async function DesignLightbox({
     versions?: string;
     clients?: string;
     hidden?: string;
+    info?: string;
   }>;
 }) {
   if (process.env.SHOOTBOX_DESIGN_FIXTURES !== "1") notFound();
@@ -36,7 +38,13 @@ export default async function DesignLightbox({
         mode="staff"
         api="/v1"
         theme={theme}
-        asset={{ ...current, filename: "IMG_0406.jpg", width: width || 960, height: height || 640 }}
+        asset={{
+          ...current,
+          filename: "IMG_0406.jpg",
+          width: width || 960,
+          height: height || 640,
+          ...(query.info ? infoAsset : {}),
+        }}
         comments={f.comments}
         annotations={phone ? [] : f.annotations}
         index={5}
@@ -51,6 +59,10 @@ export default async function DesignLightbox({
         initialHideScribbles={query.hidden !== undefined}
         revisions={query.versions ? clientVersionsFixture : undefined}
         clientFeedback={query.clients ? clientFeedbackFixture : undefined}
+        // screen 36: the Info tab, with a new name being typed
+        canEdit
+        initialTab={query.info ? "info" : "feedback"}
+        infoPreset={query.info ? { stem: "pier_golden_hour" } : undefined}
       />
     </BrandScope>
   );

@@ -2,6 +2,7 @@
 package app.shootbox.adapters.inbound.http
 
 import app.shootbox.application.AppException
+import app.shootbox.application.AssetChange
 import app.shootbox.application.AssetFilter
 import app.shootbox.application.AssetPageKey
 import app.shootbox.application.AssetService
@@ -13,6 +14,7 @@ import app.shootbox.domain.AssetId
 import app.shootbox.domain.AssetKind
 import app.shootbox.domain.FieldError
 import app.shootbox.domain.Flag
+import app.shootbox.domain.Optional
 import app.shootbox.domain.ShootId
 import app.shootbox.domain.ValidationException
 import io.ktor.http.HttpStatusCode
@@ -26,6 +28,9 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.patch
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -147,16 +152,64 @@ private fun Route.assetItemRoutes(
         val p = authn.principal(call)
         val id = AssetId(uuidOr404(call.parameters["assetId"], "asset.not_found"))
         val body = call.receive<JsonObject>()
-        val visible =
-            (body["earlierVersionsVisible"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
-                ?: throw ValidationException(listOf(FieldError("earlierVersionsVisible", "request.boolean_required")))
-        call.respond(assets.setEarlierVersionsVisible(p, id, visible).toDto())
+        call.respond(assets.update(p, id, parseAssetChange(body)).toDto())
     }
     delete("/assets/{assetId}") {
         val p = authn.principal(call)
         assets.delete(p, AssetId(uuidOr404(call.parameters["assetId"], "asset.not_found")))
         call.respond(HttpStatusCode.NoContent)
     }
+}
+
+/** The fields of `PATCH /assets/{id}` that were sent. Wrong types are field errors; no known field is `body`. */
+internal fun parseAssetChange(body: JsonObject): AssetChange {
+    val errors = mutableListOf<FieldError>()
+    val change =
+        AssetChange(
+            earlierVersionsVisible = body["earlierVersionsVisible"]?.let { parseVisible(it, errors) },
+            filename = body["filename"]?.let { parseFilename(it, errors) },
+            caption = body["caption"]?.let { parseCaption(it, errors) } ?: Optional.Unchanged,
+            tags = body["tags"]?.let { parseTags(it, errors) },
+        )
+    if (errors.isNotEmpty()) throw ValidationException(errors)
+    if (change == AssetChange()) throw ValidationException(listOf(FieldError("body", "request.nothing_to_change")))
+    return change
+}
+
+private fun parseVisible(
+    el: JsonElement,
+    errors: MutableList<FieldError>,
+): Boolean? =
+    (el as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
+        ?: null.also { errors += FieldError("earlierVersionsVisible", "request.boolean_required") }
+
+private fun parseFilename(
+    el: JsonElement,
+    errors: MutableList<FieldError>,
+): String? =
+    (el as? JsonPrimitive)?.takeIf { it.isString }?.content
+        ?: null.also { errors += FieldError("filename", "asset.filename.invalid") }
+
+private fun parseCaption(
+    el: JsonElement,
+    errors: MutableList<FieldError>,
+): Optional<String> =
+    when {
+        el is JsonNull -> Optional.Set(null)
+        el is JsonPrimitive && el.isString -> Optional.Set(el.content)
+        else -> Optional.Unchanged.also { errors += FieldError("caption", "asset.caption.invalid") }
+    }
+
+private fun parseTags(
+    el: JsonElement,
+    errors: MutableList<FieldError>,
+): List<String>? {
+    val items = (el as? JsonArray)?.map { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+    if (items == null || items.any { it == null }) {
+        errors += FieldError("tags", "asset.tags.invalid")
+        return null
+    }
+    return items.filterNotNull()
 }
 
 internal const val MAX_STARS = 5

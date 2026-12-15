@@ -149,12 +149,12 @@ class RevisionApiTest {
             call(get, "/assets/${w.asset}/renditions?revision=3", cookie = w.t).status.value shouldBe 404
             call(get, "/assets/${w.asset}/renditions?revision=0", cookie = w.t).status.value shouldBe 404
 
-            // originals: both are kept and downloadable, with their own names
+            // originals: both are kept and downloadable, named like the file (a rename shows in downloads)
             val now = call(get, "/assets/${w.asset}/download", cookie = w.t)
             now.status.value shouldBe 302
             val newFile = call(get, now.path())
             newFile.bodyAsBytes().contentEquals(edited) shouldBe true
-            newFile.headers[HttpHeaders.ContentDisposition]!! shouldContain "IMG_1_retouched.jpg"
+            newFile.headers[HttpHeaders.ContentDisposition]!! shouldContain "IMG_1.jpg"
             val first = call(get, call(get, "/assets/${w.asset}/download?revision=1", cookie = w.t).path())
             first.bodyAsBytes().contentEquals(original) shouldBe true
             first.headers[HttpHeaders.ContentDisposition]!! shouldContain "IMG_1.jpg"

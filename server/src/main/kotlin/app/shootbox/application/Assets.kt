@@ -4,6 +4,7 @@ package app.shootbox.application
 import app.shootbox.domain.Asset
 import app.shootbox.domain.AssetId
 import app.shootbox.domain.AssetKind
+import app.shootbox.domain.AssetRules
 import app.shootbox.domain.AssetState
 import app.shootbox.domain.ClientFeedback
 import app.shootbox.domain.ColorLabel
@@ -12,6 +13,7 @@ import app.shootbox.domain.FieldError
 import app.shootbox.domain.FileType
 import app.shootbox.domain.Filenames
 import app.shootbox.domain.Flag
+import app.shootbox.domain.Optional
 import app.shootbox.domain.Policy
 import app.shootbox.domain.ROLLUP_ACTOR
 import app.shootbox.domain.ReviewRollup
@@ -160,6 +162,12 @@ interface AssetRepository {
         shootId: ShootId,
         id: AssetId,
     ): Asset?
+
+    /** The files of a shoot with this name, case does not matter. */
+    fun findByFilename(
+        shootId: ShootId,
+        filename: String,
+    ): List<Asset>
 
     /** Looks an asset up by id and checks it belongs to an organization's shoot. */
     fun findById(id: AssetId): Asset?
@@ -589,6 +597,17 @@ data class UploadLimits(
         ),
 )
 
+/**
+ * What `PATCH /assets/{id}` may change. A field that is null (or `Optional.Unchanged`) was not sent; a caption of
+ * `Optional.Set(null)` clears it.
+ */
+data class AssetChange(
+    val earlierVersionsVisible: Boolean? = null,
+    val filename: String? = null,
+    val caption: Optional<String> = Optional.Unchanged,
+    val tags: List<String>? = null,
+)
+
 /** An asset with its team review state, if anyone has marked it. */
 data class AssetView(
     val asset: Asset,
@@ -598,6 +617,8 @@ data class AssetView(
     val rollup: ReviewRollup? = null,
     /** What the clients chose, without the team's marks. Only for team members, in asset lists. */
     val clients: ClientFeedback? = null,
+    /** Seen through a share link. Guests do not get the tags. */
+    val guest: Boolean = false,
 )
 
 data class AssetListing(
@@ -663,7 +684,14 @@ class AssetService(
         return AssetListing(
             page.items.map { a ->
                 val asOfGuest = shown[a.id]?.takeIf { it.number != a.currentRevision }?.let { a.atRevision(it) } ?: a
-                AssetView(asOfGuest, marks[a.id], counts[a.id] ?: 0, rollups[a.id], feedback[a.id])
+                AssetView(
+                    asOfGuest,
+                    marks[a.id],
+                    counts[a.id] ?: 0,
+                    rollups[a.id],
+                    feedback[a.id],
+                    access.guest != null,
+                )
             },
             page.next,
             if (after == null) panelCounts(shootId, lens, access.guest != null) else null,
@@ -701,35 +729,92 @@ class AssetService(
         val shown = if (access.guest != null) seen.current(asset, access) else null
         val visible = if (shown != null && shown.number != asset.currentRevision) asset.atRevision(shown) else asset
         val rollup = if (access.guest == null) reviews.rollups(listOf(asset.id))[asset.id] else null
-        return AssetView(visible, reviews.find(asset.id, access.reviewActor), count, rollup)
+        return AssetView(
+            visible,
+            reviews.find(asset.id, access.reviewActor),
+            count,
+            rollup,
+            guest =
+                access.guest != null,
+        )
     }
 
-    /** Whether clients see the earlier versions of the file, or only the newest one shown to them. */
-    fun setEarlierVersionsVisible(
+    /**
+     * Changes the name, caption, tags or the earlier-versions setting of a file in one update. What is left out stays.
+     * When nothing differs afterwards, nothing is written and no audit entry is made.
+     */
+    fun update(
         p: Principal,
         id: AssetId,
-        visible: Boolean,
+        change: AssetChange,
     ): AssetView {
         if (!Policy.canManageShoots(p.user.role)) forbidden()
         val a = get(p, id)
-        if (a.earlierVersionsVisible != visible) {
-            assets.update(a.copy(earlierVersionsVisible = visible))
-            audit.record(
-                AuditEntry(
-                    ids.newId(),
-                    p.user.orgId,
-                    a.shootId,
-                    p.actor,
-                    "asset.updated",
-                    mapOf("filename" to a.filename, "earlierVersionsVisible" to visible.toString()),
-                    now(),
-                    p.user.id.value,
-                    ActorKind.TEAM,
-                    a.id.value,
-                ),
-            )
-        }
+        val next = apply(a, change)
+        val fields =
+            buildMap {
+                if (next.filename != a.filename) put("filename", next.filename)
+                if (next.caption != a.caption) put("caption", "changed")
+                if (next.tags != a.tags) put("tags", next.tags.joinToString(","))
+                if (next.earlierVersionsVisible != a.earlierVersionsVisible) {
+                    put("earlierVersionsVisible", next.earlierVersionsVisible.toString())
+                }
+            }
+        if (fields.isEmpty()) return view(p, id)
+        assets.update(next)
+        val data = fields + ("filename" to next.filename) + ("changed" to fields.keys.sorted().joinToString(","))
+        audit.record(
+            AuditEntry(
+                ids.newId(),
+                p.user.orgId,
+                a.shootId,
+                p.actor,
+                "asset.updated",
+                if (next.filename != a.filename) data + ("previousFilename" to a.filename) else data,
+                now(),
+                p.user.id.value,
+                ActorKind.TEAM,
+                a.id.value,
+            ),
+        )
         return view(p, id)
+    }
+
+    /** The file with the change applied, or a [ValidationException] naming every field that is refused. */
+    private fun apply(
+        a: Asset,
+        change: AssetChange,
+    ): Asset {
+        val errors = mutableListOf<FieldError>()
+
+        fun <T> checked(block: () -> T): T? =
+            try {
+                block()
+            } catch (e: ValidationException) {
+                errors += e.errors
+                null
+            }
+        val filename =
+            change.filename?.let { raw ->
+                checked {
+                    val name = AssetRules.cleanFilename(raw, a.filename)
+                    val taken = name != a.filename && assets.findByFilename(a.shootId, name).any { it.id != a.id }
+                    if (taken) throw ValidationException(listOf(FieldError("filename", "asset.filename.taken")))
+                    name
+                }
+            }
+        val caption =
+            (change.caption as? Optional.Set)?.let { given ->
+                checked { AssetRules.cleanCaption(given.value) }
+            }
+        val tags = change.tags?.let { raw -> checked { AssetRules.cleanTags(raw) } }
+        if (errors.isNotEmpty()) throw ValidationException(errors)
+        return a.copy(
+            filename = filename ?: a.filename,
+            caption = if (change.caption is Optional.Set) caption else a.caption,
+            tags = tags ?: a.tags,
+            earlierVersionsVisible = change.earlierVersionsVisible ?: a.earlierVersionsVisible,
+        )
     }
 
     fun delete(

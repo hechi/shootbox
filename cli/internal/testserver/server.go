@@ -101,6 +101,16 @@ func (s *Server) Mark(a *Asset, stars int, label, flag string, liked, team bool)
 	a.UpdatedBy = "Leia O."
 }
 
+// Rename gives a file another name as somebody on the server would. The next pull reports it.
+func (s *Server) Rename(a *Asset, filename string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a.Filename = filename
+	s.clock++
+	a.UpdatedAt = s.clock
+	a.UpdatedBy = "Leia O."
+}
+
 // Find returns the file of a name.
 func (s *Server) Find(filename string) *Asset {
 	s.mu.Lock()

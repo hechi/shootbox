@@ -129,7 +129,7 @@ test("the photographer goes through the files, marks, comments and draws", async
 
   // full screen: the picture alone, filling the screen, with only moving on, S and F
   const fullscreen = () => page.evaluate(() => document.fullscreenElement !== null);
-  const feedback = page.getByRole("heading", { name: "Feedback", exact: true });
+  const feedback = page.getByRole("tab", { name: "Feedback", exact: true });
   await page.keyboard.press("f");
   await expect.poll(fullscreen).toBe(true);
   await expect(feedback).toBeHidden();

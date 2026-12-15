@@ -871,3 +871,189 @@ func TestParseMatch(t *testing.T) {
 		t.Fatal("expected an error")
 	}
 }
+
+func TestPullFollowsARenameOnTheServer(t *testing.T) {
+	tests := []struct {
+		name  string
+		setup func(e *env, a *testserver.Asset) // after the first pull, before the second
+		check func(t *testing.T, e *env, res *PullResult)
+	}{
+		{
+			name: "server change after the rename goes into the old sidecar",
+			setup: func(e *env, a *testserver.Asset) {
+				e.srv.Rename(a, "pier.jpg")
+				e.srv.Mark(a, 5, "blue", "", false, true)
+			},
+			check: func(t *testing.T, e *env, res *PullResult) {
+				want := []RenamedFile{{Local: "IMG_0401.jpg", Server: "pier.jpg"}}
+				if !reflect.DeepEqual(res.Renamed, want) || len(res.Missing) != 0 || len(res.Written) != 1 || res.Written[0].Filename != "IMG_0401.jpg" {
+					t.Fatalf("%+v", res)
+				}
+				if i := e.sidecar("IMG_0401.jpg"); rating(t, i) != 5 || !reflect.DeepEqual(i.Labels, []int{3}) {
+					t.Fatalf("%+v", i)
+				}
+				if _, err := os.Stat(xmp.SidecarPath(filepath.Join(e.dir, "pier.jpg"))); err == nil {
+					t.Fatal("a sidecar was made under the server's name")
+				}
+				st := e.state()
+				if _, ok := st.Files["pier.jpg"]; ok || st.Files["IMG_0401.jpg"].Stars != 5 || len(st.Pending) != 0 {
+					t.Fatalf("%+v", st)
+				}
+				if res := e.pull(PullOptions{Since: "last"}); len(res.Renamed) != 0 || len(res.Written) != 0 || len(res.Missing) != 0 {
+					t.Fatalf("second pull: %+v", res)
+				}
+			},
+		},
+		{
+			name:  "a rename alone is reported and writes nothing",
+			setup: func(e *env, a *testserver.Asset) { e.srv.Rename(a, "pier.jpg") },
+			check: func(t *testing.T, e *env, res *PullResult) {
+				if len(res.Renamed) != 1 || len(res.Written) != 0 || res.UpToDate != 1 || len(res.Missing) != 0 {
+					t.Fatalf("%+v", res)
+				}
+			},
+		},
+		{
+			name: "rename and a change here is a change like any other: kept",
+			setup: func(e *env, a *testserver.Asset) {
+				e.edit("IMG_0401.jpg", n(1), nil)
+				e.srv.Rename(a, "pier.jpg")
+			},
+			check: func(t *testing.T, e *env, res *PullResult) {
+				if len(res.Renamed) != 1 || len(res.Written) != 0 || len(res.Conflicts) != 0 || !reflect.DeepEqual(res.Kept, []string{"IMG_0401.jpg"}) {
+					t.Fatalf("%+v", res)
+				}
+				if rating(t, e.sidecar("IMG_0401.jpg")) != 1 {
+					t.Fatal("the local change is gone")
+				}
+			},
+		},
+		{
+			name: "rename and a change on both sides is a conflict under the local name",
+			setup: func(e *env, a *testserver.Asset) {
+				e.edit("IMG_0401.jpg", n(1), nil)
+				e.srv.Rename(a, "pier.jpg")
+				e.srv.Mark(a, 5, "red", "", false, true)
+			},
+			check: func(t *testing.T, e *env, res *PullResult) {
+				if len(res.Renamed) != 1 || len(res.Conflicts) != 1 || res.Conflicts[0].Filename != "IMG_0401.jpg" || len(res.Written) != 0 {
+					t.Fatalf("%+v", res)
+				}
+				if p, ok := e.state().Pending["IMG_0401.jpg"]; !ok || p.Reason != "conflict" {
+					t.Fatalf("%+v", e.state().Pending)
+				}
+				if rating(t, e.sidecar("IMG_0401.jpg")) != 1 {
+					t.Fatal("the file was touched")
+				}
+			},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			a := e.srv.Add("IMG_0401.jpg")
+			e.file("IMG_0401.jpg")
+			e.srv.Mark(a, 3, "red", "", false, true)
+			e.pull(PullOptions{})
+			tc.setup(e, a)
+			tc.check(t, e, e.pull(PullOptions{Since: "last"}))
+		})
+	}
+}
+
+func TestPullRenameWhileTheFileIsMissingKeepsTheLocalName(t *testing.T) {
+	e := newEnv(t)
+	a := e.srv.Add("IMG_0402.jpg")
+	e.srv.Mark(a, 2, "", "", false, true)
+	if res := e.pull(PullOptions{}); !reflect.DeepEqual(res.Missing, []string{"IMG_0402.jpg"}) {
+		t.Fatalf("%+v", res)
+	}
+	e.srv.Rename(a, "pier.jpg")
+	e.srv.Mark(a, 4, "", "", false, true)
+	res := e.pull(PullOptions{Since: "last"})
+	if !reflect.DeepEqual(res.Renamed, []RenamedFile{{Local: "IMG_0402.jpg", Server: "pier.jpg"}}) ||
+		!reflect.DeepEqual(res.Missing, []string{"IMG_0402.jpg"}) || res.Items != 1 {
+		t.Fatalf("%+v", res)
+	}
+	if p := e.state().Pending; len(p) != 1 || p["IMG_0402.jpg"].Stars != 4 {
+		t.Fatalf("%+v", p)
+	}
+	e.file("IMG_0402.jpg") // imported later, under its old name
+	res = e.pull(PullOptions{Since: "last"})
+	if len(res.Missing) != 0 || len(res.Renamed) != 0 || len(res.Written) != 1 || rating(t, e.sidecar("IMG_0402.jpg")) != 4 || len(e.state().Pending) != 0 {
+		t.Fatalf("%+v %+v", res, e.state())
+	}
+}
+
+func TestPullRenamedToANameFoundHereStillFollowsTheId(t *testing.T) {
+	e := newEnv(t)
+	a := e.srv.Add("IMG_0401.jpg")
+	e.file("IMG_0401.jpg")
+	e.file("pier.jpg") // an unrelated local file that has the new name
+	e.srv.Mark(a, 3, "", "", false, true)
+	e.pull(PullOptions{})
+	e.srv.Rename(a, "pier.jpg")
+	e.srv.Mark(a, 4, "", "", false, true)
+	e.pull(PullOptions{Since: "last"})
+	if rating(t, e.sidecar("IMG_0401.jpg")) != 4 {
+		t.Fatal("the linked file was not updated")
+	}
+	if _, err := os.Stat(xmp.SidecarPath(filepath.Join(e.dir, "pier.jpg"))); err == nil {
+		t.Fatal("the unrelated file was written")
+	}
+}
+
+func TestPushAfterARenameSendsTheChangeForTheRightAsset(t *testing.T) {
+	e := newEnv(t)
+	as := e.pulled("IMG_0401.jpg", "IMG_0402.jpg")
+	e.srv.Mark(as["IMG_0401.jpg"], 3, "", "", false, true)
+	e.pull(PullOptions{})
+	e.srv.Rename(as["IMG_0401.jpg"], "pier.jpg")
+	e.pull(PullOptions{Since: "last"})
+	e.edit("IMG_0401.jpg", n(5), nil)
+	res := e.push(PushOptions{})
+	if res.Applied != 1 || len(res.Conflicts) != 0 || len(res.Planned) != 1 || res.Planned[0].Filename != "IMG_0401.jpg" {
+		t.Fatalf("%+v", res)
+	}
+	changes := e.srv.ApplyBodies[0]["changes"].([]any)
+	c := changes[0].(map[string]any)
+	if len(changes) != 1 || c["assetId"] != as["IMG_0401.jpg"].ID || c["stars"] != float64(5) {
+		t.Fatalf("%v", changes)
+	}
+	if as["IMG_0401.jpg"].Stars != 5 || as["IMG_0401.jpg"].Filename != "pier.jpg" {
+		t.Fatal("not applied")
+	}
+	if f := e.state().Files["IMG_0401.jpg"]; f.Stars != 5 || f.AssetID != as["IMG_0401.jpg"].ID {
+		t.Fatalf("%+v", e.state().Files)
+	}
+	if again := e.push(PushOptions{}); len(again.Planned) != 0 {
+		t.Fatalf("%+v", again)
+	}
+}
+
+func TestPushRatingsFileAcceptsLocalAndServerNameAfterARename(t *testing.T) {
+	tests := []struct {
+		name, filename string
+	}{
+		{"local name from the state", "IMG_0401.jpg"},
+		{"current server name", "pier.jpg"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			a := e.srv.Add("IMG_0401.jpg")
+			e.file("IMG_0401.jpg")
+			e.srv.Mark(a, 3, "", "", false, true)
+			e.pull(PullOptions{})
+			e.srv.Rename(a, "pier.jpg")
+			file := writeJSON(t, []map[string]any{{"filename": tc.filename, "stars": 5}})
+			if res := e.push(PushOptions{RatingsFile: file}); res.Applied != 1 {
+				t.Fatalf("%+v", res)
+			}
+			c := e.srv.ApplyBodies[0]["changes"].([]any)[0].(map[string]any)
+			if c["assetId"] != a.ID || a.Stars != 5 {
+				t.Fatalf("%v", c)
+			}
+		})
+	}
+}

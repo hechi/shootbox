@@ -4,6 +4,7 @@ import { getT } from "@/i18n/server";
 import {
   clientSelectionFixture,
   collectionsFixture,
+  uploadFixture,
   galleryFixture as f,
 } from "@/lib/designFixtures";
 import { notFound } from "next/navigation";
@@ -21,6 +22,9 @@ export default async function DesignGallery({
   const clients = search.clients === "1";
   // the filter of the multi-label design: red and blue switched on
   const labels = search.labels === "1";
+  // screens 34 to 37: several files picked, the question before removing them, files being added
+  const selected = search.selected === "1" || search.remove === "1";
+  const adding = search.adding === "1";
   return (
     <Gallery
       t={t}
@@ -42,6 +46,10 @@ export default async function DesignGallery({
       initialSelected={f.selected}
       canArchive
       canCollect
+      canManage
+      pickedPreset={selected ? ["a3", "a6", "a7"] : undefined}
+      removePreset={search.remove === "1"}
+      uploadPreset={adding ? uploadFixture : undefined}
       collectPreset={
         add
           ? {

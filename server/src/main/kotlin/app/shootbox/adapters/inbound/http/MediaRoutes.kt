@@ -10,7 +10,9 @@ import app.shootbox.application.ObjectStorage
 import app.shootbox.application.ShootArchive
 import app.shootbox.application.SignedRef
 import app.shootbox.domain.AssetId
+import app.shootbox.domain.FieldError
 import app.shootbox.domain.ShootId
+import app.shootbox.domain.ValidationException
 import io.ktor.http.ContentDisposition
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -128,12 +130,13 @@ fun Route.mediaRoutes(
         val shootId =
             runCatching { UUID.fromString(call.parameters["shootId"]) }.getOrNull()?.let { ShootId(it.toString()) }
                 ?: throw AppException(FailureKind.NOT_FOUND, "shoot.not_found")
+        val only = call.request.queryParameters["assets"]?.let(::archiveSelection)
         if (!archiveSlots.tryAcquire()) {
             call.response.header(HttpHeaders.RetryAfter, "30")
             throw AppException(FailureKind.TOO_MANY_REQUESTS, "download.busy")
         }
         try {
-            val archive = media.archive(actor, shootId)
+            val archive = media.archive(actor, shootId, only)
             call.response.header(HttpHeaders.CacheControl, "no-store")
             call.response.header(
                 HttpHeaders.ContentDisposition,
@@ -159,6 +162,18 @@ fun Route.mediaRoutes(
         call.respondFile(file, storage)
     }
 }
+
+/** The `assets` of a shoot ZIP: comma-separated file ids, at most [MAX_ARCHIVE_SELECTION]. */
+internal fun archiveSelection(raw: String): Set<AssetId> {
+    val parts = raw.split(',').map { it.trim() }
+    val ids = parts.map { p -> runCatching { UUID.fromString(p) }.getOrNull()?.let { AssetId(it.toString()) } }
+    if (parts.size > MAX_ARCHIVE_SELECTION || ids.any { it == null }) {
+        throw ValidationException(listOf(FieldError("assets", "download.assets_invalid")))
+    }
+    return ids.filterNotNull().toSet()
+}
+
+internal const val MAX_ARCHIVE_SELECTION = 100
 
 /** At most this many ZIP files are written at a time, to keep memory and disk reads small. */
 internal val archiveSlots = Semaphore(2)

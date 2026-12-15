@@ -308,6 +308,11 @@ class FakeAssets : AssetRepository {
         id: AssetId,
     ) = rows[id]?.takeIf { it.shootId == shootId }
 
+    override fun findByFilename(
+        shootId: ShootId,
+        filename: String,
+    ) = rows.values.filter { it.shootId == shootId && it.filename.equals(filename, ignoreCase = true) }
+
     override fun findById(id: AssetId) = rows[id]
 
     override fun findForOrg(

@@ -20,6 +20,8 @@ type File struct {
 	Version int64  `json:"version"`
 	Stars   int    `json:"stars"`
 	Label   string `json:"label"`
+	// ServerName is the name the server had at the last pull, when it differs from the local one (a rename).
+	ServerName string `json:"serverName,omitempty"`
 }
 
 // Value is a rating or a label on one side of a conflict. Exactly one of the fields is set.
@@ -48,6 +50,8 @@ type Pending struct {
 	Liked    bool   `json:"liked"`
 	Version  int64  `json:"version"`
 	Reason   string `json:"reason"`
+	// ServerName is as in File.
+	ServerName string `json:"serverName,omitempty"`
 }
 
 // State is kept per shoot and per folder.

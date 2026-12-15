@@ -9,14 +9,17 @@ import styles from "./AddToCollection.module.css";
 
 type Preset = { collections: Collection[]; memberOf: string[] };
 
-/** The menu a photo's "+" opens: the collections, a check where the photo is in one, and a way to make a new one. */
+/**
+ * The menu a photo's "+" opens: the collections, a check where the photo is in one, and a way to make a new one.
+ * For several files (the selection bar) it only adds: a check shows where they were just added.
+ */
 export function AddToCollection({
-  assetId,
+  assetIds,
   tile,
   onClose,
   preset,
 }: {
-  assetId: string;
+  assetIds: string[];
   /** The picture the menu belongs to, in the window. */
   tile: Box;
   onClose: () => void;
@@ -35,25 +38,28 @@ export function AddToCollection({
     menuPosition(tile, { width: window.innerWidth, height: window.innerHeight }),
   );
 
+  const single = assetIds.length === 1 ? assetIds[0]! : null;
   useEffect(() => {
     if (preset) return;
     let live = true;
     (async () => {
       const [all, mine] = await Promise.all([
         fetch("/v1/collections").catch(() => null),
-        fetch(`/v1/assets/${assetId}/collections`).catch(() => null),
+        single ? fetch(`/v1/assets/${single}/collections`).catch(() => null) : null,
       ]);
       if (!live) return;
-      if (!all?.ok || !mine?.ok) return setError(t("collect.failed"));
+      if (!all?.ok || (single && !mine?.ok)) return setError(t("collect.failed"));
       setList(((await all.json()) as { items: Collection[] }).items);
-      setMember(
-        new Set(((await mine.json()) as { items: { id: string }[] }).items.map((c) => c.id)),
-      );
+      if (mine) {
+        setMember(
+          new Set(((await mine.json()) as { items: { id: string }[] }).items.map((c) => c.id)),
+        );
+      }
     })();
     return () => {
       live = false;
     };
-  }, [assetId, preset, t]);
+  }, [single, preset, t]);
 
   useEffect(() => {
     const away = (e: PointerEvent) => {
@@ -71,17 +77,18 @@ export function AddToCollection({
   }, [onClose]);
 
   const toggle = async (c: Collection) => {
-    if (busy) return;
+    const inside = member.has(c.id);
+    // several files are only added; taking them out again is done in the collection
+    if (busy || (inside && !single)) return;
     setBusy(true);
     setError(null);
-    const inside = member.has(c.id);
     const res = await (
       inside
-        ? fetch(`/v1/collections/${c.id}/assets/${assetId}`, { method: "DELETE" })
+        ? fetch(`/v1/collections/${c.id}/assets/${single}`, { method: "DELETE" })
         : fetch(`/v1/collections/${c.id}/assets`, {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ assetIds: [assetId] }),
+            body: JSON.stringify({ assetIds }),
           })
     ).catch(() => null);
     setBusy(false);
@@ -92,7 +99,8 @@ export function AddToCollection({
       else next.add(c.id);
       return next;
     });
-    setList((l) => (l ? bumped(l, c.id, inside ? -1 : 1) : l));
+    // the server skips files that were in it already, so for several the count is loaded again later
+    if (single) setList((l) => (l ? bumped(l, c.id, inside ? -1 : 1) : l));
   };
 
   const create = async (e: FormEvent) => {
@@ -121,10 +129,10 @@ export function AddToCollection({
     const added = await fetch(`/v1/collections/${c.id}/assets`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ assetIds: [assetId] }),
+      body: JSON.stringify({ assetIds }),
     }).catch(() => null);
     setBusy(false);
-    setList((l) => [{ ...c, photoCount: added?.ok ? 1 : 0 }, ...(l ?? [])]);
+    setList((l) => [{ ...c, photoCount: added?.ok ? assetIds.length : 0 }, ...(l ?? [])]);
     if (added?.ok) setMember((m) => new Set(m).add(c.id));
     else setError(t("collect.failed"));
     setMaking(false);

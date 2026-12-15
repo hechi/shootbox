@@ -108,7 +108,8 @@
 /* It sits in the gap above ARRANGE (screen 05), so it does not push the rest down. */
 .labelHint {
   height: 15px;
-  margin: 2px 0 -17px 14px;
+  /* just under the list: the list keeps its 22px below it, so ARRANGE stays where it is */
+  margin: -20px 0 5px 14px;
   color: var(--text-4);
   font-size: 11px;
   line-height: 15px;

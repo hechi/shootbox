@@ -106,6 +106,18 @@ test("the label filters take a comma separated list and match any of them", () =
   }
 });
 
+test("a file can be renamed and given a caption and tags by the team", () => {
+  const asset = spec.components.schemas.Asset.properties;
+  assert.equal(asset.caption.type, "string");
+  assert.equal(asset.tags.type, "array");
+  assert.equal(asset.tags.maxItems, 20);
+  const patch = spec.paths["/assets/{assetId}"].patch.requestBody.content["application/json"].schema;
+  assert.equal(patch.required, undefined, "no field is required on its own");
+  assert.equal(patch.minProperties, 1);
+  for (const key of ["filename", "caption", "tags", "earlierVersionsVisible"]) assert.ok(patch.properties[key], key);
+  assert.ok(spec.paths["/assets/{assetId}"].delete.description.includes("Permanent"));
+});
+
 test("error responses use problem+json with a message code", () => {
   const err = spec.components.responses.Error.content["application/problem+json"].schema;
   assert.equal(err.$ref, "#/components/schemas/Problem");

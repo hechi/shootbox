@@ -9,6 +9,8 @@ export const refreshingEvents = [
   "gallery.visited",
   "asset.uploaded",
   "asset.processed",
+  "asset.updated",
+  "asset.deleted",
   "review.changed",
   "comment.created",
   "annotation.created",

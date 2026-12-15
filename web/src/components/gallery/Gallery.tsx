@@ -11,6 +11,8 @@ import type { Translate } from "@/i18n";
 import { gallerySearch, type GalleryQuery } from "@/lib/gallery";
 import type { Badge } from "@/lib/shootCard";
 import { ArchiveShoot } from "@/components/archive/ArchiveShoot";
+import type { UploadPreset } from "@/lib/upload";
+import { AddFilesArea } from "./AddFiles";
 import { AssetGrid } from "./AssetGrid";
 import { ClientBanner } from "./ClientBanner";
 import { FilterPanel } from "./FilterPanel";
@@ -35,6 +37,10 @@ export function Gallery({
   canCollect = false,
   collectPreset,
   sentAt,
+  canManage = false,
+  pickedPreset,
+  removePreset,
+  uploadPreset,
 }: {
   t: Translate;
   shoot: { id: string; name: string; badge: Badge | null; mode: ShootMode; tools: ReviewTools };
@@ -56,56 +62,74 @@ export function Gallery({
   collectPreset?: { assetId: string; collections: Collection[]; memberOf: string[] };
   /** When the client sent their selection, if the person came from the inbox. */
   sentAt?: string;
+  /** The person may add and remove files. */
+  canManage?: boolean;
+  /** For design checks: these files are picked (screen 34). */
+  pickedPreset?: string[];
+  /** For design checks: the question before removing them is open (screen 35). */
+  removePreset?: boolean;
+  /** For design checks: files on their way, with the drop zone shown (screen 37). */
+  uploadPreset?: UploadPreset;
 }) {
   const filtered = query.filter.kind !== "all";
   return (
     <GalleryViewProvider>
-      <div className={styles.page}>
-        <GalleryHeader
-          t={t}
-          name={shoot.name}
-          badge={shoot.badge}
-          viewers={viewers}
-          shootId={shoot.id}
-          mode={shoot.mode}
-          tools={shoot.tools}
-          sharePreset={sharePreset}
-          shareView={shareView}
-          hasFiles={(page.counts?.all ?? page.items.length) > 0}
-        />
-        <div className={styles.body}>
-          <FilterPanel
+      <AddFilesArea
+        shootId={shoot.id}
+        shootName={shoot.name}
+        enabled={canManage}
+        preset={uploadPreset}
+      >
+        <div className={styles.page}>
+          <GalleryHeader
             t={t}
+            name={shoot.name}
+            badge={shoot.badge}
+            viewers={viewers}
             shootId={shoot.id}
-            query={query}
-            counts={page.counts}
-            activity={activity}
-            archive={canArchive ? <ArchiveShoot shootId={shoot.id} /> : undefined}
+            mode={shoot.mode}
+            tools={shoot.tools}
+            sharePreset={sharePreset}
+            shareView={shareView}
+            hasFiles={(page.counts?.all ?? page.items.length) > 0}
           />
-          <main className={styles.main}>
-            <ClientBanner
+          <div className={styles.body}>
+            <FilterPanel
               t={t}
               shootId={shoot.id}
               query={query}
               counts={page.counts}
-              sentAt={sentAt}
+              activity={activity}
+              archive={canArchive ? <ArchiveShoot shootId={shoot.id} /> : undefined}
             />
-            <AssetGrid
-              shootId={shoot.id}
-              page={page}
-              query={apiQuery}
-              gradients={gradients}
-              initialSelected={initialSelected}
-              canCollect={canCollect}
-              collectPreset={collectPreset}
-              openBase={`/shoots/${shoot.id}/a/`}
-              openSearch={gallerySearch(query)}
-              clientView={query.filter.kind === "clients"}
-              emptyText={t(filtered ? "gallery.none" : "gallery.empty")}
-            />
-          </main>
+            <main className={styles.main}>
+              <ClientBanner
+                t={t}
+                shootId={shoot.id}
+                query={query}
+                counts={page.counts}
+                sentAt={sentAt}
+              />
+              <AssetGrid
+                shootId={shoot.id}
+                page={page}
+                query={apiQuery}
+                gradients={gradients}
+                initialSelected={initialSelected}
+                canCollect={canCollect}
+                collectPreset={collectPreset}
+                openBase={`/shoots/${shoot.id}/a/`}
+                openSearch={gallerySearch(query)}
+                clientView={query.filter.kind === "clients"}
+                emptyText={t(filtered ? "gallery.none" : "gallery.empty")}
+                canRemove={canManage}
+                initialPicked={pickedPreset}
+                removePreset={removePreset}
+              />
+            </main>
+          </div>
         </div>
-      </div>
+      </AddFilesArea>
     </GalleryViewProvider>
   );
 }
