@@ -1385,7 +1385,47 @@ class RepositoryTest {
         revokedAt = null,
         createdAt = t0.plusSeconds(n.toLong()),
         createdBy = "00000000-0000-4000-8000-0000000000a1",
+        label = "Link $n",
+        mode =
+            if (n % 2 ==
+                0
+            ) {
+                app.shootbox.domain.ShootMode.PRESENTATION
+            } else {
+                app.shootbox.domain.ShootMode.COLLABORATION
+            },
     )
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `a link keeps its name and mode, and the sessions of each link are counted`(kind: DbKind) =
+        withDb(kind) {
+            val s = shoot()
+            shoots.create(s)
+            val one = link(s.id, 1)
+            val two = link(s.id, 2)
+            listOf(one, two).forEach { shares.create(it) }
+            shares.find(two.id) shouldBe two
+            shares.update(one.copy(label = "Leia & family", mode = app.shootbox.domain.ShootMode.PRESENTATION))
+            shares.find(one.id)!!.let {
+                it.label shouldBe "Leia & family"
+                it.mode shouldBe app.shootbox.domain.ShootMode.PRESENTATION
+            }
+            for (n in 1..3) {
+                shares.createSession(
+                    app.shootbox.application.GuestSession(
+                        "00000000-0000-4000-8000-%012d".format(9800 + n),
+                        one.id,
+                        "hash-n$n",
+                        "Guest $n",
+                        t0,
+                        t0.plusSeconds(60),
+                    ),
+                )
+            }
+            shares.countSessions(listOf(one.id, two.id)) shouldBe mapOf(one.id to 3)
+            shares.countSessions(emptyList()) shouldBe emptyMap()
+        }
 
     @ParameterizedTest
     @EnumSource(DbKind::class)

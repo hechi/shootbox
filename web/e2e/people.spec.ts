@@ -100,7 +100,7 @@ test("a guest of the link is invited to make an account, and keeps being the sam
 
   const dialog = await open(page, shoot);
   const row = dialog.getByRole("listitem").filter({ hasText: "Lando C." });
-  await expect(row).toContainText("guest via link, no account");
+  await expect(row).toContainText(/guest via “.+”, no account/);
   await row.getByRole("button", { name: "Create account?" }).click();
   await expect(dialog.getByLabel("Email address")).toHaveAttribute(
     "placeholder",

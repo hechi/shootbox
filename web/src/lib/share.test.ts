@@ -2,9 +2,11 @@
 import type { ShareLink } from "@/api/types";
 import { describe, expect, it } from "vitest";
 import { shareFixture } from "./designFixtures";
+import { createT } from "@/i18n";
 import {
-  activeClientLink,
   dateValue,
+  linkSummary,
+  splitLinks,
   expiryOf,
   publicUrl,
   toolChange,
@@ -41,18 +43,6 @@ describe("tools", () => {
 });
 
 describe("links", () => {
-  const now = new Date("2026-12-12T12:00:00Z");
-  it("takes the newest client link that works", () => {
-    const links = [
-      link({ id: "old", createdAt: "2026-11-01T00:00:00Z", expiresAt: null }),
-      link({ id: "new", createdAt: "2026-12-01T00:00:00Z", expiresAt: "2027-01-01T00:00:00Z" }),
-      link({ id: "gone", createdAt: "2026-12-10T00:00:00Z", revokedAt: "2026-12-11T00:00:00Z" }),
-      link({ id: "run-out", createdAt: "2026-12-11T00:00:00Z", expiresAt: "2026-12-12T00:00:00Z" }),
-      link({ id: "team", createdAt: "2026-12-12T00:00:00Z", role: "collaborator" }),
-    ];
-    expect(activeClientLink(links, now)?.id).toBe("new");
-    expect(activeClientLink([], now)).toBeUndefined();
-  });
   it("puts the address on this site", () => {
     expect(
       publicUrl({ url: "http://127.0.0.1:18091/s/abc_DEF-123" }, "https://pics.example.com"),
@@ -67,5 +57,30 @@ describe("links", () => {
     expect(expiryOf("30 Jan")).toBeNull();
     expect(dateValue("2027-01-30T23:59:59Z")).toBe("2027-01-30");
     expect(dateValue(null)).toBe("");
+  });
+});
+
+describe("the list of links (screen 42)", () => {
+  const t = createT("en");
+  it("puts the links in use first, newest first, and the ended ones apart", () => {
+    const { active, ended } = splitLinks(shareFixture.links, new Date("2026-12-15T00:00:00Z"));
+    expect(active.map((l) => l.label)).toEqual(["Client review", "Leia & family"]);
+    expect(ended.map((l) => l.label)).toEqual(["Agency", "First look"]);
+    // a link past its day has ended too
+    expect(splitLinks(shareFixture.links, new Date("2027-02-01T00:00:00Z")).ended).toHaveLength(3);
+  });
+  it("sums a link up in one line; a presentation names only downloads", () => {
+    expect(linkSummary(t, link(), {})).toBe(
+      "Ends 30 Jan 2027  ·  Labels, stars, comments, scribbles  ·  3 people opened it",
+    );
+    expect(linkSummary(t, shareFixture.links[1]!, {})).toBe(
+      "Password  ·  Downloads  ·  2 people opened it",
+    );
+    expect(linkSummary(t, link({ peopleCount: 1, expiresAt: null }), { comments: false })).toBe(
+      "Labels, stars, scribbles  ·  1 person opened it",
+    );
+    expect(
+      linkSummary(t, link({ peopleCount: 0, expiresAt: null, mode: "presentation" }), {}),
+    ).toBe("Nobody opened it yet");
   });
 });

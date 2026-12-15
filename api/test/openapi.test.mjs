@@ -126,6 +126,17 @@ test("a guest can change their own name", () => {
   assert.ok(op.description.includes("share.session_is_account"));
 });
 
+test("each link has a name, a mode and a count of the people who opened it", () => {
+  const link = spec.components.schemas.ShareLink;
+  for (const k of ["label", "mode"]) assert.ok(link.required.includes(k), k);
+  assert.equal(link.properties.peopleCount.type, "integer");
+  for (const s of ["ShareLinkCreate", "ShareLinkUpdate"]) {
+    assert.ok(spec.components.schemas[s].properties.label, s);
+    assert.ok(spec.components.schemas[s].properties.mode, s);
+  }
+  assert.ok(spec.components.schemas.Member.properties.linkLabel);
+});
+
 test("error responses use problem+json with a message code", () => {
   const err = spec.components.responses.Error.content["application/problem+json"].schema;
   assert.equal(err.$ref, "#/components/schemas/Problem");

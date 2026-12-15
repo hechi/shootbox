@@ -7,12 +7,15 @@ import app.shootbox.application.ShareRepository
 import app.shootbox.domain.AuthorKind
 import app.shootbox.domain.ShareRole
 import app.shootbox.domain.ShootId
+import app.shootbox.domain.ShootMode
 import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.count
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greater
+import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
@@ -43,6 +46,8 @@ class ExposedShareRepository(
                 it[revokedAt] = link.revokedAt?.toEpochMilli()
                 it[createdAt] = link.createdAt.toEpochMilli()
                 it[createdBy] = link.createdBy
+                it[label] = link.label
+                it[mode] = link.mode.name.lowercase()
             }
         }
     }
@@ -85,7 +90,21 @@ class ExposedShareRepository(
                 it[notify] = link.notifyOnActivity
                 it[expiresAt] = link.expiresAt?.toEpochMilli()
                 it[revokedAt] = link.revokedAt?.toEpochMilli()
+                it[label] = link.label
+                it[mode] = link.mode.name.lowercase()
             }
+        }
+    }
+
+    override fun countSessions(shareIds: Collection<String>): Map<String, Int> {
+        if (shareIds.isEmpty()) return emptyMap()
+        return transaction(db) {
+            val n = ShareSessions.id.count()
+            ShareSessions
+                .select(ShareSessions.shareId, n)
+                .where { ShareSessions.shareId inList shareIds }
+                .groupBy(ShareSessions.shareId)
+                .associate { it[ShareSessions.shareId] to it[n].toInt() }
         }
     }
 
@@ -194,5 +213,7 @@ class ExposedShareRepository(
             createdAt = Instant.ofEpochMilli(this[ShareLinks.createdAt]),
             createdBy = this[ShareLinks.createdBy],
             guestsMayRegister = this[ShareLinks.guestsMayRegister],
+            label = this[ShareLinks.label],
+            mode = ShootMode.valueOf(this[ShareLinks.mode].uppercase()),
         )
 }

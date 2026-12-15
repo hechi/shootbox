@@ -29,7 +29,7 @@ In the lightbox, the **Info** tab shows what the file is and lets you change its
 
 ## Share it
 
-Press **Share** in a shoot. Choose a role (client or collaborator), and optionally a password and an end date. Choose which tools the client gets: stars, color labels, flags, likes, comments, drawings on the photo, downloads, approving a version. A chosen flag is green for Yes, yellow for Maybe and red for No; to have all three green, switch off **Colored flags** under "Security and look" in the settings of the link. Copy the link and send it. You can end a link at any time.
+Press **Share** in a shoot. The dialog lists the people with access and the links of the shoot. A shoot can have several links, for example one for the client and one for their family. **+ New link** makes one and opens its settings; **Settings** on a link opens them again. Each link has a name, a role (client or collaborator), its own mode (Collaboration or Presentation), the tools it gets (stars, color labels, comments, drawings on the photo, uploads, downloads), and optionally a password and an end day. A chosen flag is green for Yes, yellow for Maybe and red for No; to have all three green, switch off **Colored flags** in the settings of a link (this holds for the whole shoot). Each link shows how many people opened it. **Copy link** copies the address to send. **End this link…** ends it at once; the marks and comments made with it stay, and ended links are folded away under the list.
 
 A client opens the link, enters a name, and reviews. They never need an account.
 

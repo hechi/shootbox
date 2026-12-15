@@ -3062,6 +3062,9 @@ components:
             `guest` opened a link without an account. `invited` has an invitation that nobody accepted yet.
         isGuest:
           type: boolean
+        linkLabel:
+          type: string
+          description: For a guest, the name of the link they came through.
         isYou:
           type: boolean
           description: The person who asks.
@@ -3676,12 +3679,24 @@ components:
 
     ShareLink:
       type: object
-      required: [id, shootId, role, url, permissions, createdAt]
+      required: [id, shootId, label, mode, role, url, permissions, createdAt]
       properties:
         id:
           $ref: "#/components/schemas/Id"
         shootId:
           $ref: "#/components/schemas/Id"
+        label:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: The name the photographer gives the link, to tell the links of a shoot apart. Only the team sees it.
+        mode:
+          $ref: "#/components/schemas/ShootMode"
+          description: How the gallery opens on this link. Each link has its own; a new link starts with the shoot's mode.
+        peopleCount:
+          type: integer
+          minimum: 0
+          description: How many people opened the gallery through this link (sessions that were started on it).
         role:
           $ref: "#/components/schemas/ShareRole"
         url:
@@ -3716,6 +3731,14 @@ components:
       properties:
         role:
           $ref: "#/components/schemas/ShareRole"
+        label:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: Left out, the link is called "Link 1", "Link 2" and so on, by how many links the shoot has.
+        mode:
+          $ref: "#/components/schemas/ShootMode"
+          description: Left out, the shoot's mode.
         permissions:
           $ref: "#/components/schemas/ReviewTools"
         password:
@@ -3739,6 +3762,15 @@ components:
     ShareLinkUpdate:
       type: object
       properties:
+        role:
+          $ref: "#/components/schemas/ShareRole"
+          description: Who the people of the link are. It applies at once, also to the people who opened the link before.
+        label:
+          type: string
+          minLength: 1
+          maxLength: 80
+        mode:
+          $ref: "#/components/schemas/ShootMode"
         permissions:
           $ref: "#/components/schemas/ReviewTools"
         password:
@@ -3800,6 +3832,7 @@ components:
           description: The name of the photographer's organization.
         mode:
           $ref: "#/components/schemas/ShootMode"
+          description: The mode of this link.
         passwordRequired:
           type: boolean
         guestsMayRegister:

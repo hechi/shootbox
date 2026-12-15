@@ -596,6 +596,71 @@ class ShareApiTest {
     // ---- the client gallery ----
 
     @Test
+    fun `links have a name, their own mode and the number of people who opened them`() =
+        apiTest {
+            val w = world()
+            val first = link(w)
+            first.str("label") shouldBe "Link 1"
+            first.str("mode") shouldBe "collaboration"
+            val second =
+                parse(
+                    call(
+                        post,
+                        "/shoots/${w.shoot}/shares",
+                        """{"role":"client","label":"  Leia & family ","mode":"presentation"}""",
+                        cookie = w.t,
+                    ).also {
+                        it.status.value shouldBe 201
+                        conforms("/shoots/{shootId}/shares", "post", it, "ShareLink")
+                    }.bodyAsText(),
+                )
+            second.str("label") shouldBe "Leia & family"
+            second.str("mode") shouldBe "presentation"
+            link(w).str("label") shouldBe "Link 3"
+
+            // each link opens the gallery in its own mode
+            parse(call(get, "/share/${tokenOf(first)}").bodyAsText()).str("mode") shouldBe "collaboration"
+            parse(call(get, "/share/${tokenOf(second)}").bodyAsText()).str("mode") shouldBe "presentation"
+
+            join(second, "Leia O.")
+            join(second, "Bail O.")
+            join(first, "Lando C.")
+            val list = call(get, "/shoots/${w.shoot}/shares", cookie = w.t)
+            val counts = parse(list.bodyAsText()).items().associate { it.str("label")!! to it.str("peopleCount") }
+            counts shouldBe mapOf("Link 1" to "1", "Leia & family" to "2", "Link 3" to "0")
+            // the people list says which link a guest came through
+            val people = parse(call(get, "/shoots/${w.shoot}/members", cookie = w.t).bodyAsText()).items()
+            people.first { it.str("displayName") == "Lando C." }.str("linkLabel") shouldBe "Link 1"
+
+            // renamed and switched to presentation
+            val id = first.str("id")
+            val r = call(patch, "/shares/$id", """{"label":"Client review","mode":"presentation"}""", cookie = w.t)
+            r.status.value shouldBe 200
+            conforms("/shares/{shareId}", "patch", r, "ShareLink")
+            parse(r.bodyAsText()).let {
+                it.str("label") shouldBe "Client review"
+                it.str("mode") shouldBe "presentation"
+                it.str("peopleCount") shouldBe "1"
+            }
+            parse(call(get, "/share/${tokenOf(first)}").bodyAsText()).str("mode") shouldBe "presentation"
+            for (bad in listOf("""{"label":"   "}""", """{"label":7}""", """{"label":"${"x".repeat(81)}"}""")) {
+                call(patch, "/shares/$id", bad, cookie = w.t).let {
+                    it.status.value shouldBe 422
+                    it.bodyAsText() shouldContain "share.label.invalid"
+                }
+            }
+            call(patch, "/shares/$id", """{"mode":"party"}""", cookie = w.t).bodyAsText() shouldContain
+                "share.mode.invalid"
+            // the role can change too: new people of the link are collaborators
+            parse(
+                call(patch, "/shares/$id", """{"role":"collaborator"}""", cookie = w.t).bodyAsText(),
+            ).str("role") shouldBe
+                "collaborator"
+            call(patch, "/shares/$id", """{"role":"boss"}""", cookie = w.t).bodyAsText() shouldContain
+                "share.role.invalid"
+        }
+
+    @Test
     fun `a guest changes their name, and their comments and marks follow`() =
         apiTest {
             val w = world()

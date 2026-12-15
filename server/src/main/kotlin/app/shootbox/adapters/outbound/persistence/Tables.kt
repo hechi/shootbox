@@ -229,6 +229,8 @@ object ShareLinks : Table("share_links") {
     val revokedAt = long("revoked_at").nullable()
     val createdAt = long("created_at")
     val createdBy = varchar("created_by", 36)
+    val label = varchar("label", 80)
+    val mode = varchar("mode", 20)
     override val primaryKey = PrimaryKey(id)
 }
 

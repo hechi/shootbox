@@ -13,6 +13,7 @@ import app.shootbox.domain.FieldError
 import app.shootbox.domain.ReviewToolsPatch
 import app.shootbox.domain.ShareRole
 import app.shootbox.domain.ShootId
+import app.shootbox.domain.ShootMode
 import app.shootbox.domain.ValidationException
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
@@ -40,6 +41,8 @@ private fun ShareLink.url(base: String) = "$base/s/$token"
 data class ShareLinkDto(
     val id: String,
     val shootId: String,
+    val label: String,
+    val mode: String,
     val role: String,
     val url: String,
     val permissions: ReviewToolsDto,
@@ -51,24 +54,30 @@ data class ShareLinkDto(
     val expiresAt: String? = null,
     val revokedAt: String? = null,
     val createdAt: String,
+    val peopleCount: Int? = null,
 )
 
-private fun ShareLink.toDto(base: String) =
-    ShareLinkDto(
-        id,
-        shootId.value,
-        role.name.lowercase(),
-        url(base),
-        permissions.toDto(),
-        passwordHash != null,
-        watermark,
-        useBranding,
-        notifyOnActivity,
-        guestsMayRegister,
-        expiresAt?.toString(),
-        revokedAt?.toString(),
-        createdAt.toString(),
-    )
+private fun ShareLink.toDto(
+    base: String,
+    people: Int? = null,
+) = ShareLinkDto(
+    id,
+    shootId.value,
+    label,
+    mode.name.lowercase(),
+    role.name.lowercase(),
+    url(base),
+    permissions.toDto(),
+    passwordHash != null,
+    watermark,
+    useBranding,
+    notifyOnActivity,
+    guestsMayRegister,
+    expiresAt?.toString(),
+    revokedAt?.toString(),
+    createdAt.toString(),
+    people,
+)
 
 @Serializable
 data class SharePublicDto(
@@ -119,19 +128,20 @@ fun Route.shareRoutes(
         val base = call.baseUrl(settings)
         val items = shares.list(p, ShootId(uuidOr404(call.parameters["shootId"], "shoot.not_found")))
         call.response.header("Cache-Control", "no-store")
-        call.respond(mapOf("items" to items.map { it.toDto(base) }))
+        val people = shares.peopleCounts(items)
+        call.respond(mapOf("items" to items.map { it.toDto(base, people[it.id] ?: 0) }))
     }
     post("/shoots/{shootId}/shares") {
         val p = authn.principal(call)
         val input = parseCreate(call.receive<JsonObject>())
         val link = shares.create(p, ShootId(uuidOr404(call.parameters["shootId"], "shoot.not_found")), input)
-        call.respond(HttpStatusCode.Created, link.toDto(call.baseUrl(settings)))
+        call.respond(HttpStatusCode.Created, link.toDto(call.baseUrl(settings), 0))
     }
     patch("/shares/{shareId}") {
         val p = authn.principal(call)
         val update = parseUpdate(call.receive<JsonObject>())
         val link = shares.update(p, uuidOr404(call.parameters["shareId"], "share.not_found"), update)
-        call.respond(link.toDto(call.baseUrl(settings)))
+        call.respond(link.toDto(call.baseUrl(settings), shares.peopleCounts(listOf(link))[link.id] ?: 0))
     }
     delete("/shares/{shareId}") {
         val p = authn.principal(call)
@@ -319,6 +329,8 @@ private fun parseCreate(body: JsonObject): ShareCreate {
             body.bool("notifyOnActivity", errors),
             expires,
             body.bool("guestsMayRegister", errors),
+            label = body.label(errors),
+            mode = body.mode(errors),
         )
     if (errors.isNotEmpty()) throw ValidationException(errors)
     return input
@@ -344,10 +356,38 @@ private fun parseUpdate(body: JsonObject): ShareUpdate {
             expiresAt = expires,
             revoked = body.bool("revoked", errors),
             guestsMayRegister = body.bool("guestsMayRegister", errors),
+            label = body.label(errors),
+            mode = body.mode(errors),
+            role =
+                when (body.string("role", errors)) {
+                    null -> null
+                    "collaborator" -> ShareRole.COLLABORATOR
+                    "client" -> ShareRole.CLIENT
+                    else -> null.also { errors += FieldError("role", "share.role.invalid") }
+                },
         )
     if (errors.isNotEmpty()) throw ValidationException(errors)
     return update
 }
+
+/** The name of a link, when it was sent: a text, checked by the service. */
+private fun JsonObject.label(errors: MutableList<FieldError>): String? =
+    when (val el = this["label"]) {
+        null -> null
+        is JsonPrimitive ->
+            el.takeIf { it.isString }?.content
+                ?: null.also { errors += FieldError("label", "share.label.invalid") }
+        else -> null.also { errors += FieldError("label", "share.label.invalid") }
+    }
+
+private fun JsonObject.mode(errors: MutableList<FieldError>): ShootMode? =
+    when (val el = this["mode"]) {
+        null -> null
+        else ->
+            (el as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { m ->
+                ShootMode.entries.firstOrNull { it.name.equals(m, ignoreCase = true) }
+            } ?: null.also { errors += FieldError("mode", "share.mode.invalid") }
+    }
 
 /** The guest of a link as `GET` and `PATCH /share/{token}/me` answer. */
 private suspend fun ApplicationCall.respondGuest(me: GuestInfo) {

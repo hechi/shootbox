@@ -338,3 +338,165 @@
   width: 160px;
   margin: 38px 0 0 auto;
 }
+
+/* screen 43: the settings of one link */
+.backLeft {
+  position: absolute;
+  top: 28px;
+  left: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-4);
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.backLeft:hover {
+  color: var(--text);
+}
+
+.linkTitle {
+  margin-top: 20px;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+.pair .input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 44px;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.footer .done {
+  margin: 0;
+}
+
+.endLink {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--no);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* screen 44: the question before a link ends */
+.endBox {
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 16px;
+  min-height: 76px;
+  padding: 0 20px;
+  border-radius: 14px;
+  background: rgb(179 38 30 / 18%);
+}
+
+.endBox > div {
+  flex: 1;
+}
+
+.endTitle {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.endBody {
+  margin: 8px 0 0;
+  color: #f2b8b5;
+  font-size: 13px;
+}
+
+.endCancel {
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.endConfirm {
+  height: 40px;
+  padding: 0 32px;
+  border: 0;
+  border-radius: 20px;
+  background: #b3261e;
+  color: #fff;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pair .label {
+  display: block;
+  margin: 28px 0 7px;
+}
+
+/* screen 43 is tighter than the old link screen: every section fits without scrolling */
+.linkView .label {
+  margin: 26px 0 7px;
+}
+
+.linkView .modes + .label {
+  margin: 28px 0 11px;
+}
+
+.linkView .labelSecurity {
+  margin: 26px 0 9px;
+}
+
+.linkView .mode {
+  height: 64px;
+  padding: 12px 17px;
+}
+
+.linkView .modeOn {
+  padding: 11px 16px;
+}
+
+.linkView .tools {
+  gap: 14px 20px;
+}
+
+.linkView .grid:not(.tools) {
+  gap: 17px 20px;
+}
+
+.linkView .error:empty {
+  margin: 0;
+}
+
+.linkView .footer {
+  margin-top: 2px;
+}
+
+.linkView .linkRow {
+  margin-top: 20px;
+}
+
+.linkView .pair .label {
+  margin-top: 30px;
+}
+
+.linkView .grid:not(.tools) {
+  gap: 20px;
+}

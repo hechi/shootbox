@@ -3,7 +3,7 @@ import type { InviteResult, Member, ShareLink } from "@/api/types";
 import { en } from "@/i18n/en";
 import { I18nProvider } from "@/i18n/provider";
 import { peopleFixture, shareFixture } from "@/lib/designFixtures";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PeopleView } from "./PeopleView";
 
@@ -29,9 +29,7 @@ function show(props: Partial<Parameters<typeof PeopleView>[0]> = {}) {
   const fns = {
     onCopy: vi.fn(),
     onMake: vi.fn(),
-    onSwitchTool: vi.fn(),
-    onRegister: vi.fn(),
-    onLinkSettings: vi.fn(),
+    onSettings: vi.fn(),
     onDone: vi.fn(),
     onChanged: vi.fn(),
     onLinkMayHaveChanged: vi.fn(),
@@ -40,9 +38,11 @@ function show(props: Partial<Parameters<typeof PeopleView>[0]> = {}) {
     <I18nProvider locale="en" messages={en}>
       <PeopleView
         shootId="s1"
-        link={shareFixture.link as ShareLink}
+        links={shareFixture.links as ShareLink[]}
+        linksFailed={false}
         shootTools={{}}
-        copied={false}
+        copied={null}
+        error={null}
         preset={peopleFixture}
         {...fns}
         {...props}
@@ -70,7 +70,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe("PeopleView", () => {
   it("lists the team, the people with accounts and the guests, as the screen does", () => {
     show();
-    const rows = screen.getAllByRole("listitem");
+    const rows = within(screen.getAllByRole("list")[0]!).getAllByRole("listitem");
     expect(rows).toHaveLength(4);
     expect(rows[0]!.textContent).toContain("Han Solo (you)");
     expect(rows[0]!.textContent).toContain("Owner");
@@ -111,7 +111,7 @@ describe("PeopleView", () => {
       body: { email: "pat@example.org", role: "client" },
     });
     expect(screen.getByRole("status").textContent).toBe("Invitation sent to pat@example.org.");
-    expect(screen.getAllByRole("listitem")).toHaveLength(5);
+    expect(within(screen.getAllByRole("list")[0]!).getAllByRole("listitem")).toHaveLength(5);
     expect(screen.getByText("invited, runs out 30 Jan 2027")).toBeTruthy();
     expect((screen.getByLabelText("Email address") as HTMLInputElement).value).toBe("");
     expect(fns.onChanged).toHaveBeenCalled();
@@ -189,7 +189,7 @@ describe("PeopleView", () => {
     expect(calls[0]!.body).toEqual({ email: "lando@example.org", role: "client", guestId: "g1" });
     // the guest row gives way to the invitation
     expect(screen.queryByText("guest via link, no account")).toBeNull();
-    expect(screen.getAllByRole("listitem")).toHaveLength(4);
+    expect(within(screen.getAllByRole("list")[0]!).getAllByRole("listitem")).toHaveLength(4);
   });
 
   it("can drop the thought of an account for a guest", async () => {
@@ -247,38 +247,33 @@ describe("PeopleView", () => {
     expect(screen.getByLabelText("Role: pat@example.org")).toBeTruthy();
   });
 
-  it("shows what the link allows, and switches the tools and the guests' accounts", async () => {
+  it("lists the links with their settings and copies one", () => {
     const fns = show();
-    expect(screen.getByText("30 Jan 2027")).toBeTruthy();
-    expect(screen.getByText("••••••••")).toBeTruthy();
-    const tool = (name: string) => screen.getByRole("switch", { name }) as HTMLInputElement;
-    expect(tool("Stars and color labels").checked).toBe(true);
-    expect(tool("Hearts and comments").checked).toBe(true);
-    expect(tool("Region annotations").checked).toBe(true);
-    expect(tool("Downloads").checked).toBe(false);
-    fireEvent.click(tool("Downloads"));
-    expect(fns.onSwitchTool).toHaveBeenCalledWith(
-      expect.objectContaining({ key: "downloads" }),
-      true,
-    );
-    fireEvent.click(tool("Guests may create an account"));
-    expect(fns.onRegister).toHaveBeenCalledWith(true);
-    fireEvent.click(screen.getByRole("button", { name: "Link settings" }));
-    expect(fns.onLinkSettings).toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
-    expect(fns.onCopy).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Settings of Leia & family" }));
+    expect(fns.onSettings).toHaveBeenCalledWith(expect.objectContaining({ id: "l2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy the link Client review" }));
+    expect(fns.onCopy).toHaveBeenCalledWith(expect.objectContaining({ id: "l1" }));
+    fireEvent.click(screen.getByRole("button", { name: /New link/ }));
+    expect(fns.onMake).toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(fns.onDone).toHaveBeenCalled();
   });
 
-  it("offers to make a link when there is none, and keeps the switches off", () => {
-    const fns = show({ link: null });
-    expect((screen.getByRole("switch", { name: "Downloads" }) as HTMLInputElement).disabled).toBe(
-      true,
-    );
-    expect(screen.queryByRole("button", { name: "Copy link" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Make a link" }));
-    expect(fns.onMake).toHaveBeenCalled();
+  it("names the link a guest came through", () => {
+    show({
+      preset: peopleFixture.map((p) =>
+        p.kind === "guest" ? { ...p, linkLabel: "Client review" } : p,
+      ),
+    });
+    expect(screen.getByText(/guest via “Client review”, no account/)).toBeTruthy();
+  });
+
+  it("says when there is no link yet, and while the links load", () => {
+    show({ links: [] });
+    expect(screen.getByText("No link yet. Make one to send to your clients.")).toBeTruthy();
+    cleanup();
+    show({ links: null });
+    expect(screen.getByText("Loading…")).toBeTruthy();
   });
 });
 
@@ -288,15 +283,15 @@ function renderTree() {
     <I18nProvider locale="en" messages={en}>
       <PeopleView
         shootId="s1"
-        link={shareFixture.link as ShareLink}
+        links={shareFixture.links as ShareLink[]}
+        linksFailed={false}
         shootTools={{}}
-        copied={false}
+        copied={null}
+        error={null}
         preset={peopleFixture}
         onCopy={() => {}}
         onMake={() => {}}
-        onSwitchTool={() => {}}
-        onRegister={() => {}}
-        onLinkSettings={() => {}}
+        onSettings={() => {}}
         onDone={() => {}}
         onChanged={() => {}}
         onLinkMayHaveChanged={() => {}}

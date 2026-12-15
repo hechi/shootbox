@@ -36,6 +36,7 @@ Never put a key in a repository or a script you share. Use an environment variab
 - Files are added to a shoot that exists the same way as to a new one: `POST /shoots/{shootId}/assets`, the parts, then `POST /uploads/{uploadId}/complete`.
 - `PATCH /assets/{assetId}` changes any of `filename` (same extension, unique in the shoot), `caption` (`null` clears it), `tags` (replaces them) and `earlierVersionsVisible`. Tags are for the team and are left out for share sessions; the caption is shown to clients.
 - `DELETE /assets/{assetId}` removes a file for good, with every version, comment, drawing and mark. There is no bulk call: send one per file. `GET /shoots/{shootId}/download?assets=id,id` makes a ZIP of up to 100 chosen files.
+- A shoot can have several share links. Each has a `label` (1 to 80 characters), its own `mode` (`collaboration` or `presentation`), and `peopleCount`, the number of people who opened it. `PATCH /shares/{id}` changes `label`, `mode`, `role`, `permissions`, `password`, `expiresAt` and the other settings; `DELETE /shares/{id}` ends the link.
 - A guest renames their session with `PATCH /share/{token}/me` (`displayName`); their comments, drawings and marks show the new name.
 - The ratings and labels endpoints that the command line client uses (`pull` and `push`) are `GET /shoots/{shootId}/reviews` and its companions under the Integrations tag.
 

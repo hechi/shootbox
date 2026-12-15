@@ -19,12 +19,14 @@ test("the photographer shares the gallery: link, tools, password and end date", 
   await signIn(page);
   await page.goto(`/shoots/${env("SHOOTBOX_E2E_GALLERY")}`);
   await page.getByRole("button", { name: "Share", exact: true }).click();
-  // the people come first; the settings of the link are one click away
-  await page
-    .getByRole("dialog", { name: "Share shoot" })
-    .getByRole("button", { name: "Link settings" })
-    .click();
-  const dialog = page.getByRole("dialog", { name: "Share gallery" });
+  // the people and the links come first; the settings of each link are one click away
+  const share = page.getByRole("dialog", { name: "Share shoot" });
+  const card = share
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("button", { name: "Settings of Link 1" }) });
+  await expect(card).toContainText(/opened it/);
+  await share.getByRole("button", { name: "Settings of Link 1" }).click();
+  const dialog = page.getByRole("dialog", { name: "Link 1" });
   const url = dialog.getByLabel("Link to the gallery");
   await expect(url).toHaveValue(/\/s\/[A-Za-z0-9_-]{16,}$/);
   // the address is on this site, not the server's
@@ -56,7 +58,7 @@ test("the photographer shares the gallery: link, tools, password and end date", 
   await dialog.getByLabel("Password").fill("secret1");
   await dialog.getByLabel("Password").press("Enter");
   await expect(dialog.getByRole("button", { name: "Remove" })).toBeVisible();
-  await dialog.getByLabel("Expires").fill("2999-01-30");
+  await dialog.getByLabel("Ends").fill("2999-01-30");
   await expect(dialog.getByRole("button", { name: "Never" })).toBeVisible();
 
   // a new visitor now needs the password, and a wrong one is refused
@@ -73,26 +75,48 @@ test("the photographer shares the gallery: link, tools, password and end date", 
   await visitor.getByRole("group", { name: /^IMG_0401\.jpg/ }).click();
   await expect(visitor.getByRole("link", { name: "Download" })).toBeVisible();
 
-  // the changes stay
-  await dialog.getByRole("button", { name: "Done" }).click();
+  // the changes stay, and the link gets a name
+  await dialog.getByLabel("Name").fill("Client review");
+  await dialog.getByLabel("Name").press("Enter");
+  await expect(page.getByRole("dialog", { name: "Client review" })).toBeVisible();
+  await page.getByRole("button", { name: "Done" }).click();
   await page.reload();
   await page.getByRole("button", { name: "Share", exact: true }).click();
-  await page
-    .getByRole("dialog", { name: "Share shoot" })
-    .getByRole("button", { name: "Link settings" })
-    .click();
-  const again = page.getByRole("dialog", { name: "Share gallery" });
+  const list = page.getByRole("dialog", { name: "Share shoot" });
+  const named = list
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("button", { name: "Settings of Client review" }) });
+  await expect(named).toContainText("Ends 30 Jan 2999");
+  await expect(named).toContainText("Password");
+  await expect(named).toContainText(/\d+ people opened it/);
+  await list.getByRole("button", { name: "Settings of Client review" }).click();
+  const again = page.getByRole("dialog", { name: "Client review" });
   await expect(again.getByRole("switch", { name: "Downloads" })).toBeChecked();
-  await expect(again.getByLabel("Expires")).toHaveValue("2999-01-30");
+  await expect(again.getByLabel("Ends")).toHaveValue("2999-01-30");
   await expect(again.getByLabel("Password")).toHaveAttribute("placeholder", "••••••••");
 
-  // the mode of the shoot
+  // the mode of this link
+  const mode = page.waitForResponse(
+    (r) => r.url().includes("/v1/shares/") && r.request().method() === "PATCH",
+  );
   await again.getByRole("radio", { name: /Presentation/ }).click();
+  await mode;
   await expect(again.getByRole("radio", { name: /Presentation/ })).toHaveAttribute(
     "aria-checked",
     "true",
   );
-  await again.getByRole("button", { name: "Done" }).click();
+
+  // a second link, which ends again; ended links are folded away
+  await again.getByRole("button", { name: "‹ Links" }).click();
+  await list.getByRole("button", { name: "New link" }).click();
+  const second = page.getByRole("dialog", { name: "Link 2" });
+  await second.getByRole("button", { name: "End this link…" }).click();
+  const ask = second.getByRole("alertdialog", { name: "End “Link 2”?" });
+  await expect(ask.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await ask.getByRole("button", { name: "End link" }).click();
+  await expect(list.getByRole("button", { name: /1 ended link/ })).toBeVisible();
+  await expect(list.getByRole("button", { name: "Settings of Link 2" })).toHaveCount(0);
+  await list.getByRole("button", { name: "Done" }).click();
   await page.reload();
 
   // the photographer's "Download all" gives the same ZIP
@@ -101,9 +125,6 @@ test("the photographer shares the gallery: link, tools, password and end date", 
     page.getByRole("link", { name: "Download all" }).click(),
   ]);
   expect(await zipNames(mine)).toEqual(["IMG_0401.jpg", "IMG_0402.jpg", "IMG_0403.jpg"]);
-
-  await page.goto("/");
-  await expect(page.getByRole("link", { name: /E2E Gallery/ })).toContainText("Presentation");
 
   // a presentation: the same link now opens the cover and the wall of photos
   await visitor.goto(link);

@@ -12,7 +12,7 @@ import {
   putMember,
   roleCell,
 } from "@/lib/people";
-import { peopleToolRows, toolOn, type ToolRow } from "@/lib/share";
+import { linkSummary, splitLinks } from "@/lib/share";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import shared from "./ShareDialog.module.css";
 import styles from "./PeopleView.module.css";
@@ -21,34 +21,36 @@ type Load = { kind: "loading" } | { kind: "failed" } | { kind: "ready"; members:
 type Notice = { email: string; url: string } | { email: string; sent: true };
 
 /**
- * Screen 17: invite people by email, see who has access and change it, the switches for the clients' tools, and what
- * the link allows. The link itself is set up in the link settings (screen 06).
+ * Screen 42: invite people by email, see who has access and change it, and the links of the shoot, each with its
+ * settings (screen 43).
  */
 export function PeopleView({
   shootId,
-  link,
+  links,
+  linksFailed,
   shootTools,
   copied,
   onCopy,
   onMake,
-  onSwitchTool,
-  onRegister,
-  onLinkSettings,
+  onSettings,
   onDone,
   onChanged,
   onLinkMayHaveChanged,
   preset,
+  error: linkError,
 }: {
   shootId: string;
-  link: ShareLink | null;
+  /** The links of the shoot, null while they load. */
+  links: ShareLink[] | null;
+  linksFailed: boolean;
   shootTools: ReviewTools;
-  copied: boolean;
-  onCopy: () => void;
+  /** The link whose address was copied last. */
+  copied: string | null;
+  onCopy: (link: ShareLink) => void;
   onMake: () => void;
-  onSwitchTool: (row: ToolRow, on: boolean) => void;
-  onRegister: (on: boolean) => void;
-  onLinkSettings: () => void;
+  onSettings: (link: ShareLink) => void;
   onDone: () => void;
+  error: string | null;
   onChanged: () => void;
   /** An invitation for a client can make the link: look for it again. */
   onLinkMayHaveChanged: () => void;
@@ -262,7 +264,7 @@ export function PeopleView({
               ) : null}
               {m.kind === "guest" ? (
                 <span className={styles.detail}>
-                  {t("people.guest")}
+                  {m.linkLabel ? t("people.guestVia", { link: m.linkLabel }) : t("people.guest")}
                   {"  ·  "}
                   <button
                     type="button"
@@ -284,73 +286,20 @@ export function PeopleView({
         ))}
       </ul>
 
-      <div className={styles.columns}>
-        <section aria-labelledby="people-tools">
-          <h3 id="people-tools" className={styles.heading}>
-            {t("people.tools")}
-          </h3>
-          {peopleToolRows.map((row) => (
-            <label key={row.key} className={styles.switchRow}>
-              <span>{t(`people.tool.${row.key}`)}</span>
-              <input
-                type="checkbox"
-                role="switch"
-                className={shared.toggle}
-                checked={link ? toolOn(row, link, shootTools) : false}
-                disabled={!link}
-                title={link ? undefined : t("people.noLink")}
-                onChange={(e) => onSwitchTool(row, e.currentTarget.checked)}
-              />
-            </label>
-          ))}
-        </section>
-        <section aria-labelledby="people-link">
-          <div className={styles.linkHead}>
-            <h3 id="people-link" className={styles.heading}>
-              {t("people.linkAccess")}
-            </h3>
-            {link ? (
-              <span className={styles.linkActions}>
-                <button type="button" className={styles.linkButton} onClick={onCopy}>
-                  {copied ? t("share.copied") : t("people.copyLink")}
-                </button>
-                <button type="button" className={styles.linkButton} onClick={onLinkSettings}>
-                  {t("people.linkSettings")}
-                </button>
-              </span>
-            ) : null}
-          </div>
-          {link ? (
-            <dl className={styles.facts}>
-              <dt>{t("people.linkRole")}</dt>
-              <dd>{t(`role.${link.role}`)}</dd>
-              <dt>{t("people.linkPassword")}</dt>
-              <dd>{link.passwordProtected ? "••••••••" : t("people.linkNoPassword")}</dd>
-              <dt>{t("people.linkExpires")}</dt>
-              <dd>{link.expiresAt ? formatDay(link.expiresAt) : t("people.linkNever")}</dd>
-            </dl>
-          ) : (
-            <div className={styles.noLink}>
-              <p>{t("people.noLink")}</p>
-              <button type="button" className={shared.primary} onClick={onMake}>
-                {t("people.makeLink")}
-              </button>
-            </div>
-          )}
-          {link ? (
-            <label className={`${styles.switchRow} ${styles.guestRow}`}>
-              <span>{t("people.guestsRegister")}</span>
-              <input
-                type="checkbox"
-                role="switch"
-                className={shared.toggle}
-                checked={Boolean(link.guestsMayRegister)}
-                onChange={(e) => onRegister(e.currentTarget.checked)}
-              />
-            </label>
-          ) : null}
-        </section>
-      </div>
+      <LinkList
+        links={links}
+        failed={linksFailed}
+        shootTools={shootTools}
+        copied={copied}
+        onCopy={onCopy}
+        onMake={onMake}
+        onSettings={onSettings}
+      />
+      {linkError ? (
+        <p className={shared.error} role="alert">
+          {linkError}
+        </p>
+      ) : null}
 
       <button type="button" className={`${shared.primary} ${styles.done}`} onClick={onDone}>
         {t("share.done")}
@@ -382,5 +331,110 @@ function RoleCell({ member, onChange }: { member: Member; onChange: (value: stri
         {t(cell.remove === "withdraw" ? "people.withdraw" : "people.remove")}
       </option>
     </select>
+  );
+}
+
+/** The links of the shoot (screen 42): the ones in use as cards, the ended ones folded away. */
+function LinkList({
+  links,
+  failed,
+  shootTools,
+  copied,
+  onCopy,
+  onMake,
+  onSettings,
+}: {
+  links: ShareLink[] | null;
+  failed: boolean;
+  shootTools: ReviewTools;
+  copied: string | null;
+  onCopy: (link: ShareLink) => void;
+  onMake: () => void;
+  onSettings: (link: ShareLink) => void;
+}) {
+  const t = useT();
+  const [showEnded, setShowEnded] = useState(false);
+  const { active, ended } = splitLinks(links ?? []);
+  return (
+    <section aria-labelledby="people-links">
+      <div className={styles.linksHead}>
+        <h3 id="people-links" className={styles.heading}>
+          {t("links.heading")}
+        </h3>
+        <button type="button" className={styles.newLink} onClick={onMake}>
+          <span aria-hidden="true">+&nbsp;&nbsp;</span>
+          {t("links.new")}
+        </button>
+      </div>
+      {failed ? (
+        <p className={styles.note} role="alert">
+          {t("share.loadFailed")}
+        </p>
+      ) : null}
+      {links === null && !failed ? <p className={styles.note}>{t("share.loading")}</p> : null}
+      {links !== null && active.length === 0 ? (
+        <p className={styles.note}>{t("links.none")}</p>
+      ) : null}
+      <ul className={styles.links}>
+        {active.map((l) => (
+          <li key={l.id} className={styles.linkCard}>
+            <div className={styles.linkText}>
+              <p className={styles.linkName}>
+                <span>{l.label}</span>
+                <span
+                  className={`${styles.modeChip} ${l.mode === "presentation" ? styles.chipPresent : ""}`}
+                >
+                  {t(`links.mode.${l.mode}`)}
+                </span>
+              </p>
+              <p className={styles.linkMeta}>{linkSummary(t, l, shootTools)}</p>
+            </div>
+            <button
+              type="button"
+              className={styles.linkCopy}
+              aria-label={t("links.copyOf", { name: l.label })}
+              onClick={() => onCopy(l)}
+            >
+              {copied === l.id ? t("links.copied") : t("links.copy")}
+            </button>
+            <button
+              type="button"
+              className={styles.linkSettings}
+              aria-label={t("links.settingsOf", { name: l.label })}
+              onClick={() => onSettings(l)}
+            >
+              {t("links.settings")}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {ended.length > 0 ? (
+        <>
+          <button
+            type="button"
+            className={styles.ended}
+            aria-expanded={showEnded}
+            onClick={() => setShowEnded(!showEnded)}
+          >
+            <span aria-hidden="true">{showEnded ? "▾" : "▸"}&nbsp;&nbsp;</span>
+            {t.plural("links.ended", ended.length)}
+          </button>
+          {showEnded ? (
+            <ul className={styles.endedList}>
+              {ended.map((l) => (
+                <li key={l.id}>
+                  <span>{l.label}</span>
+                  <span>
+                    {t("links.endedOn", {
+                      date: formatDay(l.revokedAt ?? l.expiresAt),
+                    })}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </>
+      ) : null}
+    </section>
   );
 }

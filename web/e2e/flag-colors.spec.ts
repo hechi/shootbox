@@ -35,10 +35,10 @@ test("a chosen flag has its own color, and the gallery can switch that off and o
     await page.getByRole("button", { name: "Share", exact: true }).click();
     await page
       .getByRole("dialog", { name: "Share shoot" })
-      .getByRole("button", { name: "Link settings" })
+      .getByRole("button", { name: "Settings of Link 1" })
       .click();
     const flags = page
-      .getByRole("dialog", { name: "Share gallery" })
+      .getByRole("dialog", { name: "Link 1" })
       .getByRole("switch", { name: /^Colored flags/ });
     await expect(flags).toBeChecked({ checked: !on });
     const stored = page.waitForResponse(

@@ -33,6 +33,7 @@ export function Gallery({
   initialSelected,
   sharePreset,
   shareView,
+  shareEnd,
   canArchive = false,
   canCollect = false,
   collectPreset,
@@ -44,8 +45,10 @@ export function Gallery({
 }: {
   t: Translate;
   shoot: { id: string; name: string; badge: Badge | null; mode: ShootMode; tools: ReviewTools };
-  sharePreset?: ShareLink;
+  sharePreset?: ShareLink[];
   shareView?: "people" | "link";
+  /** For design checks: the question before ending the link is open (screen 44). */
+  shareEnd?: boolean;
   query: GalleryQuery;
   /** The query of the first page, for loading more. */
   apiQuery: string;
@@ -91,6 +94,7 @@ export function Gallery({
             tools={shoot.tools}
             sharePreset={sharePreset}
             shareView={shareView}
+            shareEnd={shareEnd}
             hasFiles={(page.counts?.all ?? page.items.length) > 0}
           />
           <div className={styles.body}>

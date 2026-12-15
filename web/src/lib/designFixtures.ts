@@ -542,28 +542,66 @@ export const integrationsFixture = {
 };
 
 /** The data of the reference screen 06: a link with a password and an end date. */
+const clientReview = {
+  id: "l1",
+  shootId: "summer",
+  label: "Client review",
+  mode: "collaboration",
+  peopleCount: 3,
+  role: "client",
+  url: "https://shootbox.app/s/summer-campaign-x7K2",
+  permissions: {
+    colorLabels: true,
+    stars: true,
+    likes: true,
+    comments: true,
+    annotations: true,
+    clientUploads: false,
+    downloads: false,
+  },
+  passwordProtected: false,
+  watermark: false,
+  useBranding: true,
+  notifyOnActivity: true,
+  guestsMayRegister: true,
+  expiresAt: "2027-01-30T23:59:59Z",
+  createdAt: "2026-12-01T10:00:00Z",
+} satisfies ShareLink;
+
+/** Screens 42 to 44: two links in use and two that ended. */
 export const shareFixture = {
-  link: {
-    id: "l1",
-    shootId: "summer",
-    role: "client",
-    url: "https://shootbox.app/s/summer-campaign-x7K2",
-    permissions: {
-      colorLabels: true,
-      stars: true,
-      likes: true,
-      comments: true,
-      annotations: true,
-      clientUploads: false,
-      downloads: false,
+  link: clientReview,
+  links: [
+    clientReview,
+    {
+      ...clientReview,
+      id: "l2",
+      label: "Leia & family",
+      mode: "presentation",
+      peopleCount: 2,
+      url: "https://shootbox.app/s/leia-family-9Qw1",
+      permissions: { ...clientReview.permissions, downloads: true },
+      passwordProtected: true,
+      expiresAt: null,
+      createdAt: "2026-11-30T10:00:00Z",
     },
-    passwordProtected: true,
-    watermark: false,
-    useBranding: true,
-    notifyOnActivity: true,
-    expiresAt: "2027-01-30T23:59:59Z",
-    createdAt: "2026-12-01T10:00:00Z",
-  } satisfies ShareLink,
+    {
+      ...clientReview,
+      id: "l3",
+      label: "First look",
+      peopleCount: 1,
+      revokedAt: "2026-11-20T10:00:00Z",
+      createdAt: "2026-11-01T10:00:00Z",
+    },
+    {
+      ...clientReview,
+      id: "l4",
+      label: "Agency",
+      peopleCount: 0,
+      revokedAt: "2026-11-21T10:00:00Z",
+      createdAt: "2026-11-02T10:00:00Z",
+    },
+  ] satisfies ShareLink[],
 };
 
 /** The data of the reference screen 18: clip CLIP_0004.mp4, the third of six, stopped at 0:07 with a section selected. */

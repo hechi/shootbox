@@ -39,6 +39,10 @@ data class ShareLink(
     val createdBy: String,
     /** Guests may make an account (the people list offers it, and so does the gallery). */
     val guestsMayRegister: Boolean = false,
+    /** The name the photographer gives the link, to tell the links of a shoot apart. */
+    val label: String = "Link",
+    /** How the gallery opens on this link. */
+    val mode: ShootMode = ShootMode.COLLABORATION,
 )
 
 data class GuestSession(
@@ -92,6 +96,9 @@ interface ShareRepository : GuestSessionAdmin {
     fun findSession(tokenHash: String): GuestSession?
 
     fun deleteExpiredSessions(now: Instant): Int
+
+    /** How many sessions were started on each of the links, the ones that ended and were not swept yet included. */
+    fun countSessions(shareIds: Collection<String>): Map<String, Int>
 }
 
 data class ShareCreate(
@@ -103,6 +110,8 @@ data class ShareCreate(
     val notifyOnActivity: Boolean?,
     val expiresAt: Instant?,
     val guestsMayRegister: Boolean? = null,
+    val label: String? = null,
+    val mode: ShootMode? = null,
 )
 
 /** A field the caller sent explicitly. [Absent] leaves it alone, [Value] with null clears it. */
@@ -123,6 +132,9 @@ data class ShareUpdate(
     val expiresAt: Change<Instant> = Change.Absent,
     val revoked: Boolean? = null,
     val guestsMayRegister: Boolean? = null,
+    val label: String? = null,
+    val mode: ShootMode? = null,
+    val role: ShareRole? = null,
 )
 
 data class SharePublicInfo(
@@ -190,7 +202,7 @@ class ShareService(
         input: ShareCreate,
     ): ShareLink {
         val shoot = manageable(p, shootId)
-        val errors = validate(input.password, input.expiresAt)
+        val errors = validate(input.password, input.expiresAt, input.label)
         if (errors.isNotEmpty()) throw ValidationException(errors)
         if (input.role == null) throw ValidationException(listOf(FieldError("role", "share.role.required")))
         val link =
@@ -209,6 +221,8 @@ class ShareService(
                 createdAt = now(),
                 createdBy = p.user.id.value,
                 guestsMayRegister = input.guestsMayRegister ?: false,
+                label = input.label?.trim() ?: "Link ${shares.listForShoot(shootId).size + 1}",
+                mode = input.mode ?: shoot.mode,
             )
         shares.create(link)
         // the first link takes a shoot out of draft: it is shared now
@@ -230,13 +244,21 @@ class ShareService(
         return shares.listForShoot(shootId)
     }
 
+    /** How many people opened each of the links. */
+    fun peopleCounts(links: List<ShareLink>): Map<String, Int> = shares.countSessions(links.map { it.id })
+
     fun update(
         p: Principal,
         id: String,
         change: ShareUpdate,
     ): ShareLink {
         val (link, shoot) = manageableLink(p, id)
-        val errors = validate((change.password as? Change.Value)?.value, (change.expiresAt as? Change.Value)?.value)
+        val errors =
+            validate(
+                (change.password as? Change.Value)?.value,
+                (change.expiresAt as? Change.Value)?.value,
+                change.label,
+            )
         if (errors.isNotEmpty()) throw ValidationException(errors)
         val next = link.changedBy(change, hasher, now())
         if (next == link) return link
@@ -269,8 +291,15 @@ class ShareService(
     private fun validate(
         password: String?,
         expiresAt: Instant?,
+        label: String? = null,
     ): List<FieldError> =
         buildList {
+            if (label != null) {
+                val clean = label.trim()
+                if (clean.isEmpty() || clean.length > MAX_LABEL || clean.any { it.isISOControl() }) {
+                    add(FieldError("label", "share.label.invalid"))
+                }
+            }
             if (password != null && password.length !in MIN_PASSWORD..MAX_PASSWORD) {
                 add(FieldError("password", "share.password.length"))
             }
@@ -299,6 +328,7 @@ class ShareService(
     companion object {
         const val MIN_PASSWORD = 6
         const val MAX_PASSWORD = 256
+        const val MAX_LABEL = 80
     }
 }
 
@@ -317,6 +347,9 @@ private fun ShareLink.changedBy(
     useBranding = change.useBranding ?: useBranding,
     notifyOnActivity = change.notifyOnActivity ?: notifyOnActivity,
     guestsMayRegister = change.guestsMayRegister ?: guestsMayRegister,
+    label = change.label?.trim() ?: label,
+    role = change.role ?: role,
+    mode = change.mode ?: mode,
     expiresAt = change.expiresAt.or(expiresAt),
     revokedAt = revokedAfter(change.revoked, revokedAt, now),
 )
@@ -387,7 +420,7 @@ class GuestService(
         val look = lookOf(link, shoot.orgId)
         return SharePublicInfo(
             shoot.name,
-            shoot.mode,
+            link.mode,
             link.passwordHash != null,
             look.studioName ?: studioNameOf(shoot.orgId),
             look,

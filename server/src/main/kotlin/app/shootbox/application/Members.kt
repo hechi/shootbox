@@ -109,6 +109,8 @@ data class MemberView(
     val hasAccount: Boolean,
     val invitedAt: Instant? = null,
     val expiresAt: Instant? = null,
+    /** For a guest, the name of the link they came through. */
+    val linkLabel: String? = null,
 )
 
 data class InviteInput(
@@ -194,7 +196,7 @@ class MembershipService(
             rows.mapNotNull { m ->
                 accounts[m.userId]?.toView(MemberKind.MEMBER, m.role.asRole(), p, m.createdAt)
             }
-        val linkRoles = shares.listForShoot(shootId).associate { it.id to it.role }
+        val links = shares.listForShoot(shootId).associateBy { it.id }
         val guests =
             shares
                 .listSessions(shootId, now)
@@ -205,10 +207,11 @@ class MembershipService(
                         MemberKind.GUEST,
                         s.displayName,
                         null,
-                        (linkRoles[s.shareId] ?: ShareRole.CLIENT).asRole(),
+                        (links[s.shareId]?.role ?: ShareRole.CLIENT).asRole(),
                         isYou = false,
                         hasAccount = false,
                         invitedAt = s.createdAt,
+                        linkLabel = links[s.shareId]?.label,
                     )
                 }
         val waiting = invitations.listOpen(shootId, now).map { it.toView() }

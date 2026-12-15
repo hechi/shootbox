@@ -12,8 +12,11 @@ export default function DesignPeople() {
       mode="collaboration"
       tools={{ annotations: true }}
       initialOpen
-      preset={{ ...shareFixture.link, guestsMayRegister: true }}
-      people={peopleFixture}
+      preset={shareFixture.links}
+      // screen 42 shows three people: the owner, a client with an account and a guest of "Client review"
+      people={peopleFixture
+        .filter((p) => p.role !== "collaborator")
+        .map((p) => (p.kind === "guest" ? { ...p, linkLabel: "Client review" } : p))}
       className="visually-hidden"
     />
   );

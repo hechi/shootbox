@@ -658,6 +658,12 @@ class FakeShares : ShareRepository {
             s.expiresAt.isAfter(now) && links[s.shareId]?.shootId == shootId
         }.sortedBy { it.createdAt }
 
+    override fun countSessions(shareIds: Collection<String>): Map<String, Int> =
+        sessions.values
+            .filter { it.shareId in shareIds }
+            .groupingBy { it.shareId }
+            .eachCount()
+
     override fun renameSession(
         id: String,
         displayName: String,

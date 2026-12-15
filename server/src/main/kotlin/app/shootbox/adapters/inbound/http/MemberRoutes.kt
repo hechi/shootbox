@@ -39,6 +39,7 @@ data class MemberDto(
     val email: String? = null,
     val invitedAt: String? = null,
     val expiresAt: String? = null,
+    val linkLabel: String? = null,
 )
 
 private fun MemberView.toDto() =
@@ -53,6 +54,7 @@ private fun MemberView.toDto() =
         email,
         invitedAt?.toString(),
         expiresAt?.toString(),
+        linkLabel,
     )
 
 @Serializable

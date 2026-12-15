@@ -246,4 +246,36 @@ class MigrationTest {
             }
         }
     }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `V20 names the links that exist by their role and gives them the mode of their shoot`(kind: DbKind) {
+        val cfg = Databases.wiped(kind)
+        migrate(cfg, "19")
+        seedAssets(cfg, emptyMap())
+        DriverManager.getConnection(cfg.url, cfg.user, cfg.password).use { c ->
+            c.createStatement().use { st ->
+                st.execute(
+                    "INSERT INTO shoots (id, org_id, name, mode, status, tools, tags, created_at, updated_at) " +
+                        "VALUES ('s2', 'o1', 'P', 'presentation', 'presenting', '{}', '[]', 1, 1)",
+                )
+                for ((id, shoot, role) in listOf(Triple("l1", "s1", "client"), Triple("l2", "s2", "collaborator"))) {
+                    st.execute(
+                        "INSERT INTO share_links (id, shoot_id, token, role, permissions, watermark, use_branding, " +
+                            "notify, created_at, created_by) VALUES ('$id', '$shoot', 'tok-$id', '$role', '{}', " +
+                            "FALSE, TRUE, TRUE, 1, 'u1')",
+                    )
+                }
+            }
+        }
+
+        migrate(cfg, null)
+
+        DriverManager.getConnection(cfg.url, cfg.user, cfg.password).use { c ->
+            c.createStatement().use { st ->
+                st.rows("SELECT id, label, mode FROM share_links ORDER BY id") shouldBe
+                    listOf(listOf("l1", "Client link", "collaboration"), listOf("l2", "Team link", "presentation"))
+            }
+        }
+    }
 }

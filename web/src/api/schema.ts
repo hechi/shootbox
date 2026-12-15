@@ -1753,6 +1753,8 @@ export interface components {
              */
             kind: "team" | "member" | "guest" | "invited";
             isGuest?: boolean;
+            /** @description For a guest, the name of the link they came through. */
+            linkLabel?: string;
             /** @description The person who asks. */
             isYou?: boolean;
             hasAccount?: boolean;
@@ -2079,6 +2081,12 @@ export interface components {
         ShareLink: {
             id: components["schemas"]["Id"];
             shootId: components["schemas"]["Id"];
+            /** @description The name the photographer gives the link, to tell the links of a shoot apart. Only the team sees it. */
+            label: string;
+            /** @description How the gallery opens on this link. Each link has its own; a new link starts with the shoot's mode. */
+            mode: components["schemas"]["ShootMode"];
+            /** @description How many people opened the gallery through this link (sessions that were started on it). */
+            peopleCount?: number;
             role: components["schemas"]["ShareRole"];
             /** Format: uri */
             url: string;
@@ -2095,6 +2103,10 @@ export interface components {
         };
         ShareLinkCreate: {
             role: components["schemas"]["ShareRole"];
+            /** @description Left out, the link is called "Link 1", "Link 2" and so on, by how many links the shoot has. */
+            label?: string;
+            /** @description Left out, the shoot's mode. */
+            mode?: components["schemas"]["ShootMode"];
             permissions?: components["schemas"]["ReviewTools"];
             /** Format: password */
             password?: string;
@@ -2108,6 +2120,10 @@ export interface components {
             expiresAt?: components["schemas"]["Timestamp"];
         };
         ShareLinkUpdate: {
+            /** @description Who the people of the link are. It applies at once, also to the people who opened the link before. */
+            role?: components["schemas"]["ShareRole"];
+            label?: string;
+            mode?: components["schemas"]["ShootMode"];
             permissions?: components["schemas"]["ReviewTools"];
             /** Format: password */
             password?: string | null;
@@ -2143,6 +2159,7 @@ export interface components {
             shootName: string;
             /** @description The name of the photographer's organization. */
             studioName?: string;
+            /** @description The mode of this link. */
             mode: components["schemas"]["ShootMode"];
             passwordRequired: boolean;
             guestsMayRegister?: boolean;
