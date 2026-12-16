@@ -11,6 +11,7 @@ import type { Translate } from "@/i18n";
 import { gallerySearch, type GalleryQuery } from "@/lib/gallery";
 import type { Badge } from "@/lib/shootCard";
 import { ArchiveShoot } from "@/components/archive/ArchiveShoot";
+import type { ShootLookView } from "@/api/types";
 import type { UploadPreset } from "@/lib/upload";
 import { AddFilesArea } from "./AddFiles";
 import { AssetGrid } from "./AssetGrid";
@@ -18,6 +19,7 @@ import { ClientBanner } from "./ClientBanner";
 import { FilterPanel } from "./FilterPanel";
 import styles from "./Gallery.module.css";
 import { GalleryHeader } from "./GalleryHeader";
+import { GalleryLookEntry } from "./GalleryLook";
 import { GalleryViewProvider } from "./GalleryView";
 
 /** The photographer's view of one shoot (screen 05). */
@@ -42,6 +44,8 @@ export function Gallery({
   pickedPreset,
   removePreset,
   uploadPreset,
+  lookCustom = false,
+  lookPreset,
 }: {
   t: Translate;
   shoot: { id: string; name: string; badge: Badge | null; mode: ShootMode; tools: ReviewTools };
@@ -73,6 +77,10 @@ export function Gallery({
   removePreset?: boolean;
   /** For design checks: files on their way, with the drop zone shown (screen 37). */
   uploadPreset?: UploadPreset;
+  /** The shoot has a look of its own (the row says so). */
+  lookCustom?: boolean;
+  /** For design checks: the look of the gallery is open (screen 45), with this data. */
+  lookPreset?: ShootLookView;
 }) {
   const filtered = query.filter.kind !== "all";
   return (
@@ -105,6 +113,16 @@ export function Gallery({
               counts={page.counts}
               activity={activity}
               archive={canArchive ? <ArchiveShoot shootId={shoot.id} /> : undefined}
+              look={
+                canManage ? (
+                  <GalleryLookEntry
+                    shootId={shoot.id}
+                    custom={lookCustom}
+                    initialOpen={Boolean(lookPreset)}
+                    preset={lookPreset}
+                  />
+                ) : undefined
+              }
             />
             <main className={styles.main}>
               <ClientBanner

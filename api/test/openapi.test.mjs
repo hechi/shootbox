@@ -137,6 +137,17 @@ test("each link has a name, a mode and a count of the people who opened it", () 
   assert.ok(spec.components.schemas.Member.properties.linkLabel);
 });
 
+test("a gallery can have a look of its own on top of the studio's", () => {
+  const path = spec.paths["/shoots/{shootId}/look"];
+  assert.equal(path.get.operationId, "getShootLook");
+  assert.equal(path.put.operationId, "setShootLook");
+  const look = spec.components.schemas.ShootLook.properties;
+  for (const k of ["galleryTitle", "studioName", "theme", "accentColor", "proofingCanvasBrightness", "showColorProfile"]) {
+    assert.ok(look[k].oneOf.some((o) => o.type === "null"), k);
+  }
+  assert.deepEqual(spec.components.schemas.ShootLookView.required, ["shootName", "look", "studio"]);
+});
+
 test("error responses use problem+json with a message code", () => {
   const err = spec.components.responses.Error.content["application/problem+json"].schema;
   assert.equal(err.$ref, "#/components/schemas/Problem");

@@ -11,12 +11,14 @@ import app.shootbox.domain.Role
 import app.shootbox.domain.ShareRole
 import app.shootbox.domain.Shoot
 import app.shootbox.domain.ShootId
+import app.shootbox.domain.ShootLook
 import app.shootbox.domain.ShootMode
 import app.shootbox.domain.ShootStatus
 import app.shootbox.domain.User
 import app.shootbox.domain.ValidationException
 import app.shootbox.domain.limitedBy
 import app.shootbox.domain.merge
+import app.shootbox.domain.withLook
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -383,6 +385,7 @@ class GuestService(
     private val sessionLifetime: Duration = Duration.ofDays(SESSION_DAYS),
     private val studioNameOf: (OrgId) -> String? = { null },
     private val brandingOf: (OrgId) -> Branding = { Branding() },
+    private val shootLookOf: (ShootId) -> ShootLook? = { null },
     /** Where a signed-in client is put on the shoot of the link they open. */
     private val members: MemberRepository? = null,
 ) {
@@ -405,11 +408,14 @@ class GuestService(
         return shares.findByToken(token) ?: notFound("share.not_found")
     }
 
-    /** A link with "Your branding" off shows the default look, whatever the organization chose. */
-    private fun lookOf(
+    /**
+     * What a link shows: the organization's branding with what the shoot sets for itself on top. A link with "Your
+     * branding" off shows the default look, whatever was chosen.
+     */
+    private fun lookFor(
         link: ShareLink,
-        org: OrgId,
-    ): Branding = if (link.useBranding) brandingOf(org) else Branding()
+        shoot: Shoot,
+    ): Branding = if (link.useBranding) brandingOf(shoot.orgId).withLook(shootLookOf(shoot.id)) else Branding()
 
     fun publicInfo(
         token: String,
@@ -417,9 +423,9 @@ class GuestService(
     ): SharePublicInfo {
         val link = linkByToken(token, address)
         val shoot = usable(link)
-        val look = lookOf(link, shoot.orgId)
+        val look = lookFor(link, shoot)
         return SharePublicInfo(
-            shoot.name,
+            shootLookOf(shoot.id)?.galleryTitle ?: shoot.name,
             link.mode,
             link.passwordHash != null,
             look.studioName ?: studioNameOf(shoot.orgId),
@@ -440,12 +446,12 @@ class GuestService(
         val shoot = usable(link)
         return GuestInfo(
             guest,
-            shoot.name,
-            lookOf(link, shoot.orgId).studioName ?: studioNameOf(shoot.orgId),
+            shootLookOf(shoot.id)?.galleryTitle ?: shoot.name,
+            lookFor(link, shoot).studioName ?: studioNameOf(shoot.orgId),
             shoot.clientName,
             shoot.coverAssetId,
             shoot.createdAt,
-            lookOf(link, shoot.orgId),
+            lookFor(link, shoot),
             guest.accountId != null,
             link.guestsMayRegister,
         )

@@ -29,7 +29,7 @@ This setup is for trying it out on your own computer. It uses a public password 
 - Share links with a password, an end date and a choice of tools per link
 - See what each client chose, and open the files a client sent you
 - Photo versions, collections, an inbox, an activity feed, a team with roles
-- Looks you can change: themes, accent color and your studio name for clients
+- Looks you can change: themes, accent color and your studio name for clients, for the whole studio or for one gallery
 - A public REST API and a command line client for Darktable workflows (a Darktable plugin is planned, not built yet)
 - SQLite by default, MariaDB or PostgreSQL if you want them. Aims at under 512 MB of RAM
 

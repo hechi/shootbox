@@ -18,6 +18,7 @@ import type {
   Comment,
   EventPage,
   ShareLink,
+  ShootLookView,
   Revision,
 } from "@/api/types";
 import type { CardShoot } from "./shootCard";
@@ -130,6 +131,21 @@ const marks: Mark[] = [
 ];
 
 /** The data of the reference screen 05. */
+/** Screen 45: Han Solo's studio is dark with a yellow accent; this gallery has its own name and the Maritime theme. */
+export const lookFixture: ShootLookView = {
+  shootName: "Summer campaign",
+  look: { studioName: "Han Solo Weddings", theme: "maritime" },
+  studio: {
+    theme: "dark",
+    studioName: "Han Solo",
+    accentColor: "#FFD84D",
+    proofingCanvasBrightness: 50,
+    showColorProfile: true,
+    softProof: false,
+    clientsMayChangeTheme: false,
+  },
+};
+
 export const galleryFixture = {
   shoot: { id: "summer", name: "Summer campaign", badge: "collaboration" as const },
   page: {

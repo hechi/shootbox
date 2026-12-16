@@ -46,6 +46,7 @@ export function FilterPanel({
   counts,
   activity,
   archive,
+  look,
 }: {
   t: Translate;
   shootId: string;
@@ -54,6 +55,8 @@ export function FilterPanel({
   activity: ActivityEvent[];
   /** The button that archives the shoot, for those who may. */
   archive?: ReactNode;
+  /** The row that opens the look of this gallery, for those who may change it. */
+  look?: ReactNode;
 }) {
   return (
     <aside className={styles.panel}>
@@ -112,7 +115,17 @@ export function FilterPanel({
       <h2 className={styles.heading}>{t("gallery.view")}</h2>
       <ViewToggles />
 
-      {archive ? <div className={styles.archive}>{archive}</div> : null}
+      {look || archive ? (
+        <div className={styles.bottom}>
+          {look ? (
+            <section className={styles.look} aria-label={t("gallery.look.heading")}>
+              <h2 className={styles.heading}>{t("gallery.look.heading")}</h2>
+              {look}
+            </section>
+          ) : null}
+          {archive ? <div className={styles.archive}>{archive}</div> : null}
+        </div>
+      ) : null}
 
       <section className={styles.live} aria-label={t("gallery.live")}>
         <h2 className={styles.liveTitle}>{t("gallery.live")}</h2>

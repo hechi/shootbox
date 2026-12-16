@@ -387,6 +387,7 @@ class ExposedShootRepository(
             val owned = Shoots.select(Shoots.id).where { (Shoots.id eq id.value) and (Shoots.orgId eq orgId.value) }
             val assets = Assets.select(Assets.id).where { Assets.shootId inSubQuery owned }
             val links = ShareLinks.select(ShareLinks.id).where { ShareLinks.shootId inSubQuery owned }
+            ShootLooks.deleteWhere { shootId inSubQuery owned }
             ShootMembers.deleteWhere { shootId inSubQuery owned }
             Invitations.deleteWhere { shootId inSubQuery owned }
             ShareSessions.deleteWhere { shareId inSubQuery links }

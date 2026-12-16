@@ -2526,6 +2526,54 @@ paths:
               schema:
                 $ref: "#/components/schemas/StorageUsage"
 
+  /shoots/{shootId}/look:
+    parameters:
+      - $ref: "#/components/parameters/ShootId"
+    get:
+      tags: [Shoots]
+      operationId: getShootLook
+      summary: The look this gallery sets for itself
+      description: |
+        What clients see of the gallery on its links is the organization's branding (`/org/branding`) with what the
+        gallery sets for itself on top. `look` holds only what the gallery sets: a field that is `null` follows the
+        studio, and `galleryTitle` `null` follows the name of the shoot. `studio` is the organization's branding, with the
+        name of the organization as `studioName` while none is set, so a screen can show what a field follows.
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: The look.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShootLookView"
+    put:
+      tags: [Shoots]
+      operationId: setShootLook
+      summary: Change the look of this gallery
+      description: |
+        For everybody who may change the shoot. The fields that are sent are changed, the others stay as they are. A
+        field set to `null` takes the gallery back to the studio's value. A value that equals the studio's (or, for
+        `galleryTitle`, the name of the shoot) is stored as not set, so it keeps following. The effective accent is the
+        gallery's, else the studio's, else the theme's own. Share links with "Your branding" off show the default look
+        whatever is set here; `galleryTitle` is shown on every link. The change is written to the audit log
+        (`shoot.look_changed`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShootLook"
+      responses:
+        "4XX":
+          $ref: "#/components/responses/Error"
+        "200":
+          description: Saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShootLookView"
+
   /org/branding:
     get:
       tags: [Settings]
@@ -4207,6 +4255,50 @@ components:
         clientsMayChangeTheme:
           type: boolean
           description: Kept for later. Clients have no theme switch yet.
+    ShootLook:
+      type: object
+      description: What one gallery sets for itself. Every field may be `null`, which means it follows the studio.
+      properties:
+        galleryTitle:
+          oneOf:
+            - type: string
+              maxLength: 200
+            - type: "null"
+          description: Shown above the photos. `null` uses the name of the shoot.
+        studioName:
+          oneOf:
+            - type: string
+              maxLength: 80
+            - type: "null"
+        theme:
+          oneOf:
+            - $ref: "#/components/schemas/Theme"
+            - type: "null"
+        accentColor:
+          oneOf:
+            - type: string
+              pattern: "^#[0-9a-fA-F]{6}$"
+            - type: "null"
+        proofingCanvasBrightness:
+          oneOf:
+            - type: integer
+              minimum: 0
+              maximum: 100
+            - type: "null"
+        showColorProfile:
+          oneOf:
+            - type: boolean
+            - type: "null"
+    ShootLookView:
+      type: object
+      required: [shootName, look, studio]
+      properties:
+        shootName:
+          type: string
+        look:
+          $ref: "#/components/schemas/ShootLook"
+        studio:
+          $ref: "#/components/schemas/Branding"
     UserAppearance:
       type: object
       required: [theme]

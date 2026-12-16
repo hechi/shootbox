@@ -165,6 +165,9 @@ class ApiHarness : AutoCloseable {
             ids,
             clock,
         )
+    val lookRepo =
+        app.shootbox.adapters.outbound.persistence
+            .ExposedShootLookRepository(persistence.db)
     val memberRepo =
         app.shootbox.adapters.outbound.persistence
             .ExposedMemberRepository(persistence.db)
@@ -213,6 +216,7 @@ class ApiHarness : AutoCloseable {
             clock,
             studioNameOf = users::organizationName,
             brandingOf = brandingService::forOrg,
+            shootLookOf = lookRepo::find,
             members = memberRepo,
         )
     val deps =
@@ -375,6 +379,16 @@ class ApiHarness : AutoCloseable {
                     studioNameOf = users::organizationName,
                 ),
             branding = brandingService,
+            looks =
+                app.shootbox.application.ShootLookService(
+                    shootRepo,
+                    lookRepo,
+                    audit,
+                    ids,
+                    clock,
+                    brandingService::forOrg,
+                    users::organizationName,
+                ),
             appearance =
                 app.shootbox.application.UserAppearanceService(
                     app.shootbox.adapters.outbound.persistence
@@ -454,6 +468,7 @@ class ApiHarness : AutoCloseable {
             deps.team,
             deps.teamInvitations,
             deps.branding,
+            deps.looks,
             deps.appearance,
             deps.storage,
             "test",

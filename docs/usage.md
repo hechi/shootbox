@@ -70,6 +70,7 @@ An owner or admin can archive a shoot, bring it back, or delete it for good.
 ## Looks
 
 - **Settings, Appearance:** the theme (dark, light, light gray for proofing, maritime), accent color and studio name that **clients** see. **Preview as client** shows it before you save.
+- **Gallery look** (the left panel of a gallery, under GALLERY): one gallery can have its own title, studio name, theme, accent color, background brightness and ICC line. What you leave as the studio's keeps following Settings, Appearance. Every link to the gallery shows it, except that a link with **Your branding** off keeps the default look (the gallery title still shows). **Reset to studio look** takes it all back.
 - **Profile:** how ShootBox looks for **you**.
 
 ## Darktable

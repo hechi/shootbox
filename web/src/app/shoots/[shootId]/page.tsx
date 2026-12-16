@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { ApiError, apiGet } from "@/api/server";
-import type { AssetPage, EventPage, Shoot, User, ViewerList } from "@/api/types";
+import type { AssetPage, EventPage, Shoot, ShootLookView, User, ViewerList } from "@/api/types";
 import { Gallery } from "@/components/gallery/Gallery";
 import { LiveRefresh } from "@/components/gallery/LiveRefresh";
 import { getT } from "@/i18n/server";
@@ -29,6 +29,16 @@ async function mayCollect(): Promise<boolean> {
   }
 }
 
+/** Whether the gallery sets a look of its own. A failure only hides the "Custom" mark. */
+async function hasOwnLook(shootId: string): Promise<boolean> {
+  try {
+    const { look } = await apiGet<ShootLookView>(`/shoots/${shootId}/look`);
+    return Object.values(look).some((v) => v !== null && v !== undefined);
+  } catch {
+    return false;
+  }
+}
+
 async function load<T>(path: string): Promise<T> {
   try {
     return await apiGet<T>(path);
@@ -52,7 +62,7 @@ export default async function ShootPage({ params, searchParams }: Props) {
   const query = parseGalleryQuery(search);
   const sent = Array.isArray(search.sent) ? search.sent[0] : search.sent;
   const api = assetQuery(query);
-  const [t, shoot, page, viewers, activity, me, canCollect] = await Promise.all([
+  const [t, shoot, page, viewers, activity, me, canCollect, lookCustom] = await Promise.all([
     getT(),
     load<Shoot>(`/shoots/${shootId}`),
     load<AssetPage>(`/shoots/${shootId}/assets?${api}`),
@@ -60,6 +70,7 @@ export default async function ShootPage({ params, searchParams }: Props) {
     load<EventPage>(`/shoots/${shootId}/activity?actor=clients&limit=2`),
     load<User>("/me"),
     mayCollect(),
+    hasOwnLook(shootId),
   ]);
   return (
     <>
@@ -81,6 +92,7 @@ export default async function ShootPage({ params, searchParams }: Props) {
         canCollect={canCollect}
         canArchive={mayArchive(me.role) && shoot.status !== "archived"}
         canManage={mayManageFiles(me.role)}
+        lookCustom={lookCustom}
       />
       <LiveRefresh shootId={shoot.id} />
     </>

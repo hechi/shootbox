@@ -1487,6 +1487,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/shoots/{shootId}/look": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shootId: components["parameters"]["ShootId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The look this gallery sets for itself
+         * @description What clients see of the gallery on its links is the organization's branding (`/org/branding`) with what the
+         *     gallery sets for itself on top. `look` holds only what the gallery sets: a field that is `null` follows the
+         *     studio, and `galleryTitle` `null` follows the name of the shoot. `studio` is the organization's branding, with the
+         *     name of the organization as `studioName` while none is set, so a screen can show what a field follows.
+         */
+        get: operations["getShootLook"];
+        /**
+         * Change the look of this gallery
+         * @description For everybody who may change the shoot. The fields that are sent are changed, the others stay as they are. A
+         *     field set to `null` takes the gallery back to the studio's value. A value that equals the studio's (or, for
+         *     `galleryTitle`, the name of the shoot) is stored as not set, so it keeps following. The effective accent is the
+         *     gallery's, else the studio's, else the theme's own. Share links with "Your branding" off show the default look
+         *     whatever is set here; `galleryTitle` is shown on every link. The change is written to the audit log
+         *     (`shoot.look_changed`).
+         */
+        put: operations["setShootLook"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/org/branding": {
         parameters: {
             query?: never;
@@ -2357,6 +2391,21 @@ export interface components {
             softProof?: boolean;
             /** @description Kept for later. Clients have no theme switch yet. */
             clientsMayChangeTheme?: boolean;
+        };
+        /** @description What one gallery sets for itself. Every field may be `null`, which means it follows the studio. */
+        ShootLook: {
+            /** @description Shown above the photos. `null` uses the name of the shoot. */
+            galleryTitle?: string | null;
+            studioName?: string | null;
+            theme?: components["schemas"]["Theme"] | null;
+            accentColor?: string | null;
+            proofingCanvasBrightness?: number | null;
+            showColorProfile?: boolean | null;
+        };
+        ShootLookView: {
+            shootName: string;
+            look: components["schemas"]["ShootLook"];
+            studio: components["schemas"]["Branding"];
         };
         UserAppearance: {
             theme: components["schemas"]["Theme"];
@@ -4841,6 +4890,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StorageUsage"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    getShootLook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shootId: components["parameters"]["ShootId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The look. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShootLookView"];
+                };
+            };
+            "4XX": components["responses"]["Error"];
+        };
+    };
+    setShootLook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shootId: components["parameters"]["ShootId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShootLook"];
+            };
+        };
+        responses: {
+            /** @description Saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShootLookView"];
                 };
             };
             "4XX": components["responses"]["Error"];

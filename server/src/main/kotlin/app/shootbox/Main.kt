@@ -29,6 +29,7 @@ import app.shootbox.adapters.outbound.persistence.ExposedReviewRepository
 import app.shootbox.adapters.outbound.persistence.ExposedRevisionRepository
 import app.shootbox.adapters.outbound.persistence.ExposedSessionRepository
 import app.shootbox.adapters.outbound.persistence.ExposedShareRepository
+import app.shootbox.adapters.outbound.persistence.ExposedShootLookRepository
 import app.shootbox.adapters.outbound.persistence.ExposedShootRepository
 import app.shootbox.adapters.outbound.persistence.ExposedStorageUsageRepository
 import app.shootbox.adapters.outbound.persistence.ExposedTeamInvitationRepository
@@ -69,6 +70,7 @@ import app.shootbox.application.PublishingAuditLog
 import app.shootbox.application.ReviewService
 import app.shootbox.application.RevisionService
 import app.shootbox.application.ShareService
+import app.shootbox.application.ShootLookService
 import app.shootbox.application.ShootService
 import app.shootbox.application.StorageUsageService
 import app.shootbox.application.TeamInvitationService
@@ -159,6 +161,7 @@ private class Repos(
     val storageUsage = ExposedStorageUsageRepository(db)
     val apiKeys = ExposedApiKeyRepository(db)
     val branding = ExposedBrandingRepository(db)
+    val shootLooks = ExposedShootLookRepository(db)
     val userAppearance = ExposedUserAppearanceRepository(db)
     val members = ExposedMemberRepository(db)
     val invitations = ExposedInvitationRepository(db)
@@ -176,6 +179,7 @@ private class People(
     val team: TeamService,
     val teamInvitations: TeamInvitationService,
     val branding: BrandingService,
+    val looks: ShootLookService,
     val appearance: UserAppearanceService,
 )
 
@@ -188,6 +192,7 @@ private fun people(
 ): People {
     val (clock, ids, hasher, users) = shared
     val branding = BrandingService(r.branding, audit, ids, clock)
+    val looks = ShootLookService(r.shoots, r.shootLooks, audit, ids, clock, branding::forOrg, users::organizationName)
     val appearance = UserAppearanceService(r.userAppearance, audit, ids, clock)
     val guests =
         GuestService(
@@ -200,6 +205,7 @@ private fun people(
             clock,
             studioNameOf = users::organizationName,
             brandingOf = branding::forOrg,
+            shootLookOf = looks::forShoot,
             members = r.members,
         )
     val auth =
@@ -255,6 +261,7 @@ private fun people(
             studioNameOf = users::organizationName,
         ),
         branding,
+        looks,
         appearance,
     )
 }
@@ -326,6 +333,7 @@ private fun assemble(
             team = people.team,
             teamInvitations = people.teamInvitations,
             branding = people.branding,
+            looks = people.looks,
             appearance = people.appearance,
             organizationName = users::organizationName,
             storage = storage,

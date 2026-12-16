@@ -4,6 +4,7 @@ import { getT } from "@/i18n/server";
 import {
   clientSelectionFixture,
   collectionsFixture,
+  lookFixture,
   uploadFixture,
   galleryFixture as f,
 } from "@/lib/designFixtures";
@@ -25,6 +26,8 @@ export default async function DesignGallery({
   // screens 34 to 37: several files picked, the question before removing them, files being added
   const selected = search.selected === "1" || search.remove === "1";
   const adding = search.adding === "1";
+  // screen 45: the look of the gallery is open
+  const look = search.look === "1";
   return (
     <Gallery
       t={t}
@@ -50,6 +53,7 @@ export default async function DesignGallery({
       pickedPreset={selected ? ["a3", "a6", "a7"] : undefined}
       removePreset={search.remove === "1"}
       uploadPreset={adding ? uploadFixture : undefined}
+      lookPreset={look ? lookFixture : undefined}
       collectPreset={
         add
           ? {

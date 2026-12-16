@@ -321,6 +321,18 @@ object OrgBranding : Table("org_branding") {
     override val primaryKey = PrimaryKey(orgId)
 }
 
+object ShootLooks : Table("shoot_looks") {
+    val shootId = varchar("shoot_id", 36)
+    val galleryTitle = varchar("gallery_title", 200).nullable()
+    val studioName = varchar("studio_name", 80).nullable()
+    val theme = varchar("theme", 20).nullable()
+    val accentColor = varchar("accent_color", 7).nullable()
+    val proofingBrightness = integer("proofing_brightness").nullable()
+    val showColorProfile = bool("show_color_profile").nullable()
+    val updatedAt = long("updated_at")
+    override val primaryKey = PrimaryKey(shootId)
+}
+
 object UserAppearances : Table("user_appearance") {
     val userId = varchar("user_id", 36)
     val theme = varchar("theme", 20)

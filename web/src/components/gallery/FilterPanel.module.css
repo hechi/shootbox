@@ -193,13 +193,26 @@
   transform: translateX(18px);
 }
 
-.archive {
+/* The shoot's own actions sit above the live card, which is pushed to the bottom */
+.bottom {
   margin-top: auto;
   margin-bottom: 27px;
 }
 
-.archive + .live {
+.bottom + .live {
   margin-top: 0;
+}
+
+.look {
+  margin-bottom: 28px;
+}
+
+.look .heading {
+  margin-bottom: 13px;
+}
+
+.look:last-child {
+  margin-bottom: 0;
 }
 
 .live {

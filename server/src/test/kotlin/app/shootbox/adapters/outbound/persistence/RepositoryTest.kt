@@ -21,6 +21,7 @@ import app.shootbox.domain.ReviewTools
 import app.shootbox.domain.Role
 import app.shootbox.domain.Shoot
 import app.shootbox.domain.ShootId
+import app.shootbox.domain.ShootLook
 import app.shootbox.domain.ShootMode
 import app.shootbox.domain.ShootStatus
 import app.shootbox.domain.Theme
@@ -63,6 +64,7 @@ class RepositoryTest {
         val activity = ExposedActivityRepository(p.db)
         val storageUsage = ExposedStorageUsageRepository(p.db)
         val branding = ExposedBrandingRepository(p.db)
+        val shootLooks = ExposedShootLookRepository(p.db)
         val userAppearance = ExposedUserAppearanceRepository(p.db)
         val members = ExposedMemberRepository(p.db)
         val invitations = ExposedInvitationRepository(p.db)
@@ -2329,6 +2331,41 @@ class RepositoryTest {
             shoots.find(org1, shootsByName.getValue("Active").id)!!.stats.passwordProtected shouldBe true
             shoots.find(org1, shootsByName.getValue("Revoked").id)!!.stats.passwordProtected shouldBe false
         }
+
+    @ParameterizedTest
+    @EnumSource(DbKind::class)
+    fun `the look of a gallery is kept per shoot, may leave fields unset, and an empty look removes the row`(
+        kind: DbKind,
+    ) = withDb(kind) {
+        val a = shoot("A").also(shoots::create)
+        val b = shoot("B").also(shoots::create)
+        shootLooks.find(a.id) shouldBe null
+        val first =
+            ShootLook(
+                galleryTitle = "The Millers",
+                studioName = "Solo Weddings",
+                theme = Theme.MARITIME,
+                accentColor = "#ABCDEF",
+                proofingCanvasBrightness = 70,
+                showColorProfile = false,
+            )
+        shootLooks.save(a.id, first, t0)
+        shootLooks.find(a.id) shouldBe first
+        // saving again replaces the row, and fields may be unset
+        val second = ShootLook(theme = Theme.LIGHT)
+        shootLooks.save(a.id, second, t0.plusSeconds(5))
+        shootLooks.find(a.id) shouldBe second
+        shootLooks.find(b.id) shouldBe null
+        shootLooks.save(b.id, first, t0)
+        transaction(p.db) { ShootLooks.selectAll().count() } shouldBe 2L
+        shootLooks.save(a.id, ShootLook(), t0.plusSeconds(9))
+        shootLooks.find(a.id) shouldBe null
+        shootLooks.find(b.id) shouldBe first
+        // purging the shoot takes its look with it
+        shoots.purge(org1, b.id)
+        shootLooks.find(b.id) shouldBe null
+        transaction(p.db) { ShootLooks.selectAll().count() } shouldBe 0L
+    }
 
     @ParameterizedTest
     @EnumSource(DbKind::class)
