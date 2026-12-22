@@ -57,6 +57,8 @@ export default async function StaffLightbox({ params, searchParams }: Props) {
   }
   const href = (id: string) => `/shoots/${shootId}/a/${id}${search}`;
   const n = data.neighbours;
+  // the last file is followed by the first one
+  const nextOf = n.next ?? n.wrapTo;
   return (
     <>
       <Lightbox
@@ -69,7 +71,8 @@ export default async function StaffLightbox({ params, searchParams }: Props) {
         total={n.total}
         strip={n.strip.map((a) => ({ asset: a, href: href(a.id) }))}
         previousHref={n.previous ? href(n.previous.id) : undefined}
-        nextHref={n.next ? href(n.next.id) : undefined}
+        nextHref={nextOf ? href(nextOf.id) : undefined}
+        nextWraps={!n.next && n.wrapTo !== null}
         closeHref={`/shoots/${shootId}${search}`}
         // the team has every tool; only the look of the flags is the gallery's
         tools={{ coloredFlags: shoot.enabledTools.coloredFlags }}

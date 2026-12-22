@@ -17,6 +17,23 @@ test("the photographer goes through the files, marks, comments and draws", async
   await page.getByRole("list", { name: "Files" }).locator("button[data-asset]").first().dblclick();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/IMG_0401\.jpg\s*1 \/ 3/);
   await loaded(page, "Photo IMG_0401.jpg");
+  const wrapNote = page.getByText("That was the last file. Back at the first one.");
+  await expect(wrapNote).toHaveCount(0);
+
+  // after the last file the first one comes again, and a short message says so
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/IMG_0402\.jpg\s*2 \/ 3/);
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/IMG_0403\.jpg\s*3 \/ 3/);
+  await expect(wrapNote).toHaveCount(0);
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/IMG_0401\.jpg\s*1 \/ 3/);
+  await expect(wrapNote).toBeVisible();
+  // it goes away by itself, and is not said again after a reload
+  await expect(wrapNote).toBeHidden({ timeout: 8_000 });
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/IMG_0401\.jpg\s*1 \/ 3/);
+  await expect(wrapNote).toHaveCount(0);
 
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/IMG_0402\.jpg\s*2 \/ 3/);
@@ -177,6 +194,14 @@ test("a client opens a photo, marks it and comments, and the photographer sees i
   await loaded(page, "Photo IMG_0403.jpg");
   // downloads are off on the link
   await expect(page.getByRole("link", { name: "Download" })).toHaveCount(0);
+
+  // a client too goes on to the first photo after the last, and is told
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/IMG_0401\.jpg\s*1 \/ 3/);
+  await expect(page.getByText("That was the last file. Back at the first one.")).toBeVisible();
+  await page.getByRole("link", { name: "IMG_0403.jpg" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/IMG_0403\.jpg\s*3 \/ 3/);
+  await expect(page.getByText("That was the last file. Back at the first one.")).toHaveCount(0);
 
   await page.keyboard.press("h");
   await expect(page.getByRole("button", { name: "♥ Liked" })).toBeVisible();

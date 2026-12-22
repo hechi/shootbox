@@ -945,6 +945,81 @@ describe("Lightbox info (screen 36)", () => {
     expect(replace).toHaveBeenCalledWith("/next");
   });
 
+  it("goes on to the first file after the last, with the keys, a swipe and the link, and says so there", () => {
+    vi.useFakeTimers();
+    try {
+      const { container } = show({ nextHref: "/first", nextWraps: true });
+      const stage = container.querySelector("[class*='stage']")!;
+      expect(screen.queryByText("That was the last file. Back at the first one.")).toBeNull();
+      const flagged = () => sessionStorage.getItem("shootbox.lightbox.wrapped");
+
+      fireEvent.keyDown(window, { key: "ArrowRight" });
+      expect(push).toHaveBeenLastCalledWith("/first");
+      expect(flagged()).toBe("1");
+      sessionStorage.clear();
+
+      fireEvent.touchStart(stage, { touches: [{ clientX: 300 }] });
+      fireEvent.touchEnd(stage, { changedTouches: [{ clientX: 100 }] });
+      expect(push).toHaveBeenLastCalledWith("/first");
+      expect(flagged()).toBe("1");
+      sessionStorage.clear();
+
+      // going back is not a wrap
+      fireEvent.keyDown(window, { key: "ArrowLeft" });
+      expect(push).toHaveBeenLastCalledWith("/prev");
+      expect(flagged()).toBeNull();
+      fireEvent.click(screen.getByRole("link", { name: "Next file", hidden: true }));
+      expect(flagged()).toBe("1");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not flag a move to a file that really is next", () => {
+    show();
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(push).toHaveBeenLastCalledWith("/next");
+    expect(sessionStorage.getItem("shootbox.lightbox.wrapped")).toBeNull();
+  });
+
+  it("shows a short message on arriving from the last file, once, and takes it away again", () => {
+    vi.useFakeTimers();
+    try {
+      sessionStorage.setItem("shootbox.lightbox.wrapped", "1");
+      show();
+      const toast = screen.getByText("That was the last file. Back at the first one.");
+      expect(toast.getAttribute("role")).toBe("status");
+      // the flag is used up, so a reload does not say it again
+      expect(sessionStorage.getItem("shootbox.lightbox.wrapped")).toBeNull();
+      act(() => {
+        vi.advanceTimersByTime(3600);
+      });
+      expect(screen.queryByText("That was the last file. Back at the first one.")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows no message on an ordinary visit", () => {
+    show();
+    expect(screen.queryByText("That was the last file. Back at the first one.")).toBeNull();
+  });
+
+  it("keeps going to the file before when the last file is removed", async () => {
+    stub((c) =>
+      c.method === "DELETE"
+        ? new Response(null, { status: 204 })
+        : new Response(JSON.stringify(info), { status: 200 }),
+    );
+    show({ asset: info, canEdit: true, initialTab: "info", nextHref: "/first", nextWraps: true });
+    fireEvent.click(screen.getByRole("button", { name: "Remove file…" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Remove 1 file for good?" });
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "Remove 1 file" }));
+    });
+    expect(replace).toHaveBeenCalledWith("/prev");
+  });
+
   it("shows clients the caption, and no tags", () => {
     show({ mode: "guest", api: "/g/v1", asset: info });
     expect(screen.getByText("Golden hour.")).toBeTruthy();

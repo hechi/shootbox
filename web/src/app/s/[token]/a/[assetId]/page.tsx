@@ -60,6 +60,8 @@ export default async function GuestLightbox({ params, searchParams }: Props) {
       : undefined;
   const href = (id: string) => `/s/${token}/a/${id}${search}`;
   const n = data.neighbours;
+  // the last file is followed by the first one
+  const nextOf = n.next ?? n.wrapTo;
   const look = guest.branding;
   return (
     <BrandScope theme={look.theme} accent={look.accentColor}>
@@ -77,7 +79,8 @@ export default async function GuestLightbox({ params, searchParams }: Props) {
         total={n.total}
         strip={n.strip.map((a) => ({ asset: a, href: href(a.id) }))}
         previousHref={n.previous ? href(n.previous.id) : undefined}
-        nextHref={n.next ? href(n.next.id) : undefined}
+        nextHref={nextOf ? href(nextOf.id) : undefined}
+        nextWraps={!n.next && n.wrapTo !== null}
         closeHref={`/s/${token}${search}`}
         tools={tools}
         canDownload={tools.downloads === true}

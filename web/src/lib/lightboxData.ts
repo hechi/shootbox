@@ -13,6 +13,8 @@ export type Neighbours = {
   total: number;
   previous: Asset | null;
   next: Asset | null;
+  /** The first file, when this one is the last of several: "next" starts again from there. */
+  wrapTo: Asset | null;
   strip: Asset[];
 };
 
@@ -46,6 +48,7 @@ export async function neighbours(
         total: Math.max(total, seen.length),
         previous: seen[index - 1] ?? null,
         next: seen[index + 1] ?? null,
+        wrapTo: index > 0 && index === seen.length - 1 ? seen[0]! : null,
         strip: items,
       };
     }
@@ -90,6 +93,7 @@ export async function lightboxData(
     asset,
     comments: comments.items,
     annotations: annotations.items,
-    neighbours: clips ?? near ?? { index: 0, total: 1, previous: null, next: null, strip: [asset] },
+    neighbours: clips ??
+      near ?? { index: 0, total: 1, previous: null, next: null, wrapTo: null, strip: [asset] },
   };
 }

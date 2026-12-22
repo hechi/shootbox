@@ -1503,6 +1503,42 @@ button.option:hover {
   border-radius: 0;
 }
 
+/* The short message after the last file went on to the first */
+.toast {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  z-index: 5;
+  margin: 0;
+  padding: 10px 20px;
+  border-radius: 18px;
+  background: rgb(11 11 13 / 80%);
+  color: #fff;
+  font-size: 14px;
+  line-height: 17px;
+  white-space: pre;
+  transform: translateX(-50%);
+  animation: toastOut 3.5s ease forwards;
+  pointer-events: none;
+}
+
+@keyframes toastOut {
+  0%,
+  80% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
+  }
+}
+
 .fullHint {
   position: absolute;
   bottom: 24px;

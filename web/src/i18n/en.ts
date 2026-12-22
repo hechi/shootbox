@@ -369,6 +369,7 @@ export const en = {
   "lightbox.undoFailed": "The drawing was not taken back. Try again.",
   "lightbox.previous": "Previous file",
   "lightbox.next": "Next file",
+  "lightbox.wrapped": "That was the last file. Back at the first one.",
   "lightbox.strip": "Files",
   "lightbox.photo": "Photo {name}",
   "lightbox.brightness": "Canvas brightness",

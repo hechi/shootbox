@@ -81,6 +81,10 @@ function onTimeline(list: Comment[]): Comment[] {
 /** How far a finger moves on the photo to go to the next or the previous one. */
 const SWIPE_PX = 60;
 
+/** Set before going from the last file to the first, read by the lightbox that opens. */
+const WRAPPED_KEY = "shootbox.lightbox.wrapped";
+const TOAST_MS = 3500;
+
 export type StripItem = { asset: Asset; href: string };
 
 /**
@@ -100,6 +104,7 @@ export function Lightbox({
   strip,
   previousHref,
   nextHref,
+  nextWraps = false,
   closeHref,
   tools,
   canDownload,
@@ -128,6 +133,8 @@ export function Lightbox({
   strip: StripItem[];
   previousHref?: string;
   nextHref?: string;
+  /** "Next" starts again from the first file: the one after the last. */
+  nextWraps?: boolean;
   closeHref: string;
   tools: ReviewTools;
   canDownload: boolean;
@@ -167,6 +174,24 @@ export function Lightbox({
   /** On a phone the comments are a sheet over the photo, opened by "Comment". */
   const [sheet, setSheet] = useState(false);
   const swipe = useRef<number | null>(null);
+  const [wrapped, setWrapped] = useState(false);
+
+  /** To the next file; from the last one that is the first, and the page that opens says so. */
+  const goNext = () => {
+    if (!nextHref) return;
+    if (nextWraps) sessionStorage.setItem(WRAPPED_KEY, "1");
+    router.push(nextHref);
+  };
+
+  // arrived from the last file: say that this is the start again, for a moment
+  useEffect(() => {
+    if (sessionStorage.getItem(WRAPPED_KEY) === null) return;
+    sessionStorage.removeItem(WRAPPED_KEY);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the flag is only readable in the browser
+    setWrapped(true);
+    const gone = setTimeout(() => setWrapped(false), TOAST_MS);
+    return () => clearTimeout(gone);
+  }, [asset.id]);
   const [penColor, setPenColor] = useState<string>(penColors[0].value);
   const [error, setError] = useState<string | null>(null);
   const [brightness, setBrightness] = useState(canvasBrightness);
@@ -383,7 +408,7 @@ export function Lightbox({
         clip?.pause();
         root.current?.querySelector<HTMLInputElement>("input[name=body]")?.focus();
       } else if (e.key === "ArrowLeft" && previousHref) router.push(previousHref);
-      else if (e.key === "ArrowRight" && nextHref) router.push(nextHref);
+      else if (e.key === "ArrowRight" && nextHref) goNext();
       else if (e.key === "Escape") {
         // in full screen Escape only leaves it; the browser may also tell us a moment after it did
         if (document.fullscreenElement) exitFullscreen();
@@ -487,8 +512,8 @@ export function Lightbox({
             swipe.current = null;
             const end = e.changedTouches[0]?.clientX;
             if (start === null || end === undefined || Math.abs(end - start) < SWIPE_PX) return;
-            const href = end < start ? nextHref : previousHref;
-            if (href) router.push(href);
+            if (end < start) goNext();
+            else if (previousHref) router.push(previousHref);
           }}
         >
           <div className={styles.fit} style={{ "--aspect": String(aspect) } as CSSProperties}>
@@ -660,7 +685,11 @@ export function Lightbox({
           </Link>
         ) : null}
         {nextHref ? (
-          <Link href={nextHref} className={styles.hidden}>
+          <Link
+            href={nextHref}
+            className={styles.hidden}
+            onClick={() => nextWraps && sessionStorage.setItem(WRAPPED_KEY, "1")}
+          >
             {t("lightbox.next")}
           </Link>
         ) : null}
@@ -895,10 +924,15 @@ export function Lightbox({
             if (!all) return;
             // the file is gone: on to the next one, or back to the gallery
             leave();
-            router.replace(nextHref ?? previousHref ?? closeHref);
+            router.replace((nextWraps ? undefined : nextHref) ?? previousHref ?? closeHref);
             router.refresh();
           }}
         />
+      ) : null}
+      {wrapped ? (
+        <p className={styles.toast} role="status">
+          {t("lightbox.wrapped")}
+        </p>
       ) : null}
       {full && hint ? (
         <p className={styles.fullHint} role="status">
