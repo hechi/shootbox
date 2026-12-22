@@ -68,6 +68,25 @@ docs/
 - For UI work, update the figcraft design and get approval before building a screen.
 - Run the build, tests and linters before reporting a task done (see Definition of done).
 
+## Release process
+
+When the user says **"build the release"** (also "release", "publish a release"), that is the approval to commit, tag, push and publish. Do not ask again, unless a step fails or the version is unclear. Never skip a step, and never use `--no-verify` or force pushes.
+
+1. **Start clean.** Be on `main`, run `git fetch`, and check that `main` is not behind `origin/main` (if it is, stop and ask). Note what is uncommitted.
+2. **Run all tests, the same as CI.** Run them one after the other and show each command with its result. At the first failure **stop**: report what failed, and do not commit, tag or push.
+   - api: `cd api && npm ci && npm test`
+   - server: `cd server && ./gradlew ktlintCheck detekt test` (Docker must run: the tests start MariaDB and PostgreSQL)
+   - cli: `cd cli && test -z "$(gofmt -l .)" && go vet ./... && go test -race ./...`
+   - web: `cd web && pnpm install --frozen-lockfile && pnpm api:types && git diff --exit-code src/api/schema.ts && pnpm lint && pnpm typecheck && pnpm format:check && pnpm test && pnpm build`
+   - end to end: `cd server && ./gradlew installDist`, then `cli/e2e/run.sh`, then `cd web && pnpm build && e2e/run.sh`
+   - images: use a project and a port of their own, so a dev stack of the user (`shootbox-dev`, port 3000, with its data volume) is never touched. Write the commands out in full (a variable holding the command does not work in zsh): `SHOOTBOX_HTTP_PORT=3100 docker compose -p shootbox-release -f deploy/docker-compose.dev.yml up --build -d --wait --wait-timeout 180`, then `COMPOSE="docker compose -p shootbox-release -f deploy/docker-compose.dev.yml" deploy/smoke.sh http://localhost:3100`, and always, also when it failed, `SHOOTBOX_HTTP_PORT=3100 docker compose -p shootbox-release -f deploy/docker-compose.dev.yml down -v` (that only removes the volume of `shootbox-release`).
+3. **Choose the version** (semver, tags look like `v0.1.0`). The last release is `git describe --tags --abbrev=0 --match 'v*'`. With no tag yet, the first release is `v0.1.0`. Otherwise look at the commits since that tag: a breaking change (`!` or `BREAKING CHANGE`) raises the minor version while it is `0.x` and the major version from `1.0`; a `feat` raises the minor version; anything else raises the patch version. If the user names a version, use that one. Never reuse a tag, and never delete or move a pushed one without being asked.
+4. **Set the version** in `server/build.gradle.kts` (`version = "X.Y.Z"`, it shows in the health check) and in `web/package.json`, and add a line to the `PROJECT.md` decisions log (date, version, what is in it, test results).
+5. **Commit.** Commit any pending work first, in small Conventional Commits with the files named (no `git add -A` of things you did not look at). Then commit the version change as `chore(release): vX.Y.Z`.
+6. **Push and tag.** `git push origin main`, then an annotated tag whose message lists the commit subjects since the last tag: `git tag -a vX.Y.Z -m "..."`, then `git push origin vX.Y.Z`. The tag starts CI, which runs every test again and only then pushes `ghcr.io/hechi/shootbox-server` and `ghcr.io/hechi/shootbox-web` as `X.Y.Z`, `X.Y` and `latest` (see `docs/deploy.md`). Pushing the tag is what publishes.
+7. **Check the result.** `gh` is not installed; the runs are public: `curl -s "https://api.github.com/repos/hechi/shootbox/actions/runs?per_page=5"` shows `name`, `head_branch`, `status` and `conclusion` of each run. Wait for the run of the tag to finish and report its result with the version, the commit and the tag. The first release also needs the two packages set to public once by the user (GitHub, Packages), say so.
+8. **If CI fails after the tag is pushed**, nothing is published for it. Report the failing job, do not delete the tag, fix the cause, and release the next patch version.
+
 ## Commands
 
 ```
