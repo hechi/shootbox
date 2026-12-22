@@ -120,7 +120,16 @@ The server updates its database when it starts (Flyway). Back up first: there is
 
 ## Publishing the images
 
-CI builds both images on every change and runs `smoke.sh` against them. When a tag `vX.Y.Z` is pushed, it also pushes `ghcr.io/hechi/shootbox-server` and `ghcr.io/hechi/shootbox-web` with the tags `X.Y.Z`, `X.Y` and `latest`. Until then, use the dev file or build the images yourself (`docker build server -t ...`, `docker build web -t ...`) and set `SHOOTBOX_IMAGE_PREFIX` and `SHOOTBOX_VERSION` to match.
+CI builds both images on every change and runs `smoke.sh` against them. The last job, `Publish the images`, builds them again and pushes `ghcr.io/hechi/shootbox-server` and `ghcr.io/hechi/shootbox-web`. It runs only after every other job has passed (secrets scan, API spec, server tests on SQLite, MariaDB and PostgreSQL, CLI, both end-to-end suites and the Docker smoke test), and never for a pull request. If one of them fails, nothing is pushed.
+
+| Pushed | Image tags |
+| --- | --- |
+| a commit on `main` | `edge` and `sha-<short commit>` |
+| a tag `vX.Y.Z` | `X.Y.Z`, `X.Y` and `latest` (a pre-release such as `v1.0.0-rc.1` gets only its own version) |
+
+`latest` is the newest release, not the newest commit. To try the newest commit, set `SHOOTBOX_VERSION=edge`. To release: `git tag v0.1.0 && git push origin v0.1.0`.
+
+GitHub makes a package private the first time it is pushed. After the first run, open the two packages under the account's Packages page and set their visibility to public (Package settings, Danger Zone), or `docker compose pull` on a server needs a login (`docker login ghcr.io` with a token that has `read:packages`). Until a tag has been pushed there is no `latest`: use `SHOOTBOX_VERSION=edge`, the dev file, or build the images yourself (`docker build server -t ...`, `docker build web -t ...`) and set `SHOOTBOX_IMAGE_PREFIX` and `SHOOTBOX_VERSION` to match.
 
 ## When something is wrong
 

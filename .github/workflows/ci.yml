@@ -194,7 +194,9 @@ jobs:
   publish:
     name: Publish the images
     needs: [secrets, api, server, cli, cli-e2e, web, web-e2e, docker]
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    # Only a push, never a pull request, and only after every job above passed: `needs` skips this job when one of
+    # them fails or is cancelled. main gives `edge` and `sha-<commit>`, a tag vX.Y.Z gives X.Y.Z, X.Y and latest.
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -217,10 +219,13 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ghcr.io/${{ github.repository_owner }}/${{ matrix.image.name }}
+          # `latest` only comes with a release tag, and not with a pre-release such as v1.0.0-rc.1
+          flavor: latest=auto
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest
+            type=edge,branch=main
+            type=sha,prefix=sha-,format=short,enable=${{ github.ref == 'refs/heads/main' }}
       - uses: docker/build-push-action@v6
         with:
           context: ${{ matrix.image.context }}
