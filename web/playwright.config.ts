@@ -6,8 +6,11 @@ export default defineConfig({
   testDir: "e2e",
   fullyParallel: false,
   workers: 1,
-  reporter: [["list"]],
+  // In CI a failed test also becomes an annotation of the job, with its name and message. Those can be read
+  // without logging in, unlike the log.
+  reporter: process.env.CI ? [["list"], ["github"]] : [["list"]],
   use: {
+    trace: "retain-on-failure",
     baseURL: process.env.SHOOTBOX_WEB_URL ?? "http://127.0.0.1:13000",
     viewport: { width: 1440, height: 900 },
   },

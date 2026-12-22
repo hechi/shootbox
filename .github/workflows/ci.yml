@@ -169,6 +169,13 @@ jobs:
         run: pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium && pnpm build
       - name: Run the browser tests
         run: web/e2e/run.sh
+      - name: Upload the results of the failed tests
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-e2e-results
+          path: web/test-results
+          if-no-files-found: ignore
 
   docker:
     name: Docker images and smoke test
