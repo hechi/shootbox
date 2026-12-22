@@ -80,9 +80,18 @@ test("two people on one browser switch, rename and leave (screens 39 to 41)", as
 
   // back to the first person, with her marks
   await menu("Kyle K.").click();
+  // the person in use is on top, although she joined second; the person before her follows
+  const listed = page
+    .getByRole("list")
+    .filter({ has: page.getByRole("link", { name: /Someone else/ }) });
+  await expect(listed.getByRole("listitem")).toHaveText([/Kyle K\./, /Mara J\./, /Someone else/]);
   await page.getByRole("button", { name: "Mara J.", exact: true }).click();
   await expect(menu("Mara J.")).toBeVisible();
   await expect(photo(page, "IMG_0403.jpg")).toHaveAccessibleName(/4 stars/);
+  // and now she is on top, with the switch still reaching the right person
+  await menu("Mara J.").click();
+  await expect(listed.getByRole("listitem")).toHaveText([/Mara J\./, /Kyle K\./, /Someone else/]);
+  await page.keyboard.press("Escape");
 
   // a new name; the marks stay
   await menu("Mara J.").click();

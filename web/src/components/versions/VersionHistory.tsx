@@ -25,6 +25,7 @@ import {
   type CSSProperties,
   type DragEvent,
   type KeyboardEvent,
+  type MouseEvent,
   type PointerEvent,
 } from "react";
 import styles from "./VersionHistory.module.css";
@@ -131,10 +132,29 @@ export function VersionHistory({
   const scrubbing = useRef(false);
   const handle = useRef<HTMLDivElement>(null);
 
+  // leaving the page in the middle of a drag must not leave the page unselectable
+  useEffect(
+    () => () => {
+      document.body.style.userSelect = "";
+    },
+    [],
+  );
+
   const moveSplit = (clientX: number) => {
     const rect = box.current?.getBoundingClientRect();
     if (!rect || rect.width === 0) return;
     setSplit(Math.min(100, Math.max(0, ((clientX - rect.left) / rect.width) * 100)));
+  };
+
+  // While the divider is dragged nothing on the page may be selected or dragged along, also where the
+  // pointer leaves the picture.
+  const holdSelection = (on: boolean) => {
+    document.body.style.userSelect = on ? "none" : "";
+    if (on) window.getSelection()?.removeAllRanges();
+  };
+  const stopScrub = () => {
+    scrubbing.current = false;
+    holdSelection(false);
   };
 
   // A press anywhere on the picture jumps the divider there; keep the button down to drag it.
@@ -142,6 +162,7 @@ export function VersionHistory({
     onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
       if (e.pointerType === "mouse" && e.button !== 0) return;
       scrubbing.current = true;
+      holdSelection(true);
       e.currentTarget.setPointerCapture?.(e.pointerId);
       handle.current?.focus({ preventScroll: true });
       moveSplit(e.clientX);
@@ -149,15 +170,12 @@ export function VersionHistory({
     onPointerMove: (e: PointerEvent<HTMLDivElement>) => {
       if (scrubbing.current) moveSplit(e.clientX);
     },
-    onPointerUp: () => {
-      scrubbing.current = false;
-    },
-    onPointerCancel: () => {
-      scrubbing.current = false;
-    },
-    onLostPointerCapture: () => {
-      scrubbing.current = false;
-    },
+    onPointerUp: stopScrub,
+    onPointerCancel: stopScrub,
+    onLostPointerCapture: stopScrub,
+    // the browser starts a text selection or drags the picture away on a press and move
+    onMouseDown: (e: MouseEvent<HTMLDivElement>) => e.preventDefault(),
+    onDragStart: (e: DragEvent<HTMLDivElement>) => e.preventDefault(),
   };
 
   const onSplitKey = (e: KeyboardEvent<HTMLDivElement>) => {

@@ -33,6 +33,11 @@ export function GuestMenu({
   const t = useT();
   const router = useRouter();
   const me = people.find((p) => p.current) ?? people[0]!;
+  // The person in use comes first. Everyone keeps their place in the stored list: the switch asks for that
+  // place, and the color of the avatar stays the same whoever is in use.
+  const shown = people
+    .map((person, place) => ({ person, place }))
+    .sort((a, b) => Number(b.person.current) - Number(a.person.current) || a.place - b.place);
   const [open, setOpen] = useState(initialView !== undefined);
   const [view, setView] = useState<View>(initialView ?? "list");
   const [name, setName] = useState(presetName ?? me.name);
@@ -138,7 +143,7 @@ export function GuestMenu({
         <div id={ids.menu} className={styles.menu}>
           <h2 className={styles.heading}>{t("guest.onBrowser")}</h2>
           <ul className={styles.people}>
-            {people.map((p, i) => (
+            {shown.map(({ person: p, place: i }) => (
               <li key={i}>
                 <button
                   type="button"

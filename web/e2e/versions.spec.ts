@@ -65,6 +65,20 @@ test("the photographer uploads a new version that answers the client's comment",
   await page.mouse.click(frame.x + frame.width - 2, frame.y + frame.height / 2);
   await expect(divider).toHaveAttribute("aria-valuenow", "100");
 
+  // dragging across the picture and up over the text above it selects nothing and drags no picture away
+  const title = (await page
+    .getByRole("heading", { name: "IMG_0403.jpg", level: 1 })
+    .boundingBox())!;
+  await page.mouse.move(frame.x + frame.width * 0.8, frame.y + frame.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(frame.x + frame.width * 0.2, frame.y + frame.height / 2, { steps: 6 });
+  await page.mouse.move(title.x, title.y + title.height / 2, { steps: 6 });
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe("");
+  expect(await page.evaluate(() => document.body.style.userSelect)).toBe("none");
+  await page.mouse.up();
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe("");
+  expect(await page.evaluate(() => document.body.style.userSelect)).toBe("");
+
   // the earlier versions can be kept to the team, and the setting stays
   const earlier = page.getByRole("switch", { name: "Let client see earlier versions" });
   await expect(earlier).toBeChecked();

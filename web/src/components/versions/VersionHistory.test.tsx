@@ -107,6 +107,24 @@ describe("VersionHistory", () => {
       expect(divider.getAttribute("aria-valuenow")).toBe("50");
     });
 
+    it("selects and drags nothing on the page while the divider is dragged", () => {
+      const { picture } = open();
+      // the browser's own press-and-move (text selection, dragging the picture away) is refused
+      expect(fireEvent.mouseDown(picture, { clientX: 150 })).toBe(false);
+      expect(fireEvent.dragStart(picture)).toBe(false);
+      expect(document.body.style.userSelect).toBe("");
+      fireEvent.pointerDown(picture, { clientX: 150, pointerId: 1 });
+      expect(document.body.style.userSelect).toBe("none");
+      fireEvent.pointerMove(picture, { clientX: 200, pointerId: 1 });
+      expect(document.body.style.userSelect).toBe("none");
+      fireEvent.pointerUp(picture, { clientX: 200, pointerId: 1 });
+      expect(document.body.style.userSelect).toBe("");
+      // a cancelled press gives the page back too
+      fireEvent.pointerDown(picture, { clientX: 150, pointerId: 1 });
+      fireEvent.pointerCancel(picture, { pointerId: 1 });
+      expect(document.body.style.userSelect).toBe("");
+    });
+
     it("ignores a press with the right mouse button", () => {
       const { divider, picture } = open();
       fireEvent.pointerDown(picture, {

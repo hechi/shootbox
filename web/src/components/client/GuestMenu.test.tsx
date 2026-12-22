@@ -55,6 +55,31 @@ describe("GuestMenu", () => {
     expect(document.activeElement).toBe(chip);
   });
 
+  it("lists the person in use first, whatever their place, and still switches by the stored place", async () => {
+    const calls = stub();
+    const stored = [
+      { name: "Luke S.", current: false },
+      { name: "Han S.", current: false },
+      { name: "Leia O.", current: true },
+    ];
+    show({ people: stored });
+    fireEvent.click(screen.getByRole("button", { name: /who is reviewing/ }));
+    const names = within(screen.getByRole("list"))
+      .getAllByRole("listitem")
+      .map((li) => li.textContent);
+    // the others keep their order, "Someone else" stays last
+    expect(names.map((n) => n?.replace(/^[A-Z+]/, "").replace("✓", ""))).toEqual([
+      "Leia O.",
+      "Luke S.",
+      "Han S.",
+      "Someone else",
+    ]);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Han S\./ }));
+    });
+    expect(calls).toEqual([{ url: "/s/tok/people/switch", body: { index: 1 } }]);
+  });
+
   it("switches to another person, and says so when their session has ended", async () => {
     const calls = stub();
     show();
